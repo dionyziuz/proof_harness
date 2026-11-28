@@ -21,6 +21,7 @@ Autonomous reasoning systems tackling research-level mathematics face three foun
 - **Flagship Benchmark Article:** [`docs/articles/the-2x-law-of-cognitive-scaffolding.md`](docs/articles/the-2x-law-of-cognitive-scaffolding.md) (*Scale the Model, Scale the Harness: Unlocking a 2× Leap in Mathematical Reasoning* — Empirical scaling dynamics, error-reduction cuts, and harness multipliers across Qwen-3.8-27B, Meta Muse 1.3, and Gemini 3.8 Flash on TCS-300)
 - **The Architecture of Bounded Reasoning:** [`docs/articles/stop-thinking-forever-the-architecture-of-bounded-mathematical-reasoning.md`](docs/articles/stop-thinking-forever-the-architecture-of-bounded-mathematical-reasoning.md) (*Stop Thinking Forever: The Architecture of Bounded Mathematical Reasoning* — Why unconstrained reasoning models loop into multi-day black holes, how configurable constraints and reductive pivots force convergence, and orchestrating human-in-the-loop oversight on open research problems)
 - **Deterministic Kernel Architecture:** [`docs/articles/how-an-agent-harness-unlocks-llm-math-reasoning.md`](docs/articles/how-an-agent-harness-unlocks-llm-math-reasoning.md) (*How an Agent Harness Unlocks LLM Mathematical Reasoning* — Engineering walk-through of the zero-trust Python/SymPy/Z3 execution kernel, continuous heuristic memory, and local 27B model deployment)
+- **Verified Standalone Lean 4 Proofs:** [`verified_proofs/`](verified_proofs/README.md) — Self-contained Mathlib-only Lean 4 formalizations (`0 sorry`, zero `native_decide`, standard axioms only), starting with [`SylvesterSchur.lean`](verified_proofs/SylvesterSchur.lean) (elementary pure-`ℕ` Sylvester–Schur theorem).
 
 ---
 
@@ -374,6 +375,39 @@ Proof-Harness provides two complementary theorem-proving engines under [`core_en
 
 ---
 
+## 📚 Dynamic External Lean 4 Reference Libraries & Drop-In Packs (`core_engine/reference_lib.py`)
+
+External Lean 4 libraries that are not yet in Mathlib (e.g., `grh-lean`'s `src/Lib/`, PNT+, or domain-specific formalizations) can be plugged dynamically into any `LeanProver` campaign without bloating `Verified_Library.lean` or violating single-file validator policies:
+
+- **2-Prong Hybrid Search (`core_engine/reference_lib.py`):**
+  1. **Local JSON Index (`index.json`):** Deterministic, `<10ms`, zero-dependency exact Lean declaration name & type-signature lookup.
+  2. **File-Level TurboVec Index (`index.tvim`):** Semantic discovery over module docstrings + key exported theorems (1 vector per `.lean` file via `turbovec.IdMapIndex` + `BAAI/bge-small-en-v1.5`), with automatic fallback to exact search if unavailable.
+  3. **Dependency Slicer (`extract_dependency_slice`):** Computes the minimal topological `import` closure of any target module so clean, single-file, zero-`attribute`/zero-`set_option` drop-in packs (`pack_*.lean`) can be extracted and kernel-verified once.
+- **Dynamic Per-Domain Configuration (Zero Hardcoding in `core_engine/`):**
+  - **Environment variable:** Set `REFERENCE_LEAN_LIBS` (or `PROVER_REFERENCE_LEAN_LIBS`) in `.env` to a comma/colon-separated list of `reference_libs.json` registries, index directories, or `index.json` files.
+  - **Scoped auto-discovery:** Place a `reference_libs.json` or `shared_packs/reference_libs.json` inside a campaign or its domain directory (e.g., `data/personal/numbertheory/shared_packs/reference_libs.json`); `LeanProver` automatically discovers it (walking up at most 2 local ancestor levels) and exposes `search_reference_library(query, mode="hybrid", limit=12)` and `list_shared_packs()` inside the prover's Python REPL alongside `search_verified_library()`.
+- **Indexing & Searching Any New Lean 4 Extension:**
+  ```bash
+  # 1. Build a hybrid JSON + TurboVec index for any Lean 4 source root
+  python3 -m core_engine.reference_lib build \
+    --name my_ext_lib \
+    --src-root /path/to/ext/src/Lib \
+    --out-dir /path/to/domain/shared_packs/my_ext_lib \
+    --module-prefix Lib
+
+  # 2. Register it in shared_packs/reference_libs.json (or pass via REFERENCE_LEAN_LIBS)
+  # 3. Search semantically + by exact Lean signature
+  python3 -m core_engine.reference_lib search "character sum bound" --work-dir /path/to/campaign
+
+  # 4. Compute minimal topological import closure for exporting a drop-in pack
+  python3 -m core_engine.reference_lib slice \
+    --index-json /path/to/domain/shared_packs/my_ext_lib/index.json \
+    --module Lib.Analytic.PolyaVinogradov
+  ```
+- **Universal Lean 4 Proof-Engineering & CoALA Heuristics:** `prime_math_procedural` and `numbertheory_procedural_procedural` in `data/memory/` include seeded universal heuristics (Gelfond–Schnirelman size-vs.-divisibility covolume sandwiching, one-sided Landau reductions, weaker-than-textbook helper lemmas with slack, Cancellation & Error Budget Ledgers, log/exponent `scale_inequalities` bundles, Lean 4.35 `grind`, targeted `simp only [...]`, and `<1000`-step chunked `rfl`/`decide` verifications).
+
+---
+
 ## 📁 Repository Structure
 
 ```text
@@ -396,6 +430,7 @@ proof_harness/
 │   ├── falsifier.py                 # MathFalsifier for Z3/boundary counterexample hunting
 │   ├── discoverer.py                # MathDiscoverer for sequence & law mining (PSLQ/rsolve)
 │   ├── lean_runner.py               # Sandboxed Lean 4 compiler & semantic anti-tautology verifier
+│   ├── reference_lib.py             # Dynamic external Lean 4 library indexer, hybrid JSON+TurboVec search & slicer
 │   ├── judging/                     # Decoupled external evaluation judges (tcs_judge, 5-gate lean_judge)
 │   ├── mcp_server.py                # Model Context Protocol (MCP) stdio server
 │   └── cli.py                       # Unified `prime-math` CLI entrypoint

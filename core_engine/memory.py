@@ -275,9 +275,31 @@ class CoALAMemoryManager:
         exclude_problem_id: Optional[Any] = None,
         exclude_task_id: Optional[Any] = None,
     ) -> List[str]:
-        """Queries built-in TurboVec for domain-relevant mathematical heuristics."""
+        """Queries built-in TurboVec for domain-relevant mathematical heuristics.
+
+        Searches the task/agent's own `<agent_id>_procedural` collection AND automatically merges
+        any existing shared global/domain procedural collections (`prime_math_procedural`, plus
+        comma-separated `PROVER_SHARED_MEMORY_DOMAINS`, and `numbertheory_procedural_procedural`
+        for `subnet66_*` runs) ranked by cosine similarity.
+        """
         self.check_health()
-        col = f"{self.agent_id}_procedural"
+        primary_col = f"{self.agent_id}_procedural"
+
+        search_cols: List[str] = [primary_col]
+        shared_candidates: List[str] = ["prime_math_procedural"]
+        if self.agent_id.startswith("subnet66_"):
+            shared_candidates.append("numbertheory_procedural_procedural")
+        extra_env = os.getenv("PROVER_SHARED_MEMORY_DOMAINS", "").strip()
+        if extra_env:
+            for tok in extra_env.split(","):
+                t = tok.strip()
+                if not t:
+                    continue
+                shared_candidates.append(t if t.endswith("_procedural") else f"{t}_procedural")
+
+        for sc in shared_candidates:
+            if sc not in search_cols and (self.db_path / sc / "index.tvim").is_file():
+                search_cols.append(sc)
 
         exclude_tags = set()
         for x in (exclude_problem_id, exclude_task_id):
@@ -286,10 +308,22 @@ class CoALAMemoryManager:
 
         try:
             fetch_limit = max(limit * 4, 15)
-            results = self._search_collection(col, query, limit=fetch_limit)
+            all_results: List[Dict[str, Any]] = []
+            for col in search_cols:
+                try:
+                    all_results.extend(self._search_collection(col, query, limit=fetch_limit))
+                except Exception as col_exc:
+                    if col == primary_col:
+                        raise
+                    logger.debug("Skipping optional shared collection '%s': %s", col, col_exc)
 
-            rules = []
-            for r in results:
+            all_results.sort(
+                key=lambda r: float(r.get("score", r.get("similarity", 0.0))),
+                reverse=True,
+            )
+
+            rules: List[str] = []
+            for r in all_results:
                 score = r.get("score", r.get("similarity", 0.0))
                 if score >= min_score:
                     payload = r.get("payload", {})

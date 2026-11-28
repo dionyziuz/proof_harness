@@ -178,6 +178,7 @@ class ProverConfig:
 
     # Lean 4 Judge & Runner Defaults
     lean_timeout_seconds: float = 60.0
+    reference_lib_paths: str = ""
 
     # Continuous Pipeline Defaults
     pipeline_workers: int = 2
@@ -357,6 +358,9 @@ def load_prover_config(env_path: Optional[Union[Path, str]] = None, reload: bool
 
         lean_timeout_seconds=_float_env(
             ("PROVER_LEAN_TIMEOUT_SECONDS", "LEAN_TIMEOUT_SECONDS", "TCS_LEAN_TIMEOUT_SECONDS"), 60.0
+        ),
+        reference_lib_paths=_str_env(
+            ("REFERENCE_LEAN_LIBS", "PROVER_REFERENCE_LEAN_LIBS"), ""
         ),
 
         pipeline_workers=_int_env(

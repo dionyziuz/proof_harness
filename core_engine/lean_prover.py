@@ -71,6 +71,12 @@ from .lean_runner import (
 from .prover import MathProver
 from .prover_kernel import ProverCompliantKernel, TCSCompliantKernel
 from .prover_types import AuditResult, ProofResult, ProverSolveResult, TCSSolveResult
+from .reference_lib import (
+    format_reference_libs_briefing as _format_ref_libs_briefing,
+    list_shared_packs as _list_ref_shared_packs,
+    read_reference_module as _read_ref_module,
+    search_reference_libraries as _search_ref_libraries,
+)
 
 logger = logging.getLogger("prime_math.lean_prover")
 
@@ -284,6 +290,30 @@ class LeanCompliantKernel(ProverCompliantKernel):
         def _repl_search_verified_library(query: str = "", limit: int = 25) -> str:
             return search_library_signatures(_active_preload_lib(), query=query, limit=limit)
 
+        def _repl_search_reference_library(
+            query: str = "", mode: str = "hybrid", limit: int = 12
+        ) -> str:
+            return _search_ref_libraries(
+                query=query,
+                work_dir=_active_work_dir(),
+                mode=mode,
+                limit=limit,
+            )
+
+        def _repl_list_shared_packs() -> List[Dict[str, Any]]:
+            return _list_ref_shared_packs(work_dir=_active_work_dir())
+
+        def _repl_read_reference_module(
+            module: str, library: str = "", start_line: int = 1, max_lines: int = 160
+        ) -> str:
+            return _read_ref_module(
+                module=module,
+                library=library,
+                start_line=start_line,
+                max_lines=max_lines,
+                work_dir=_active_work_dir(),
+            )
+
         def _repl_register_obstruction(
             dead_route: str, witness_or_no_go: str, banned_pattern: str = ""
         ) -> Dict[str, Any]:
@@ -324,6 +354,9 @@ class LeanCompliantKernel(ProverCompliantKernel):
             "lean_tactic_help": diagnose_lean_compiler_traps,
             "classify_lean_failure_triage": classify_lean_failure_triage,
             "search_verified_library": _repl_search_verified_library,
+            "search_reference_library": _repl_search_reference_library,
+            "read_reference_module": _repl_read_reference_module,
+            "list_shared_packs": _repl_list_shared_packs,
             "register_obstruction": _repl_register_obstruction,
             "list_obstructions": _repl_list_obstructions,
             "save_computational_witness": _repl_save_computational_witness,
@@ -762,6 +795,16 @@ class LeanProver(MathProver):
             except Exception as e:
                 self._log_write(f"[TurboVec Heuristic Retrieval Warning]: {e}\n")
 
+        ref_lib_briefing = ""
+        try:
+            _wd_env = os.environ.get("CONJECTURES_WORK_DIR", "").strip()
+            _wd = Path(_wd_env).resolve() if _wd_env else (self.kernel.lake_dir if getattr(self.kernel, "lake_dir", None) else Path.cwd())
+            ref_lib_briefing = _format_ref_libs_briefing(work_dir=_wd)
+            if ref_lib_briefing:
+                self._log_write(ref_lib_briefing)
+        except Exception as e:
+            self._log_write(f"[Reference Library Briefing Warning]: {e}\n")
+
         start_turn = 1
         current_max_turns = max_turns
         enable_overtime_cfg = getattr(self.config, "enable_overtime", True)
@@ -789,9 +832,10 @@ class LeanProver(MathProver):
                 {
                     "role": "user",
                     "content": (
-                        f"{task_prompt}{req_banner}{harness_guards_briefing}{lit_briefing}{heuristics_briefing}\n\n"
+                        f"{task_prompt}{req_banner}{harness_guards_briefing}{ref_lib_briefing}{lit_briefing}{heuristics_briefing}\n\n"
                         "Use the Python REPL (`verify_lean4_kernel(lean_src)`, `verify_lemma(lemma_src)`, "
-                        "`search_verified_library('keyword')`, `save_computational_witness(key, summary, data)`) "
+                        "`search_verified_library('keyword')`, `search_reference_library('keyword')`, "
+                        "`read_reference_module('Lib.Module')`, `save_computational_witness(key, summary, data)`) "
                         "to test and verify your Lean 4 formalization interactively, then output the complete, "
                         "certified ```lean ... ``` file."
                     ),
