@@ -35,6 +35,7 @@ Autonomous reasoning systems tackling research-level mathematics face three foun
   - [`Erdos949SumFreeBounds.lean`](verified_proofs/Erdos949SumFreeBounds.lean) — **Erdős Problem #949** (`262` decls): complete Lebesgue measurable, null-measurable, Baire-property & perfect-set Mycielski closures, Half-Set Dichotomy, **Ellis–Numakura idempotent ultrafilters**, **Hindman & Milliken–Taylor all-rational linear-form avoidance**, unconditional `K_{n, 𝔠}` finite-sums avoidance, and regular **Dushnik–Miller** closures.
   - [`Erdos950ReciprocalPrimeSum.lean`](verified_proofs/Erdos950ReciprocalPrimeSum.lean) — **Erdős Problem #950** (`66` decls): unconditional `liminf f(n) ≤ 1`, `limsup f(n) ≥ 1`, and Abel prime-gap reduction for `f(n) = ∑_{p < n} 1/(n - p)`.
   - [`Erdos1056FactorialCollisions.lean`](verified_proofs/Erdos1056FactorialCollisions.lean) — **Erdős Problem #1056** (`105` decls): exact Factorial-Collision Duality, unconditional closures for `2 ≤ k ≤ 10`, and infinitely-many-primes for `k ≤ 4`.
+  - [`MarcusBlockPermanentBounds.lean`](verified_proofs/MarcusBlockPermanentBounds.lean) — **Marcus's Block-Permanent Conjecture (1965)** (`198` decls): full **Lieb (1966)** `m = 2` complex PSD dominance & PD equality rigidity, unequal-block Lieb & multi-block Marcus (1964), all-`(m, k)` nonnegative & gauge-nonnegative closures, direct-sum / diagonal-congruence invariance, **`3 × 3` complex PSD Chollet–Kronecker** (`A = B ⊗ I_k`, all `k ≥ 1`), and equal-block tridiagonal padding engine.
 
 ---
 
