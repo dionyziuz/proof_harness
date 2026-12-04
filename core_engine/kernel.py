@@ -801,8 +801,18 @@ def is_square(n: int) -> bool:
             out_proxy, err_proxy = ensure_stream_proxies()
             out_proxy.set_redirect(stdout_buffer)
             err_proxy.set_redirect(stderr_buffer)
+            prev_rlimit_as = None
+            try:
+                repl_va_gb = float(os.environ.get("PROVER_REPL_MAX_VA_GB", "16.0"))
+            except ValueError:
+                repl_va_gb = 16.0
             try:
                 try:
+                    if repl_va_gb > 0:
+                        try:
+                            prev_rlimit_as = apply_process_memory_cap(repl_va_gb)
+                        except Exception:
+                            prev_rlimit_as = None
                     timer.start()
                     _sandbox_state.in_sandboxed_exec = block_network
                     _sandbox_state.in_repl_exec = True
@@ -828,12 +838,24 @@ def is_square(n: int) -> bool:
                         compiled_code = compile(tree, filename="<prime_math>", mode="exec")
                         exec(compiled_code, self.namespace)
                 finally:
-                    # Disarm the watchdog and network guard BEFORE any handler runs, so a
-                    # timeout firing during error formatting cannot escape execute().
+                    # Disarm the watchdog, memory cap, and network guard BEFORE any handler runs,
+                    # so a timeout or MemoryError during error formatting cannot escape execute().
                     sys.settrace(old_trace)
                     _sandbox_state.in_sandboxed_exec = prev_net_flag
                     _sandbox_state.in_repl_exec = prev_repl_flag
                     timer.cancel()
+                    if prev_rlimit_as is not None:
+                        try:
+                            import resource as _resource
+                            _resource.setrlimit(_resource.RLIMIT_AS, prev_rlimit_as)
+                        except Exception:
+                            pass
+            except MemoryError:
+                success = False
+                err_msg = (
+                    f"MemoryError: REPL cell exceeded {repl_va_gb:.1f} GiB virtual address cap "
+                    "(UMA safety guardrail). Reduce array/integer/search sizes."
+                )
             except TimeoutException as exc:
                 success = False
                 if not str(exc):
