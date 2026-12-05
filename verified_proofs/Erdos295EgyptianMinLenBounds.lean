@@ -1,11 +1,11 @@
 import Mathlib
 
 /-!
-# Erdős Problem #295 (Erdős–Straus 1971) — Unconditional Positive Excess `k(N) - (e - 1)N ≥ 1/10`, Defect-Energy Decomposition & Prime-Divisibility Forcing
+# Erdős Problem #295 (Erdős–Straus 1971) — Unconditional Positive Excess `k(N) - (e - 1)N ≥ 1/10`, Excess-`1/2` vs. Weighted-Giuga Dichotomy & Exponential Tail Forcing
 
-Standalone Mathlib-only formalization of **54 kernel-verified declarations** (`0 sorry`,
-`0 native_decide`, standard axioms `[propext, Classical.choice, Quot.sound]`) for
-**Erdős Problem #295 (Erdős–Straus 1971)**:
+Standalone Mathlib-only formalization of **72 kernel-verified declarations** (`0 sorry`,
+`0 native_decide`, standard axioms `[propext, Classical.choice, Quot.sound]`, `2` tranches / `10` cycles)
+for **Erdős Problem #295 (Erdős–Straus 1971)**:
 
 > Let $k(N)$ be the smallest $k$ such that there exist $N \le n_1 < \dots < n_k$ with
 > $\frac{1}{n_1} + \dots + \frac{1}{n_k} = 1$. Is $k(N) - (e - 1) N \to \infty$?
@@ -18,10 +18,14 @@ Standalone Mathlib-only formalization of **54 kernel-verified declarations** (`0
    $$k(N) - (e - 1) N \ge \frac{1}{10}$$
    (crossing zero beyond the trivial harmonic baseline and approaching the $|T_{\mathrm{far}}| \ge 1$
    ceiling $(3 - e)/2 \approx 0.14086$).
-3. **Defect-Energy, Miss/Tail Cardinality & Prime-Divisibility Forcing**
-   (`c2_exact_defect_identity`, `c3_prime_prod_dvd_tail_prod`, `c4_miss_card_sq_bound`,
-   `c4_far_tail_exists_K`, `c5_single_far_tail_quotient_coprime`,
-   `c5_toy_single_tail_b_ge_quartic`, `c5_target_of_bounded_defect_contradiction`).
+3. **Tranche 2 Excess-`1/2` vs. Rigid Single-Tail Weighted-Giuga Dichotomy
+   (`c7_bounded_defect_exp_tail_nat`, `c8_single_far_tail_of_excess_lt_half`,
+   `c9_dichotomy_excess_half_or_rigid_single_tail`, `c9_single_tail_near_perturbation_bound`,
+   `c10_single_tail_weighted_giuga_congruence`, `c10_dichotomy_excess_half_or_weighted_giuga`,
+   `c10_single_tail_full_structural_package`, `c10_single_tail_excluded_primes_card_bound`):**
+   Proves that either $k(N) - (e - 1)N \ge 1/2$ OR the minimal representation collapses into a
+   rigid single-far-tail configuration satisfying a sharp weighted Giuga congruence modulo every
+   prime in the near-block, with exponential tail forcing and excluded-prime cardinality bounds.
 -/
 
 namespace Erdos295
@@ -32,7 +36,6 @@ noncomputable abbrev k (N : ℕ) : ℕ :=
 end Erdos295
 
 set_option linter.unusedVariables false
-
 
 lemma c1_recip_le_log_sub (m : ℕ) (hm : 2 ≤ m) :
     (1 : ℝ) / (m : ℝ) ≤ Real.log (m : ℝ) - Real.log ((m - 1 : ℕ) : ℝ) := by
@@ -2901,3 +2904,1349 @@ lemma c5_toy_single_tail_b_ge_quartic :
   have hreal : ((10 * (2 * N - 1) ^ 4 : ℕ) : ℝ) ≤ (b : ℝ) :=
     le_of_mul_le_mul_left hchain hcoef_pos
   exact_mod_cast hreal
+
+lemma c6_two_pow_div_100_le_five_fourths (N : ℕ) :
+    ((2 ^ (N / 100) : ℕ) : ℝ) ≤ (5 / 4 : ℝ) ^ N := by
+  have hbase : (2 : ℝ) ≤ (5 / 4 : ℝ) ^ (4 : ℕ) := by norm_num
+  have h1 : ((2 ^ (N / 100) : ℕ) : ℝ) = (2 : ℝ) ^ (N / 100) := by
+    push_cast
+    rfl
+  rw [h1]
+  calc
+    (2 : ℝ) ^ (N / 100) ≤ ((5 / 4 : ℝ) ^ (4 : ℕ)) ^ (N / 100) := by
+      exact pow_le_pow_left₀ (by norm_num) hbase (N / 100)
+    _ = (5 / 4 : ℝ) ^ (4 * (N / 100)) := by rw [← pow_mul]
+    _ ≤ (5 / 4 : ℝ) ^ N := by
+      exact pow_le_pow_right₀ (by norm_num) (by omega)
+
+lemma c6_far_tail_card_le_six_K {N k K : ℕ} (hN : 1 ≤ N) (hhi : N + k < 3 * N)
+    (A : Finset ℕ) (hcard : A.card = k) (hAN : ∀ a ∈ A, N ≤ a)
+    (hsum : ∑ a ∈ A, (1 : ℝ) / (a : ℝ) = 1)
+    (hdef : (N : ℝ) * ((∑ i ∈ Finset.range k, (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1) ≤ (K : ℝ)) :
+    (A.filter (fun b => 2 * (N + k) ≤ b)).card ≤ 6 * K := by
+  have hLR : N + k ≤ 2 * (N + k) := by omega
+  have hft := c3_far_tail_card_bound hN hLR A hcard hAN hsum
+  have hNpos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast (by omega : 0 < N)
+  have hLpos : (0 : ℝ) < ((N + k : ℕ) : ℝ) := by exact_mod_cast (by omega : 0 < N + k)
+  have h2L : ((2 * (N + k) : ℕ) : ℝ) = 2 * ((N + k : ℕ) : ℝ) := by push_cast; ring
+  have hdiff : (1 : ℝ) / ((N + k : ℕ) : ℝ) - (1 : ℝ) / ((2 * (N + k) : ℕ) : ℝ) =
+      1 / (2 * ((N + k : ℕ) : ℝ)) := by
+    rw [h2L]
+    field_simp
+    ring
+  rw [hdiff] at hft
+  have hdef' : (∑ i ∈ Finset.range k, (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1 ≤ (K : ℝ) / (N : ℝ) := by
+    rw [le_div_iff₀ hNpos]
+    linarith
+  have h1 : ((A.filter (fun b => 2 * (N + k) ≤ b)).card : ℝ) / (2 * ((N + k : ℕ) : ℝ)) ≤
+      (K : ℝ) / (N : ℝ) := by
+    have hmul : ((A.filter (fun b => 2 * (N + k) ≤ b)).card : ℝ) *
+        (1 / (2 * ((N + k : ℕ) : ℝ))) =
+        ((A.filter (fun b => 2 * (N + k) ≤ b)).card : ℝ) / (2 * ((N + k : ℕ) : ℝ)) := by ring
+    linarith
+  have hLlt : ((N + k : ℕ) : ℝ) < 3 * (N : ℝ) := by exact_mod_cast hhi
+  have hcard_le : ((A.filter (fun b => 2 * (N + k) ≤ b)).card : ℝ) ≤ 6 * (K : ℝ) := by
+    have h2 : ((A.filter (fun b => 2 * (N + k) ≤ b)).card : ℝ) * (N : ℝ) ≤
+        (K : ℝ) * (2 * ((N + k : ℕ) : ℝ)) := by
+      rw [div_le_div_iff₀ (by positivity) hNpos] at h1
+      exact h1
+    have hKnn : (0 : ℝ) ≤ (K : ℝ) := by positivity
+    have h3 : (K : ℝ) * (2 * ((N + k : ℕ) : ℝ)) ≤ (K : ℝ) * (2 * (3 * (N : ℝ))) := by
+      nlinarith
+    have h4 : ((A.filter (fun b => 2 * (N + k) ≤ b)).card : ℝ) * (N : ℝ) ≤
+        (6 * (K : ℝ)) * (N : ℝ) := by linarith
+    exact le_of_mul_le_mul_right h4 hNpos
+  exact_mod_cast hcard_le
+
+lemma c7_miss_card_sq_le {N k K : ℕ} (hN : 1 ≤ N) (hhi : N + k < 3 * N)
+    (A : Finset ℕ) (hcard : A.card = k) (hAN : ∀ a ∈ A, N ≤ a)
+    (hsum : ∑ a ∈ A, (1 : ℝ) / (a : ℝ) = 1)
+    (hdef : (N : ℝ) * ((∑ i ∈ Finset.range k, (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1) ≤ (K : ℝ)) :
+    (((Finset.Ico N (N + k) \ A).card : ℝ) ^ 2) ≤ 18 * (K : ℝ) * (N : ℝ) := by
+  set m : ℝ := ((Finset.Ico N (N + k) \ A).card : ℝ)
+  set D : ℝ := (∑ i ∈ Finset.range k, (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1
+  have hNpos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast (show 0 < N by omega)
+  have hLpos : (0 : ℝ) < ((N + k : ℕ) : ℝ) := by exact_mod_cast (show 0 < N + k by omega)
+  have hL : ((N + k : ℕ) : ℝ) ≤ 3 * (N : ℝ) := by
+    have h1 : ((N + k : ℕ) : ℝ) ≤ ((3 * N : ℕ) : ℝ) := by
+      exact_mod_cast (show N + k ≤ 3 * N by omega)
+    simpa only [Nat.cast_mul, Nat.cast_ofNat] using h1
+  have hL2 : ((N + k : ℕ) : ℝ) ^ 2 ≤ (3 * (N : ℝ)) ^ 2 := by
+    rw [sq, sq]
+    exact mul_le_mul hL hL (le_of_lt hLpos) (by positivity)
+  have h1 : m * (m + 1) / (2 * ((N + k : ℕ) : ℝ) ^ 2) ≤ D :=
+    c4_miss_card_sq_bound hN A hcard hAN hsum
+  have h2 : m * (m + 1) ≤ D * (2 * ((N + k : ℕ) : ℝ) ^ 2) :=
+    (div_le_iff₀ (by positivity)).mp h1
+  have hm0 : (0 : ℝ) ≤ m := by positivity
+  have hm2 : m ^ 2 ≤ m * (m + 1) := by
+    rw [sq]
+    exact mul_le_mul_of_nonneg_left (by linarith) hm0
+  have hK0 : (0 : ℝ) ≤ (K : ℝ) := by positivity
+  have hmul : (N : ℝ) * m ^ 2 ≤ (N : ℝ) * (18 * (K : ℝ) * (N : ℝ)) := by
+    calc
+      (N : ℝ) * m ^ 2 ≤ (N : ℝ) * (m * (m + 1)) :=
+        mul_le_mul_of_nonneg_left hm2 (le_of_lt hNpos)
+      _ ≤ (N : ℝ) * (D * (2 * ((N + k : ℕ) : ℝ) ^ 2)) :=
+        mul_le_mul_of_nonneg_left h2 (le_of_lt hNpos)
+      _ = ((N : ℝ) * D) * (2 * ((N + k : ℕ) : ℝ) ^ 2) := by ring
+      _ ≤ (K : ℝ) * (2 * ((N + k : ℕ) : ℝ) ^ 2) :=
+        mul_le_mul_of_nonneg_right hdef (by positivity)
+      _ ≤ (K : ℝ) * (2 * (3 * (N : ℝ)) ^ 2) :=
+        mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hL2 (by positivity)) hK0
+      _ = (N : ℝ) * (18 * (K : ℝ) * (N : ℝ)) := by ring
+  exact le_of_mul_le_mul_left hmul hNpos
+
+lemma c7_prime_prod_in_A_ge {N k : ℕ} (hN : 3 ≤ N) (hlo : 2 * N ≤ N + k)
+    (A : Finset ℕ)
+    (hscale : ((2 * N + 1 : ℕ) : ℝ) * ((2 * N : ℕ) : ℝ) ^ Nat.sqrt (2 * N) *
+      ((12 * N ^ 2 : ℕ) : ℝ) ^ (Finset.Ico N (N + k) \ A).card * (5 / 4 : ℝ) ^ N ≤
+      (4 : ℝ) ^ (N / 3)) :
+    2 ^ (N / 100) ≤
+      ∏ p ∈ ((Finset.Ioc N (2 * N)).filter Nat.Prime).filter (fun p => p ∈ A), p := by
+  set Q := (Finset.Ioc N (2 * N)).filter Nat.Prime
+  set P := Q.filter (fun p => p ∈ A)
+  set R := Q.filter (fun p => p ∉ A)
+  set m := (Finset.Ico N (N + k) \ A).card
+  have hsplit : (∏ p ∈ P, p) * (∏ p ∈ R, p) = ∏ p ∈ Q, p :=
+    Finset.prod_filter_mul_prod_filter_not Q (fun p => p ∈ A) (fun p => p)
+  have hR_sub : R ⊆ Finset.Ico N (N + k) \ A := by
+    intro p hp
+    simp only [R, Q, Finset.mem_filter, Finset.mem_Ioc] at hp
+    rcases hp with ⟨⟨⟨hNp, hp2N⟩, hprime⟩, hpA⟩
+    have hp_ne : p ≠ 2 * N := by
+      intro hEq
+      have h2dvd : 2 ∣ p := by rw [hEq]; exact dvd_mul_right 2 N
+      rcases (Nat.dvd_prime hprime).mp h2dvd with h1 | h2 <;> omega
+    exact Finset.mem_sdiff.mpr ⟨Finset.mem_Ico.mpr ⟨by omega, by omega⟩, hpA⟩
+  have hR_card : R.card ≤ m := Finset.card_le_card hR_sub
+  have hR_prod_le : ∏ p ∈ R, p ≤ (12 * N ^ 2) ^ m := by
+    have h1 : ∏ p ∈ R, p ≤ (12 * N ^ 2) ^ R.card := by
+      refine Finset.prod_le_pow_card R (fun p => p) (12 * N ^ 2) ?_
+      intro p hp
+      simp only [R, Q, Finset.mem_filter, Finset.mem_Ioc] at hp
+      nlinarith
+    exact le_trans h1 (Nat.pow_le_pow_right (by nlinarith) hR_card)
+  have hnat : 4 ^ (N / 3) ≤
+      ((2 * N + 1) * (2 * N) ^ Nat.sqrt (2 * N) * (12 * N ^ 2) ^ m) * (∏ p ∈ P, p) := by
+    have hlow := c2_prime_prod_Ioc_lower N hN
+    calc
+      4 ^ (N / 3) ≤ (2 * N + 1) * (2 * N) ^ Nat.sqrt (2 * N) * ∏ p ∈ Q, p := hlow
+      _ = (2 * N + 1) * (2 * N) ^ Nat.sqrt (2 * N) * ((∏ p ∈ P, p) * (∏ p ∈ R, p)) := by
+            rw [hsplit]
+      _ ≤ (2 * N + 1) * (2 * N) ^ Nat.sqrt (2 * N) * ((∏ p ∈ P, p) * (12 * N ^ 2) ^ m) := by
+            gcongr
+      _ = ((2 * N + 1) * (2 * N) ^ Nat.sqrt (2 * N) * (12 * N ^ 2) ^ m) * (∏ p ∈ P, p) := by
+            ring
+  have hnat_R : (4 : ℝ) ^ (N / 3) ≤
+      ((2 * N + 1 : ℕ) : ℝ) * ((2 * N : ℕ) : ℝ) ^ Nat.sqrt (2 * N) *
+      ((12 * N ^ 2 : ℕ) : ℝ) ^ m * ((∏ p ∈ P, p : ℕ) : ℝ) := by
+    have h1 : ((4 ^ (N / 3) : ℕ) : ℝ) ≤
+        ((((2 * N + 1) * (2 * N) ^ Nat.sqrt (2 * N) * (12 * N ^ 2) ^ m) * (∏ p ∈ P, p) : ℕ) : ℝ) :=
+      Nat.cast_le.mpr hnat
+    simpa only [Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat] using h1
+  set F : ℝ := ((2 * N + 1 : ℕ) : ℝ) * ((2 * N : ℕ) : ℝ) ^ Nat.sqrt (2 * N) *
+      ((12 * N ^ 2 : ℕ) : ℝ) ^ m
+  have hN0 : 0 < N := by omega
+  have hFpos : 0 < F := by positivity
+  have hmul : F * ((2 ^ (N / 100) : ℕ) : ℝ) ≤ F * ((∏ p ∈ P, p : ℕ) : ℝ) := by
+    calc
+      F * ((2 ^ (N / 100) : ℕ) : ℝ) ≤ F * (5 / 4 : ℝ) ^ N :=
+        mul_le_mul_of_nonneg_left (c6_two_pow_div_100_le_five_fourths N) (le_of_lt hFpos)
+      _ ≤ (4 : ℝ) ^ (N / 3) := hscale
+      _ ≤ F * ((∏ p ∈ P, p : ℕ) : ℝ) := hnat_R
+  exact Nat.cast_le.mp (le_of_mul_le_mul_left hmul hFpos)
+
+lemma c7_bounded_defect_exp_tail_nat (K : ℕ) (hK : 1 ≤ K) :
+    ∃ N₀ : ℕ, ∀ N ≥ N₀,
+      (N : ℝ) * ((∑ i ∈ Finset.range (Erdos295.k N), (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1) ≤ (K : ℝ) →
+      ∀ A : Finset ℕ, A.card = Erdos295.k N → (∀ a ∈ A, N ≤ a) →
+        ∑ a ∈ A, (1 : ℝ) / (a : ℝ) = 1 →
+        ∃ b ∈ A, 2 ^ (N / 100) ≤ b ^ (6 * K) := by
+  have hKpos : (0 : ℝ) < (K : ℝ) := by exact_mod_cast (show 0 < K by omega)
+  rcases c2_scale_exp_dominates_sqrt (K : ℝ) hKpos with ⟨N₁, hN₁⟩
+  refine ⟨max (max 1000 (20 * K)) N₁, ?_⟩
+  intro N hN hdef A hcard hAN hsum
+  set k := Erdos295.k N
+  have hN1000 : 1000 ≤ N := le_trans (le_trans (le_max_left 1000 (20 * K)) (le_max_left _ N₁)) hN
+  have hN20K : 20 * K ≤ N := le_trans (le_trans (le_max_right 1000 (20 * K)) (le_max_left _ N₁)) hN
+  have hNN1 : N₁ ≤ N := le_trans (le_max_right _ N₁) hN
+  have hNC : 20 * (K : ℝ) ≤ (N : ℝ) := by
+    have h1 : ((20 * K : ℕ) : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN20K
+    simpa only [Nat.cast_mul, Nat.cast_ofNat] using h1
+  rcases c2_range_bounds_of_defect (by omega) hNC A hcard hAN hsum hdef with ⟨hlo, hhi⟩
+  have hm_sq : (((Finset.Ico N (N + k) \ A).card : ℝ) ^ 2) ≤ 18 * (K : ℝ) * (N : ℝ) :=
+    c7_miss_card_sq_le (by omega) hhi A hcard hAN hsum hdef
+  have hscale := hN₁ N hNN1 (Finset.Ico N (N + k) \ A).card hm_sq
+  set P := ((Finset.Ioc N (2 * N)).filter Nat.Prime).filter (fun p => p ∈ A)
+  have hP_lb : 2 ^ (N / 100) ≤ ∏ p ∈ P, p :=
+    c7_prime_prod_in_A_ge (by omega) (by omega) A hscale
+  set R := 2 * (N + k)
+  set T := A.filter (fun x => R ≤ x)
+  have hpow_bound : ∀ B : ℕ, (∀ b ∈ T, b ≤ B) → ∏ p ∈ P, p ≤ B ^ T.card := by
+    intro B hB
+    exact c5_tail_max_pow_ge_prime_prod
+      (fun a ha => by have := hAN a ha; omega) hsum (R := R) (m := 6) (B := B)
+      (by omega)
+      (fun p hp => by simp only [P, Finset.mem_filter] at hp; exact hp.1.2)
+      (fun p hp => by
+        simp only [P, Finset.mem_filter, Finset.mem_Ioc] at hp
+        have hf : Nat.factorial 6 = 720 := by decide
+        omega)
+      (fun p hp => by
+        simp only [P, Finset.mem_filter, Finset.mem_Ioc] at hp
+        dsimp only [R]
+        omega)
+      (fun p hp => by
+        simp only [P, Finset.mem_filter] at hp
+        exact ⟨1, by omega, by omega, by simpa only [one_mul] using hp.2⟩)
+      hB
+  have h2le : 2 ≤ 2 ^ (N / 100) := by
+    have h1 : 1 ≤ N / 100 := by omega
+    exact le_trans (by decide : 2 ≤ 2 ^ 1) (Nat.pow_le_pow_right (by omega) h1)
+  have hTne : T.Nonempty := by
+    by_contra hTe
+    rw [Finset.not_nonempty_iff_eq_empty] at hTe
+    have hle1 : ∏ p ∈ P, p ≤ 1 ^ T.card :=
+      hpow_bound 1 (fun b hb => by rw [hTe] at hb; exact (Finset.notMem_empty b hb).elim)
+    rw [hTe, Finset.card_empty, pow_zero] at hle1
+    omega
+  set b := T.max' hTne
+  have hbT : b ∈ T := Finset.max'_mem T hTne
+  have hbA : b ∈ A := (Finset.mem_filter.mp hbT).1
+  have hbpos : 1 ≤ b := by have := hAN b hbA; omega
+  have hTcard : T.card ≤ 6 * K :=
+    c6_far_tail_card_le_six_K (by omega) hhi A hcard hAN hsum hdef
+  have hPb : ∏ p ∈ P, p ≤ b ^ T.card :=
+    hpow_bound b (fun x hx => Finset.le_max' T x hx)
+  exact ⟨b, hbA, le_trans hP_lb (le_trans hPb (Nat.pow_le_pow_right hbpos hTcard))⟩
+
+lemma c7_miss_card_sq_le_check {N k K : ℕ} (hN : 1 ≤ N) (hhi : N + k < 3 * N)
+    (A : Finset ℕ) (hcard : A.card = k) (hAN : ∀ a ∈ A, N ≤ a)
+    (hsum : ∑ a ∈ A, (1 : ℝ) / (a : ℝ) = 1)
+    (hdef : (N : ℝ) * ((∑ i ∈ Finset.range k, (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1) ≤ (K : ℝ)) :
+    (((Finset.Ico N (N + k) \ A).card : ℝ) ^ 2) ≤ 18 * (K : ℝ) * (N : ℝ) :=
+  c7_miss_card_sq_le hN hhi A hcard hAN hsum hdef
+
+lemma c8_prime_pow_dvd_finset_lcm {s : Finset ℕ} {p r : ℕ}
+    (hp : p.Prime) (hr : 1 ≤ r) (hdvd : p ^ r ∣ s.lcm id) :
+    ∃ a ∈ s, p ^ r ∣ a := by
+  induction s using Finset.induction_on with
+  | empty =>
+    simp only [Finset.lcm_empty, Nat.dvd_one] at hdvd
+    have hlt : 1 < p ^ r := Nat.one_lt_pow (by omega : r ≠ 0) hp.one_lt
+    omega
+  | @insert x t hxt ih =>
+    rw [Finset.lcm_insert] at hdvd
+    change p ^ r ∣ Nat.lcm x (t.lcm id) at hdvd
+    by_cases hx : x = 0
+    · exact ⟨x, Finset.mem_insert_self x t, by rw [hx]; exact dvd_zero _⟩
+    · by_cases ht : t.lcm id = 0
+      · rcases ih (by rw [ht]; exact dvd_zero _) with ⟨a, ha, hpa⟩
+        exact ⟨a, Finset.mem_insert_of_mem ha, hpa⟩
+      · have hle : r ≤ (Nat.lcm x (t.lcm id)).factorization p :=
+          (hp.pow_dvd_iff_le_factorization (Nat.lcm_ne_zero hx ht)).mp hdvd
+        rw [Nat.factorization_lcm hx ht, Finsupp.sup_apply] at hle
+        rcases le_max_iff.mp hle with h1 | h2
+        · exact ⟨x, Finset.mem_insert_self x t, (hp.pow_dvd_iff_le_factorization hx).mpr h1⟩
+        · rcases ih ((hp.pow_dvd_iff_le_factorization ht).mpr h2) with ⟨a, ha, hpa⟩
+          exact ⟨a, Finset.mem_insert_of_mem ha, hpa⟩
+
+lemma c8_defect_lt_of_excess_lt_half {N k : ℕ} (hN : 2 ≤ N)
+    (h_lt : (k : ℝ) - (Real.exp 1 - 1) * (N : ℝ) < 1 / 2) :
+    (∑ i ∈ Finset.range k, (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1 < 1 / (2 * (N : ℝ) - 1) := by
+  have hN1 : 1 ≤ N := by omega
+  have hN_ge2 : (2 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
+  have hN_pos : (0 : ℝ) < (N : ℝ) := by linarith
+  have hden_pos : (0 : ℝ) < 2 * (N : ℝ) - 1 := by linarith
+  have hhalf_pos : (0 : ℝ) < (N : ℝ) - 1 / 2 := by linarith
+  rcases Nat.eq_zero_or_pos k with rfl | hk
+  · simp only [Finset.range_zero, Finset.sum_empty]
+    have hpos : (0 : ℝ) < 1 / (2 * (N : ℝ) - 1) := by positivity
+    linarith
+  · have hsum := c6_harmonic_sum_le_log_half N k hN1
+    have hNk_lt : ((N + k : ℕ) : ℝ) - 1 / 2 < Real.exp 1 * (N : ℝ) := by
+      push_cast
+      linarith
+    have hNk_pos : (0 : ℝ) < ((N + k : ℕ) : ℝ) - 1 / 2 := by
+      push_cast
+      linarith
+    have hlog_lt : Real.log (((N + k : ℕ) : ℝ) - 1 / 2) < Real.log (Real.exp 1 * (N : ℝ)) :=
+      Real.log_lt_log hNk_pos hNk_lt
+    have hlog_mul : Real.log (Real.exp 1 * (N : ℝ)) = 1 + Real.log (N : ℝ) := by
+      rw [Real.log_mul (Real.exp_pos 1).ne' hN_pos.ne', Real.log_exp]
+    have hlog_div : Real.log (N : ℝ) - Real.log ((N : ℝ) - 1 / 2) =
+        Real.log ((N : ℝ) / ((N : ℝ) - 1 / 2)) := by
+      rw [Real.log_div hN_pos.ne' hhalf_pos.ne']
+    have hratio : (N : ℝ) / ((N : ℝ) - 1 / 2) = 1 + 1 / (2 * (N : ℝ) - 1) := by
+      rw [div_eq_iff hhalf_pos.ne']
+      have h1 : (1 + 1 / (2 * (N : ℝ) - 1)) * ((N : ℝ) - 1 / 2) =
+          ((2 * (N : ℝ) - 1) * (1 + 1 / (2 * (N : ℝ) - 1))) / 2 := by ring
+      rw [h1, mul_add, mul_one, mul_one_div_cancel hden_pos.ne']
+      ring
+    rw [hratio] at hlog_div
+    have hratio_pos : (0 : ℝ) < 1 + 1 / (2 * (N : ℝ) - 1) := by positivity
+    have hlog_le : Real.log (1 + 1 / (2 * (N : ℝ) - 1)) ≤ 1 / (2 * (N : ℝ) - 1) := by
+      have h := Real.log_le_sub_one_of_pos hratio_pos
+      linarith
+    linarith
+
+lemma c8_single_far_tail_of_excess_lt_half :
+    ∃ N₀ : ℕ, ∀ N ≥ N₀,
+      (Erdos295.k N : ℝ) - (Real.exp 1 - 1) * (N : ℝ) < 1 / 2 →
+      ∀ A : Finset ℕ, A.card = Erdos295.k N → (∀ a ∈ A, N ≤ a) →
+        ∑ a ∈ A, (1 : ℝ) / (a : ℝ) = 1 →
+        (A.filter (fun x => 2 * (N + Erdos295.k N) ≤ x)).card = 1 := by
+  obtain ⟨N₁, hN₁⟩ := c4_far_tail_exists_K 1 (by norm_num) 20 (by omega)
+  refine ⟨max N₁ 20, fun N hN h_lt A hcard hAN hsum => ?_⟩
+  set k := Erdos295.k N
+  set Δ : ℝ := (∑ i ∈ Finset.range k, (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1
+  set T := A.filter (fun x => 2 * (N + k) ≤ x)
+  have hN2 : 2 ≤ N := by omega
+  have hN1 : 1 ≤ N := by omega
+  have hN_ge20 : (20 : ℝ) ≤ (N : ℝ) := by exact_mod_cast (by omega : 20 ≤ N)
+  have hN_pos : (0 : ℝ) < (N : ℝ) := by linarith
+  have hden_pos : (0 : ℝ) < 2 * (N : ℝ) - 1 := by linarith
+  have hNk_pos : (0 : ℝ) < ((N + k : ℕ) : ℝ) := by positivity
+  have hΔ_lt : Δ < 1 / (2 * (N : ℝ) - 1) := c8_defect_lt_of_excess_lt_half hN2 h_lt
+  have hNΔ_le : (N : ℝ) * Δ ≤ 1 := by
+    have h1 : (N : ℝ) * Δ < (N : ℝ) * (1 / (2 * (N : ℝ) - 1)) :=
+      mul_lt_mul_of_pos_left hΔ_lt hN_pos
+    have h2 : (N : ℝ) * (1 / (2 * (N : ℝ) - 1)) ≤ 1 := by
+      rw [mul_one_div, div_le_one hden_pos]
+      linarith
+    linarith
+  obtain ⟨b₁, hb₁A, hb₁_ge⟩ := hN₁ N (by omega) A hcard hAN hsum hNΔ_le
+  have hb₁T : b₁ ∈ T := Finset.mem_filter.mpr ⟨hb₁A, by omega⟩
+  have hcard_ge1 : 1 ≤ T.card := Finset.one_le_card.mpr ⟨b₁, hb₁T⟩
+  have hcard_le1 : T.card ≤ 1 := by
+    by_contra hgt
+    have hcard_ge2 : 2 ≤ T.card := by omega
+    have herase_pos : 0 < (T.erase b₁).card := by
+      rw [Finset.card_erase_of_mem hb₁T]
+      omega
+    obtain ⟨b₂, hb₂_erase⟩ := Finset.card_pos.mp herase_pos
+    have hb₂_ne : b₂ ≠ b₁ := (Finset.mem_erase.mp hb₂_erase).1
+    have hb₂T : b₂ ∈ T := (Finset.mem_erase.mp hb₂_erase).2
+    have hb₂A : b₂ ∈ A := (Finset.mem_filter.mp hb₂T).1
+    have hb₂_ge : 2 * (N + k) ≤ b₂ := (Finset.mem_filter.mp hb₂T).2
+    have hsub : ({b₁, b₂} : Finset ℕ) ⊆ A \ Finset.Ico N (N + k) := by
+      intro x hx
+      rw [Finset.mem_sdiff, Finset.mem_Ico]
+      rcases Finset.mem_insert.mp hx with rfl | hx2
+      · exact ⟨hb₁A, by omega⟩
+      · rw [Finset.mem_singleton.mp hx2]
+        exact ⟨hb₂A, by omega⟩
+    have hnonneg : ∀ b ∈ A \ Finset.Ico N (N + k),
+        0 ≤ (1 : ℝ) / ((N + k : ℕ) : ℝ) - (1 : ℝ) / (b : ℝ) := by
+      intro b hb
+      rw [Finset.mem_sdiff, Finset.mem_Ico] at hb
+      have hb_ge : N + k ≤ b := by
+        have := hAN b hb.1
+        omega
+      have hb_geR : ((N + k : ℕ) : ℝ) ≤ (b : ℝ) := by exact_mod_cast hb_ge
+      have hdiv : (1 : ℝ) / (b : ℝ) ≤ (1 : ℝ) / ((N + k : ℕ) : ℝ) :=
+        one_div_le_one_div_of_le hNk_pos hb_geR
+      linarith
+    have hsum_le : ∑ b ∈ ({b₁, b₂} : Finset ℕ),
+        ((1 : ℝ) / ((N + k : ℕ) : ℝ) - (1 : ℝ) / (b : ℝ)) ≤ Δ :=
+      (Finset.sum_le_sum_of_subset_of_nonneg hsub (fun b hb _ => hnonneg b hb)).trans
+        (c3_defect_ge_extra_sum hN1 A hcard hsum)
+    rw [Finset.sum_pair hb₂_ne.symm] at hsum_le
+    have hb₁_le : (1 : ℝ) / (b₁ : ℝ) ≤ (1 : ℝ) / (20 * ((N + k : ℕ) : ℝ)) := by
+      apply one_div_le_one_div_of_le (by positivity)
+      exact_mod_cast hb₁_ge
+    have hb₂_le : (1 : ℝ) / (b₂ : ℝ) ≤ (1 : ℝ) / (2 * ((N + k : ℕ) : ℝ)) := by
+      apply one_div_le_one_div_of_le (by positivity)
+      exact_mod_cast hb₂_ge
+    have h29 : 29 / (20 * ((N + k : ℕ) : ℝ)) ≤ Δ := by
+      have hcomb : 29 / (20 * ((N + k : ℕ) : ℝ)) =
+          ((1 : ℝ) / ((N + k : ℕ) : ℝ) - 1 / (20 * ((N + k : ℕ) : ℝ))) +
+          ((1 : ℝ) / ((N + k : ℕ) : ℝ) - 1 / (2 * ((N + k : ℕ) : ℝ))) := by
+        field_simp [hNk_pos.ne']
+        ring
+      linarith
+    have hlt_frac : 29 / (20 * ((N + k : ℕ) : ℝ)) < 1 / (2 * (N : ℝ) - 1) := by linarith
+    have hcross : 29 * (2 * (N : ℝ) - 1) < 20 * ((N + k : ℕ) : ℝ) := by
+      rw [div_lt_div_iff₀ (by positivity) hden_pos] at hlt_frac
+      linarith
+    have hexp : Real.exp 1 < 2.75 := by
+      have := Real.exp_one_lt_d9
+      linarith
+    have hNk_upper : ((N + k : ℕ) : ℝ) < 2.75 * (N : ℝ) + 1 / 2 := by
+      push_cast
+      nlinarith
+    linarith
+  omega
+
+lemma c9_card_mul_succ_le_two_mul_sum {S : Finset ℕ} (hpos : ∀ d ∈ S, 1 ≤ d) :
+    S.card * (S.card + 1) ≤ 2 * ∑ d ∈ S, d := by
+  induction hn : S.card using Nat.strong_induction_on generalizing S with
+  | h n ih =>
+    rcases S.eq_empty_or_nonempty with rfl | hne
+    · rw [← hn]
+      simp only [Finset.card_empty, Finset.sum_empty]
+      omega
+    · set m := S.max' hne
+      have hm_mem : m ∈ S := Finset.max'_mem S hne
+      have hsub : S ⊆ Finset.Icc 1 m := fun x hx =>
+        Finset.mem_Icc.mpr ⟨hpos x hx, Finset.le_max' S x hx⟩
+      have hcard_le : S.card ≤ m := by
+        have h1 := Finset.card_le_card hsub
+        rw [Nat.card_Icc] at h1
+        have hm_pos : 1 ≤ m := hpos m hm_mem
+        omega
+      set S' := S.erase m
+      have hcard_pos : 0 < S.card := Finset.card_pos.mpr hne
+      have hS'_card : S'.card = n - 1 := by
+        rw [Finset.card_erase_of_mem hm_mem, hn]
+      have hih : S'.card * (S'.card + 1) ≤ 2 * ∑ d ∈ S', d := by
+        have hlt : S'.card < n := by omega
+        exact ih S'.card hlt (fun d hd => hpos d (Finset.mem_of_mem_erase hd)) rfl
+      have hsum : m + ∑ d ∈ S', d = ∑ d ∈ S, d :=
+        Finset.add_sum_erase S (fun d => d) hm_mem
+      have hcard_eq : S'.card + 1 = S.card := by omega
+      have hquad : S.card * (S.card + 1) = S'.card * (S'.card + 1) + 2 * S.card := by
+        rw [← hcard_eq]
+        ring
+      rw [← hn]
+      omega
+
+lemma c9_single_tail_near_perturbation_bound :
+    ∃ N₀ : ℕ, ∀ N ≥ N₀,
+      (Erdos295.k N : ℝ) - (Real.exp 1 - 1) * (N : ℝ) < 1 / 2 →
+      ∀ A : Finset ℕ, A.card = Erdos295.k N → (∀ a ∈ A, N ≤ a) →
+        ∑ a ∈ A, (1 : ℝ) / (a : ℝ) = 1 →
+        ∀ b : ℕ, A.filter (fun a => 2 * (N + Erdos295.k N) ≤ a) = {b} →
+          2 * (∑ m ∈ Finset.Ico N (N + Erdos295.k N) \ A, (N + Erdos295.k N - m)) +
+            (∑ x ∈ (A \ Finset.Ico N (N + Erdos295.k N)).erase b, (x - (N + Erdos295.k N))) <
+            N + Erdos295.k N := by
+  obtain ⟨N₁, hN₁⟩ := c4_far_tail_exists_K 1 zero_lt_one 20 (by omega)
+  refine ⟨max N₁ 14, fun N hN hlt A hcard hAN hsum b hfilt => ?_⟩
+  set k := Erdos295.k N
+  have hN14 : 14 ≤ N := le_trans (le_max_right _ _) hN
+  have hN2 : 2 ≤ N := by omega
+  have hdef_lt : (∑ i ∈ Finset.range k, (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1 <
+      1 / (2 * (N : ℝ) - 1) :=
+    c8_defect_lt_of_excess_lt_half hN2 hlt
+  have hN_pos : (0 : ℝ) < (N : ℝ) := by positivity
+  have h2N1_pos : (0 : ℝ) < 2 * (N : ℝ) - 1 := by
+    have : (14 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN14
+    linarith
+  have hdef_le1 : (N : ℝ) * ((∑ i ∈ Finset.range k, (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1) ≤ 1 := by
+    have h1 : (N : ℝ) * ((∑ i ∈ Finset.range k, (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1) <
+        (N : ℝ) * (1 / (2 * (N : ℝ) - 1)) := mul_lt_mul_of_pos_left hdef_lt hN_pos
+    have h2 : (N : ℝ) * (1 / (2 * (N : ℝ) - 1)) ≤ 1 := by
+      rw [mul_one_div, div_le_one h2N1_pos]
+      have : (14 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN14
+      linarith
+    linarith
+  have hb_mem_filt : b ∈ A.filter (fun a => 2 * (N + k) ≤ a) := by
+    rw [hfilt]
+    exact Finset.mem_singleton_self b
+  have hbA : b ∈ A := (Finset.mem_filter.mp hb_mem_filt).1
+  have hb_ge20 : 20 * (N + k) ≤ b := by
+    obtain ⟨t, htA, ht20⟩ := hN₁ N (le_trans (le_max_left _ _) hN) A hcard hAN hsum hdef_le1
+    have ht_filt : t ∈ A.filter (fun a => 2 * (N + k) ≤ a) :=
+      Finset.mem_filter.mpr ⟨htA, by omega⟩
+    rw [hfilt, Finset.mem_singleton] at ht_filt
+    omega
+  have hNk_pos : 0 < N + k := by omega
+  have hNk_rpos : (0 : ℝ) < ((N + k : ℕ) : ℝ) := by exact_mod_cast hNk_pos
+  have hb_rpos : (0 : ℝ) < (b : ℝ) := by
+    have : 0 < b := by omega
+    exact_mod_cast this
+  have hb_not_Ico : b ∉ Finset.Ico N (N + k) := by
+    rw [Finset.mem_Ico]
+    omega
+  have hb_sdiff : b ∈ A \ Finset.Ico N (N + k) := Finset.mem_sdiff.mpr ⟨hbA, hb_not_Ico⟩
+  set M := Finset.Ico N (N + k) \ A
+  set E := (A \ Finset.Ico N (N + k)).erase b
+  have hexact := c2_exact_defect_identity (N := N) (k := k) A hcard hsum
+  rw [c3_harmonic_Ico_eq_range] at hexact
+  have hsplit : ∑ x ∈ A \ Finset.Ico N (N + k), ((1 : ℝ) / ((N + k : ℕ) : ℝ) - (1 : ℝ) / (x : ℝ)) =
+      ((1 : ℝ) / ((N + k : ℕ) : ℝ) - (1 : ℝ) / (b : ℝ)) +
+        ∑ x ∈ E, ((1 : ℝ) / ((N + k : ℕ) : ℝ) - (1 : ℝ) / (x : ℝ)) :=
+    (Finset.add_sum_erase _ _ hb_sdiff).symm
+  have hb_cost : (19 : ℝ) / (20 * ((N + k : ℕ) : ℝ)) ≤
+      (1 : ℝ) / ((N + k : ℕ) : ℝ) - (1 : ℝ) / (b : ℝ) := by
+    have hb20_r : 20 * ((N + k : ℕ) : ℝ) ≤ (b : ℝ) := by exact_mod_cast hb_ge20
+    have hinv : (1 : ℝ) / (b : ℝ) ≤ (1 : ℝ) / (20 * ((N + k : ℕ) : ℝ)) :=
+      one_div_le_one_div_of_le (by positivity) hb20_r
+    linarith [show (1 : ℝ) / ((N + k : ℕ) : ℝ) - (1 : ℝ) / (20 * ((N + k : ℕ) : ℝ)) =
+      (19 : ℝ) / (20 * ((N + k : ℕ) : ℝ)) by field_simp; ring]
+  have hdef_lt29 : (1 : ℝ) / (2 * (N : ℝ) - 1) < (29 : ℝ) / (20 * ((N + k : ℕ) : ℝ)) := by
+    rw [div_lt_div_iff₀ h2N1_pos (by positivity)]
+    have he : Real.exp 1 < 2.75 := by linarith [Real.exp_one_lt_d9]
+    have hN14_r : (14 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN14
+    have hNk_lt : ((N + k : ℕ) : ℝ) < 2.75 * (N : ℝ) + 1 / 2 := by
+      push_cast
+      nlinarith
+    linarith
+  have hrem_lt : (∑ m ∈ M, ((1 : ℝ) / (m : ℝ) - (1 : ℝ) / ((N + k : ℕ) : ℝ))) +
+      (∑ x ∈ E, ((1 : ℝ) / ((N + k : ℕ) : ℝ) - (1 : ℝ) / (x : ℝ))) <
+      (1 : ℝ) / (2 * ((N + k : ℕ) : ℝ)) := by
+    have h1 : (19 : ℝ) / (20 * ((N + k : ℕ) : ℝ)) +
+        (1 : ℝ) / (2 * ((N + k : ℕ) : ℝ)) = (29 : ℝ) / (20 * ((N + k : ℕ) : ℝ)) := by
+      field_simp; ring
+    linarith
+  have hM_bound : ∑ m ∈ M, (((N + k - m : ℕ) : ℝ) / (((N + k : ℕ) : ℝ) ^ 2)) ≤
+      ∑ m ∈ M, ((1 : ℝ) / (m : ℝ) - (1 : ℝ) / ((N + k : ℕ) : ℝ)) := by
+    apply Finset.sum_le_sum
+    intro m hm
+    have hm_Ico := Finset.mem_Ico.mp (Finset.mem_sdiff.mp hm).1
+    have hm_pos : (0 : ℝ) < (m : ℝ) := by
+      have : 0 < m := by omega
+      exact_mod_cast this
+    have hm_le : (m : ℝ) ≤ ((N + k : ℕ) : ℝ) := by exact_mod_cast hm_Ico.2.le
+    have hdiff_eq : (1 : ℝ) / (m : ℝ) - (1 : ℝ) / ((N + k : ℕ) : ℝ) =
+        (((N + k - m : ℕ) : ℝ)) / ((m : ℝ) * ((N + k : ℕ) : ℝ)) := by
+      rw [Nat.cast_sub hm_Ico.2.le]
+      field_simp
+    rw [hdiff_eq]
+    have hden : (m : ℝ) * ((N + k : ℕ) : ℝ) ≤ ((N + k : ℕ) : ℝ) ^ 2 := by
+      rw [sq]
+      exact mul_le_mul_of_nonneg_right hm_le hNk_rpos.le
+    exact div_le_div_of_nonneg_left (by positivity) (by positivity) hden
+  have hE_bound : ∑ x ∈ E, (((x - (N + k) : ℕ) : ℝ) / (2 * ((N + k : ℕ) : ℝ) ^ 2)) ≤
+      ∑ x ∈ E, ((1 : ℝ) / ((N + k : ℕ) : ℝ) - (1 : ℝ) / (x : ℝ)) := by
+    apply Finset.sum_le_sum
+    intro x hx
+    have hx_ne : x ≠ b := (Finset.mem_erase.mp hx).1
+    have hx_sd := Finset.mem_sdiff.mp (Finset.mem_erase.mp hx).2
+    have hxA : x ∈ A := hx_sd.1
+    have hx_ge : N + k ≤ x := by
+      have h1 := hAN x hxA
+      have h2 := hx_sd.2
+      rw [Finset.mem_Ico] at h2
+      omega
+    have hx_lt : x < 2 * (N + k) := by
+      by_contra hge
+      push Not at hge
+      have hmem : x ∈ A.filter (fun a => 2 * (N + k) ≤ a) := Finset.mem_filter.mpr ⟨hxA, hge⟩
+      rw [hfilt, Finset.mem_singleton] at hmem
+      exact hx_ne hmem
+    have hx_pos : (0 : ℝ) < (x : ℝ) := by
+      have : 0 < x := by omega
+      exact_mod_cast this
+    have hx_le : (x : ℝ) ≤ 2 * ((N + k : ℕ) : ℝ) := by exact_mod_cast hx_lt.le
+    have hdiff_eq : (1 : ℝ) / ((N + k : ℕ) : ℝ) - (1 : ℝ) / (x : ℝ) =
+        (((x - (N + k) : ℕ) : ℝ)) / (((N + k : ℕ) : ℝ) * (x : ℝ)) := by
+      rw [Nat.cast_sub hx_ge]
+      field_simp
+    rw [hdiff_eq]
+    have hden : ((N + k : ℕ) : ℝ) * (x : ℝ) ≤ 2 * ((N + k : ℕ) : ℝ) ^ 2 := by
+      nlinarith
+    exact div_le_div_of_nonneg_left (by positivity) (by positivity) hden
+  have hcomb : (∑ m ∈ M, (((N + k - m : ℕ) : ℝ) / (((N + k : ℕ) : ℝ) ^ 2))) +
+      (∑ x ∈ E, (((x - (N + k) : ℕ) : ℝ) / (2 * ((N + k : ℕ) : ℝ) ^ 2))) <
+      (1 : ℝ) / (2 * ((N + k : ℕ) : ℝ)) := by linarith
+  rw [← Finset.sum_div, ← Finset.sum_div] at hcomb
+  have hmul := mul_lt_mul_of_pos_right hcomb (show (0 : ℝ) < 2 * ((N + k : ℕ) : ℝ) ^ 2 by positivity)
+  have hreal_lt : 2 * (∑ m ∈ M, ((N + k - m : ℕ) : ℝ)) +
+      (∑ x ∈ E, ((x - (N + k) : ℕ) : ℝ)) < ((N + k : ℕ) : ℝ) := by
+    have hL : ((∑ m ∈ M, ((N + k - m : ℕ) : ℝ)) / ((N + k : ℕ) : ℝ) ^ 2 +
+        (∑ x ∈ E, ((x - (N + k) : ℕ) : ℝ)) / (2 * ((N + k : ℕ) : ℝ) ^ 2)) *
+        (2 * ((N + k : ℕ) : ℝ) ^ 2) =
+        2 * (∑ m ∈ M, ((N + k - m : ℕ) : ℝ)) + (∑ x ∈ E, ((x - (N + k) : ℕ) : ℝ)) := by
+      field_simp
+    have hR : (1 : ℝ) / (2 * ((N + k : ℕ) : ℝ)) * (2 * ((N + k : ℕ) : ℝ) ^ 2) =
+        ((N + k : ℕ) : ℝ) := by
+      field_simp
+    linarith
+  exact_mod_cast hreal_lt
+
+lemma c9_dichotomy_excess_half_or_rigid_single_tail :
+    ∃ N₀ : ℕ, ∀ N ≥ N₀,
+      (1 / 2 : ℝ) ≤ (Erdos295.k N : ℝ) - (Real.exp 1 - 1) * (N : ℝ) ∨
+      ∀ A : Finset ℕ, A.card = Erdos295.k N → (∀ a ∈ A, N ≤ a) →
+        ∑ a ∈ A, (1 : ℝ) / (a : ℝ) = 1 →
+        ∃ b Q R' : ℕ,
+          A.filter (fun a => 2 * (N + Erdos295.k N) ≤ a) = {b} ∧
+          b = Q * R' ∧
+          Nat.Coprime Q R' ∧
+          2 ^ (N / 100) ≤ Q ∧
+          b ∣ (A.erase b).lcm id ∧
+          ∀ q : ℕ, q.Prime → q ∣ R' →
+            q < 2 * (N + Erdos295.k N) ∧ (q ∉ A ∨ 3 * q < 2 * (N + Erdos295.k N)) := by
+  obtain ⟨N₁, hN₁⟩ := c8_single_far_tail_of_excess_lt_half
+  obtain ⟨N₂, hN₂⟩ := c2_scale_exp_dominates_sqrt 1 zero_lt_one
+  refine ⟨max (max N₁ N₂) 720, fun N hN => ?_⟩
+  by_cases hge : (1 / 2 : ℝ) ≤ (Erdos295.k N : ℝ) - (Real.exp 1 - 1) * (N : ℝ)
+  · exact Or.inl hge
+  · right
+    intro A hcard hAN hsum
+    have hlt : (Erdos295.k N : ℝ) - (Real.exp 1 - 1) * (N : ℝ) < 1 / 2 := not_le.mp hge
+    set k := Erdos295.k N
+    have hN720 : 720 ≤ N := le_trans (le_max_right _ _) hN
+    have hN2 : 2 ≤ N := by omega
+    have hN3 : 3 ≤ N := by omega
+    have hN1 : N₁ ≤ N := le_trans (le_trans (le_max_left _ _) (le_max_left _ _)) hN
+    have hN2' : N₂ ≤ N := le_trans (le_trans (le_max_right _ _) (le_max_left _ _)) hN
+    have hdef_lt := c8_defect_lt_of_excess_lt_half hN2 hlt
+    have hN_r : (720 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN720
+    have hdef_le1 : (N : ℝ) * ((∑ i ∈ Finset.range k, (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1) ≤ 1 := by
+      have h1 : (N : ℝ) * ((∑ i ∈ Finset.range k, (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1) <
+          (N : ℝ) * (1 / (2 * (N : ℝ) - 1)) :=
+        mul_lt_mul_of_pos_left hdef_lt (by linarith)
+      have h2 : (N : ℝ) * (1 / (2 * (N : ℝ) - 1)) ≤ 1 := by
+        rw [mul_one_div, div_le_one (by linarith)]
+        linarith
+      linarith
+    have hrange : 2 * N < N + k ∧ N + k < 3 * N :=
+      c2_range_bounds_of_defect (C := 1) hN2 (by linarith) A hcard hAN hsum hdef_le1
+    have hmiss_sq : ((Finset.Ico N (N + k) \ A).card : ℝ) ^ 2 ≤ 18 * (1 : ℝ) * (N : ℝ) := by
+      have h := c7_miss_card_sq_le (K := 1) (by omega) hrange.2 A hcard hAN hsum
+        (by rw [Nat.cast_one]; exact hdef_le1)
+      rw [Nat.cast_one] at h
+      exact h
+    have hscale := hN₂ N hN2' (Finset.Ico N (N + k) \ A).card hmiss_sq
+    have hP1_ge := c7_prime_prod_in_A_ge hN3 hrange.1.le A hscale
+    have hcard1 := hN₁ N hN1 hlt A hcard hAN hsum
+    obtain ⟨b, hb_eq⟩ := Finset.card_eq_one.mp hcard1
+    have hb_mem_filt : b ∈ A.filter (fun x => 2 * (N + k) ≤ x) := by
+      rw [hb_eq]
+      exact Finset.mem_singleton_self b
+    have hbA : b ∈ A := (Finset.mem_filter.mp hb_mem_filt).1
+    have hpos : ∀ a ∈ A, 0 < a := fun a ha => by have := hAN a ha; omega
+    have hb_dvd_lcm : b ∣ (A.erase b).lcm id :=
+      (c5_single_far_tail_quotient_coprime hbA hpos hsum).1
+    have ha_lt : ∀ a ∈ A.erase b, a < 2 * (N + k) := by
+      intro a ha
+      by_contra hge_a
+      push Not at hge_a
+      have hmem : a ∈ A.filter (fun x => 2 * (N + k) ≤ x) :=
+        Finset.mem_filter.mpr ⟨Finset.mem_of_mem_erase ha, hge_a⟩
+      rw [hb_eq, Finset.mem_singleton] at hmem
+      exact (Finset.mem_erase.mp ha).1 hmem
+    set P₁ := ((Finset.Ioc N (2 * N)).filter Nat.Prime).filter (fun p => p ∈ A)
+    set P₂ := A.filter (fun p => p.Prime ∧ p < 2 * (N + k) ∧ 2 * (N + k) ≤ 3 * p)
+    set P := P₁ ∪ P₂
+    have hP_props : ∀ p ∈ P, p.Prime ∧ p ∈ A ∧ N < p ∧ Nat.factorial 6 < p ∧ 2 * (N + k) ≤ 6 * p := by
+      intro p hp
+      rcases Finset.mem_union.mp hp with hp1 | hp2
+      · have h1 := Finset.mem_filter.mp hp1
+        have h2 := Finset.mem_filter.mp h1.1
+        have h3 := Finset.mem_Ioc.mp h2.1
+        have hf6 : Nat.factorial 6 = 720 := by decide
+        exact ⟨h2.2, h1.2, h3.1, by omega, by omega⟩
+      · have h1 := Finset.mem_filter.mp hp2
+        have hf6 : Nat.factorial 6 = 720 := by decide
+        exact ⟨h1.2.1, h1.1, by omega, by omega, by omega⟩
+    set Q := ∏ p ∈ P, p
+    have hQ_dvd_b : Q ∣ b := by
+      have h := c5_prime_prod_dvd_tail_prod_mp hpos hsum (R := 2 * (N + k)) (m := 6) (by omega)
+        (fun p hp => (hP_props p hp).1)
+        (fun p hp => (hP_props p hp).2.2.2.1)
+        (fun p hp => (hP_props p hp).2.2.2.2)
+        (fun p hp => ⟨1, by omega, by omega, by rw [one_mul]; exact (hP_props p hp).2.1⟩)
+      rw [hb_eq, Finset.prod_singleton] at h
+      exact h
+    set R' := b / Q
+    have hb_mul : b = Q * R' := (Nat.mul_div_cancel' hQ_dvd_b).symm
+    have hQ_ge : 2 ^ (N / 100) ≤ Q := by
+      have hsub : P₁ ⊆ P := Finset.subset_union_left
+      have hle : ∏ p ∈ P₁, p ≤ ∏ p ∈ P, p :=
+        Finset.prod_le_prod_of_subset_of_one_le' hsub (fun p hp _ => (hP_props p hp).1.one_le)
+      exact le_trans hP1_ge hle
+    have hcop : Nat.Coprime Q R' := by
+      rw [Nat.coprime_iff_gcd_eq_one]
+      by_contra hne
+      obtain ⟨q, hq, hqg⟩ := Nat.exists_prime_and_dvd hne
+      have hqQ : q ∣ Q := dvd_trans hqg (Nat.gcd_dvd_left Q R')
+      have hqR : q ∣ R' := dvd_trans hqg (Nat.gcd_dvd_right Q R')
+      obtain ⟨p, hpP, hqp⟩ := (Prime.dvd_finsetProd_iff (Nat.Prime.prime hq) _).mp hqQ
+      have hqp_eq : q = p := (Nat.prime_dvd_prime_iff_eq hq (hP_props p hpP).1).mp hqp
+      have hq_gt_N : N < q := by rw [hqp_eq]; exact (hP_props p hpP).2.2.1
+      have hq2_b : q ^ 2 ∣ b := by
+        rw [sq, hb_mul]
+        exact mul_dvd_mul hqQ hqR
+      obtain ⟨a, ha, hq2_a⟩ :=
+        c8_prime_pow_dvd_finset_lcm hq (by omega) (dvd_trans hq2_b hb_dvd_lcm)
+      have ha_pos : 0 < a := hpos a (Finset.mem_of_mem_erase ha)
+      have hq2_le : q ^ 2 ≤ a := Nat.le_of_dvd ha_pos hq2_a
+      have ha_ub : a < 2 * (N + k) := ha_lt a ha
+      nlinarith
+    have hR'_prop : ∀ q : ℕ, q.Prime → q ∣ R' →
+        q < 2 * (N + k) ∧ (q ∉ A ∨ 3 * q < 2 * (N + k)) := by
+      intro q hq hqR
+      have hq_b : q ∣ b := by rw [hb_mul]; exact dvd_mul_of_dvd_right hqR Q
+      have hq1_lcm : q ^ 1 ∣ (A.erase b).lcm id := by rw [pow_one]; exact dvd_trans hq_b hb_dvd_lcm
+      obtain ⟨a, ha, hq_a⟩ := c8_prime_pow_dvd_finset_lcm hq (le_refl 1) hq1_lcm
+      rw [pow_one] at hq_a
+      have hq_lt : q < 2 * (N + k) :=
+        lt_of_le_of_lt (Nat.le_of_dvd (hpos a (Finset.mem_of_mem_erase ha)) hq_a) (ha_lt a ha)
+      refine ⟨hq_lt, ?_⟩
+      by_contra hnot
+      push Not at hnot
+      have hqP : q ∈ P := Finset.mem_union_right P₁ (Finset.mem_filter.mpr ⟨hnot.1, hq, hq_lt, hnot.2⟩)
+      have hqQ : q ∣ Q := Finset.dvd_prod_of_mem (fun x => x) hqP
+      have hq1 : q ∣ 1 := by
+        have h := Nat.dvd_gcd hqQ hqR
+        rwa [hcop.gcd_eq_one] at h
+      exact hq.not_dvd_one hq1
+    exact ⟨b, Q, R', hb_eq, hb_mul, hcop, hQ_ge, hb_dvd_lcm, hR'_prop⟩
+
+lemma c10_single_tail_support_and_miss_card {N k b : ℕ} {A : Finset ℕ}
+    (_hN : 1 ≤ N) (hk : N ≤ k) (hcard : A.card = k) (hAN : ∀ a ∈ A, N ≤ a)
+    (hb_eq : A.filter (fun a => 2 * (N + k) ≤ a) = {b})
+    (hpert : 2 * ∑ m ∈ Finset.Ico N (N + k) \ A, (N + k - m) +
+        ∑ x ∈ A.filter (fun a => N + k ≤ a ∧ a < 2 * (N + k)), (x - (N + k)) < N + k) :
+    let M := Finset.Ico N (N + k) \ A
+    let E := A.filter (fun a => N + k ≤ a ∧ a < 2 * (N + k))
+    M.card = E.card + 1 ∧ M.card * (M.card + 1) < N + k ∧
+    (∀ m ∈ M, N + k < 2 * m) ∧ N ∈ A := by
+  intro M E
+  let I := Finset.Ico N (N + k)
+  let A_in := A.filter (fun a => a < N + k)
+  let F := A.filter (fun a => 2 * (N + k) ≤ a)
+  have hA_in_eq : A_in = I ∩ A := by
+    ext a
+    simp only [A_in, I, Finset.mem_filter, Finset.mem_inter, Finset.mem_Ico]
+    constructor
+    · rintro ⟨ha, hlt⟩
+      exact ⟨⟨hAN a ha, hlt⟩, ha⟩
+    · rintro ⟨⟨_, hlt⟩, ha⟩
+      exact ⟨ha, hlt⟩
+  have hpart : A = A_in ∪ (E ∪ F) := by
+    ext a
+    simp only [A_in, E, F, Finset.mem_union, Finset.mem_filter]
+    constructor
+    · intro ha
+      by_cases h1 : a < N + k
+      · exact Or.inl ⟨ha, h1⟩
+      · by_cases h2 : a < 2 * (N + k)
+        · exact Or.inr (Or.inl ⟨ha, by omega, h2⟩)
+        · exact Or.inr (Or.inr ⟨ha, by omega⟩)
+    · rintro (⟨ha, _⟩ | ⟨ha, _⟩ | ⟨ha, _⟩) <;> exact ha
+  have hdisjEF : Disjoint E F := by
+    rw [Finset.disjoint_left]
+    intro a haE haF
+    simp only [E, F, Finset.mem_filter] at haE haF
+    omega
+  have hdisj1 : Disjoint A_in (E ∪ F) := by
+    rw [Finset.disjoint_left]
+    intro a ha1 ha2
+    simp only [A_in, E, F, Finset.mem_union, Finset.mem_filter] at ha1 ha2
+    omega
+  have hA_card : A.card = A_in.card + E.card + F.card := by
+    rw [hpart, Finset.card_union_of_disjoint hdisj1, Finset.card_union_of_disjoint hdisjEF]
+    omega
+  have hF_card : F.card = 1 := by
+    change (A.filter (fun a => 2 * (N + k) ≤ a)).card = 1
+    rw [hb_eq, Finset.card_singleton]
+  have hI_card : M.card + A_in.card = k := by
+    have h1 : (I \ A).card + (I ∩ A).card = I.card := Finset.card_sdiff_add_card_inter I A
+    rw [← hA_in_eq] at h1
+    have hIc : I.card = k := by
+      simp only [I, Nat.card_Ico]
+      omega
+    exact h1.trans hIc
+  have hM_card : M.card = E.card + 1 := by omega
+  have hS_inj : Set.InjOn (fun m => N + k - m) (M : Set ℕ) := by
+    intro m₁ hm₁ m₂ hm₂ heq
+    dsimp only at heq
+    simp only [Finset.mem_coe, M, Finset.mem_sdiff, Finset.mem_Ico] at hm₁ hm₂
+    omega
+  let S := M.image (fun m => N + k - m)
+  have hS_pos : ∀ d ∈ S, 1 ≤ d := by
+    intro d hd
+    simp only [S, Finset.mem_image, M, Finset.mem_sdiff, Finset.mem_Ico] at hd
+    rcases hd with ⟨m, ⟨⟨_, hm⟩, _⟩, rfl⟩
+    omega
+  have hS_card : S.card = M.card := Finset.card_image_of_injOn hS_inj
+  have hS_sum : ∑ d ∈ S, d = ∑ m ∈ M, (N + k - m) := Finset.sum_image hS_inj
+  have htri := c9_card_mul_succ_le_two_mul_sum hS_pos
+  rw [hS_card, hS_sum] at htri
+  have hsum_lt : 2 * ∑ m ∈ M, (N + k - m) < N + k := by
+    have : 2 * ∑ m ∈ M, (N + k - m) + ∑ x ∈ E, (x - (N + k)) < N + k := hpert
+    omega
+  have hM_sq : M.card * (M.card + 1) < N + k := lt_of_le_of_lt htri hsum_lt
+  have hM_hi : ∀ m ∈ M, N + k < 2 * m := by
+    intro m hm
+    have hle : N + k - m ≤ ∑ x ∈ M, (N + k - x) :=
+      Finset.single_le_sum (fun _ _ => Nat.zero_le _) hm
+    have hm_lt : m < N + k := by
+      simp only [M, Finset.mem_sdiff, Finset.mem_Ico] at hm
+      exact hm.1.2
+    omega
+  have hNA : N ∈ A := by
+    by_contra hNA
+    have hNM : N ∈ M := by
+      simp only [M, Finset.mem_sdiff, Finset.mem_Ico]
+      exact ⟨⟨le_rfl, by omega⟩, hNA⟩
+    have := hM_hi N hNM
+    omega
+  exact ⟨hM_card, hM_sq, hM_hi, hNA⟩
+
+lemma c10_single_tail_weighted_giuga_congruence {N k b : ℕ} {A : Finset ℕ}
+    (hN : 6 ≤ N) (hhi : N + k < 3 * N) (hpos : ∀ a ∈ A, 0 < a)
+    (hbA : b ∈ A) (hnear : ∀ a ∈ A.erase b, a < 2 * (N + k))
+    (hsum : ∑ a ∈ A, (1 : ℝ) / (a : ℝ) = 1) :
+    let A₀ := A.erase b
+    let P₀ := A₀.filter (fun p => p.Prime ∧ N < p ∧ p < N + k ∧
+      (2 * p < N + k → 2 * p ∈ A₀) ∧ (N + k ≤ 2 * p → 2 * p ∉ A₀) ∧
+      3 * p ∉ A₀ ∧ 4 * p ∉ A₀ ∧ 5 * p ∉ A₀)
+    let w : ℕ → ℕ := fun p => if 2 * p < N + k then 3 else 2
+    let Q₀ := ∏ p ∈ P₀, p
+    Q₀ ∣ b ∧ Nat.Coprime Q₀ (b / Q₀) ∧
+    Q₀ ∣ 2 + (b / Q₀) * ∑ p ∈ P₀, w p * (Q₀ / p) := by
+  intro A₀ P₀ w Q₀
+  let B : ℕ → Finset ℕ := fun p => if 2 * p < N + k then {p, 2 * p} else {p}
+  let A_good := P₀.biUnion B
+  let A_rest := A₀ \ A_good
+  let L_rest := A_rest.lcm id
+  have hP₀_prop : ∀ p ∈ P₀, p.Prime ∧ N < p ∧ p < N + k ∧ p ∈ A₀ ∧
+      (2 * p < N + k → 2 * p ∈ A₀) ∧ (N + k ≤ 2 * p → 2 * p ∉ A₀) ∧
+      3 * p ∉ A₀ ∧ 4 * p ∉ A₀ ∧ 5 * p ∉ A₀ := by
+    intro p hp
+    simp only [P₀, Finset.mem_filter] at hp
+    exact ⟨hp.2.1, hp.2.2.1, hp.2.2.2.1, hp.1, hp.2.2.2.2.1, hp.2.2.2.2.2.1,
+      hp.2.2.2.2.2.2.1, hp.2.2.2.2.2.2.2.1, hp.2.2.2.2.2.2.2.2⟩
+  have hB_sub : ∀ p ∈ P₀, B p ⊆ A₀ := by
+    intro p hp a ha
+    have hpp := hP₀_prop p hp
+    simp only [B] at ha
+    split_ifs at ha with h2p
+    · simp only [Finset.mem_insert, Finset.mem_singleton] at ha
+      rcases ha with rfl | rfl
+      · exact hpp.2.2.2.1
+      · exact hpp.2.2.2.2.1 h2p
+    · simp only [Finset.mem_singleton] at ha
+      rw [ha]; exact hpp.2.2.2.1
+  have hAgood_sub : A_good ⊆ A₀ := by
+    intro a ha
+    simp only [A_good, Finset.mem_biUnion] at ha
+    rcases ha with ⟨p, hp, hap⟩
+    exact hB_sub p hp hap
+  have hB_disj : (P₀ : Set ℕ).PairwiseDisjoint B := by
+    intro p hp q hq hpq
+    have hpp := hP₀_prop p hp
+    have hqp := hP₀_prop q hq
+    rw [Function.onFun, Finset.disjoint_left]
+    intro a hap haq
+    have hp2 : 2 < p := by omega
+    have hq2 : 2 < q := by omega
+    have hpa : a = p ∨ a = 2 * p := by
+      simp only [B] at hap
+      split_ifs at hap <;> simp only [Finset.mem_insert, Finset.mem_singleton] at hap
+      · exact hap
+      · exact Or.inl hap
+    have hqa : a = q ∨ a = 2 * q := by
+      simp only [B] at haq
+      split_ifs at haq <;> simp only [Finset.mem_insert, Finset.mem_singleton] at haq
+      · exact haq
+      · exact Or.inl haq
+    rcases hpa with hp_eq | hp_eq <;> rcases hqa with hq_eq | hq_eq
+    · exact hpq (hp_eq.symm.trans hq_eq)
+    · have h2dvd : 2 ∣ p := ⟨q, hp_eq.symm.trans hq_eq⟩
+      rcases (Nat.dvd_prime hpp.1).mp h2dvd with h1 | h1 <;> omega
+    · have h2dvd : 2 ∣ q := ⟨p, hq_eq.symm.trans hp_eq⟩
+      rcases (Nat.dvd_prime hqp.1).mp h2dvd with h1 | h1 <;> omega
+    · exact hpq (by omega)
+  have hrest_ndvd : ∀ p ∈ P₀, ∀ a ∈ A_rest, ¬ p ∣ a := by
+    intro p hp a ha hdvd
+    have hpp := hP₀_prop p hp
+    have haA₀ : a ∈ A₀ := (Finset.mem_sdiff.mp ha).1
+    have ha_ng : a ∉ A_good := (Finset.mem_sdiff.mp ha).2
+    have ha_pos : 0 < a := hpos a (Finset.mem_of_mem_erase haA₀)
+    have ha_lt : a < 2 * (N + k) := hnear a haA₀
+    rcases hdvd with ⟨m, rfl⟩
+    have hm_pos : 1 ≤ m := by
+      by_contra h0
+      have : m = 0 := by omega
+      subst this; omega
+    have hm_lt : m < 6 := by
+      have : p * m < 6 * p := by omega
+      nlinarith
+    have hcases : m = 1 ∨ m = 2 ∨ m = 3 ∨ m = 4 ∨ m = 5 := by omega
+    rcases hcases with rfl | rfl | rfl | rfl | rfl
+    · apply ha_ng
+      simp only [A_good, Finset.mem_biUnion]
+      refine ⟨p, hp, ?_⟩
+      simp only [B, mul_one]
+      split_ifs <;> simp only [Finset.mem_insert, Finset.mem_singleton, true_or]
+    · by_cases h2p : 2 * p < N + k
+      · apply ha_ng
+        simp only [A_good, Finset.mem_biUnion]
+        refine ⟨p, hp, ?_⟩
+        simp only [B, h2p, ↓reduceIte, Finset.mem_insert, Finset.mem_singleton]
+        right; ring
+      · rw [mul_comm] at haA₀; exact hpp.2.2.2.2.2.1 (by omega) haA₀
+    · rw [mul_comm] at haA₀; exact hpp.2.2.2.2.2.2.1 haA₀
+    · rw [mul_comm] at haA₀; exact hpp.2.2.2.2.2.2.2.1 haA₀
+    · rw [mul_comm] at haA₀; exact hpp.2.2.2.2.2.2.2.2 haA₀
+  have hQ₀_pos : 0 < Q₀ := Finset.prod_pos fun p hp => (hP₀_prop p hp).1.pos
+  have hb_pos : 0 < b := hpos b hbA
+  have hL_pos : 0 < L_rest := by
+    rw [Nat.pos_iff_ne_zero]
+    intro h0
+    have h0' : A_rest.lcm id = 0 := h0
+    rw [Finset.lcm_eq_zero_iff] at h0'
+    rcases h0' with ⟨a, ha, ha0⟩
+    have := hpos a (Finset.mem_of_mem_erase (Finset.mem_sdiff.mp ha).1)
+    simp only [id_eq] at ha0; omega
+  have hB_sum : ∀ p ∈ P₀, ∑ a ∈ B p, (1 : ℝ) / (a : ℝ) = (w p : ℝ) / (2 * (p : ℝ)) := by
+    intro p hp
+    have hp0 : (p : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (hP₀_prop p hp).1.ne_zero
+    have hp_ne : p ≠ 2 * p := by have := (hP₀_prop p hp).1.pos; omega
+    simp only [B, w]
+    split_ifs with h2p
+    · rw [Finset.sum_pair hp_ne]; push_cast; field_simp; ring
+    · rw [Finset.sum_singleton]; push_cast; field_simp
+  have hsum_split : ∑ a ∈ A_rest, (1 : ℝ) / (a : ℝ) +
+      ∑ p ∈ P₀, (w p : ℝ) / (2 * (p : ℝ)) + (1 : ℝ) / (b : ℝ) = 1 := by
+    have h1 : (1 : ℝ) / (b : ℝ) + ∑ a ∈ A₀, (1 : ℝ) / (a : ℝ) = 1 := by
+      rw [Finset.add_sum_erase A (fun a => (1 : ℝ) / (a : ℝ)) hbA]; exact hsum
+    have h2 : ∑ a ∈ A_rest, (1 : ℝ) / (a : ℝ) + ∑ a ∈ A_good, (1 : ℝ) / (a : ℝ) =
+        ∑ a ∈ A₀, (1 : ℝ) / (a : ℝ) := Finset.sum_sdiff hAgood_sub
+    have h3 : ∑ a ∈ A_good, (1 : ℝ) / (a : ℝ) = ∑ p ∈ P₀, (w p : ℝ) / (2 * (p : ℝ)) := by
+      rw [Finset.sum_biUnion hB_disj]; exact Finset.sum_congr rfl hB_sum
+    linarith
+  have hclear_rest : ((2 * b * Q₀ * L_rest : ℕ) : ℝ) * ∑ a ∈ A_rest, (1 : ℝ) / (a : ℝ) =
+      ((2 * b * Q₀ * ∑ a ∈ A_rest, L_rest / a : ℕ) : ℝ) := by
+    push_cast; rw [Finset.mul_sum, Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro a ha
+    have ha_pos : 0 < a := hpos a (Finset.mem_of_mem_erase (Finset.mem_sdiff.mp ha).1)
+    have ha0 : (a : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt ha_pos)
+    have hdiv : ((L_rest / a : ℕ) : ℝ) * (a : ℝ) = (L_rest : ℝ) := by
+      exact_mod_cast Nat.div_mul_cancel (Finset.dvd_lcm ha)
+    field_simp; nlinarith
+  have hclear_P₀ : ((2 * b * Q₀ * L_rest : ℕ) : ℝ) * ∑ p ∈ P₀, (w p : ℝ) / (2 * (p : ℝ)) =
+      ((b * L_rest * ∑ p ∈ P₀, w p * (Q₀ / p) : ℕ) : ℝ) := by
+    push_cast; rw [Finset.mul_sum, Finset.mul_sum]
+    apply Finset.sum_congr rfl
+    intro p hp
+    have hp0 : (p : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (hP₀_prop p hp).1.ne_zero
+    have hdiv : ((Q₀ / p : ℕ) : ℝ) * (p : ℝ) = (Q₀ : ℝ) := by
+      exact_mod_cast Nat.div_mul_cancel (Finset.dvd_prod_of_mem _ hp)
+    field_simp; nlinarith
+  have hclear_b : ((2 * b * Q₀ * L_rest : ℕ) : ℝ) * ((1 : ℝ) / (b : ℝ)) =
+      ((2 * Q₀ * L_rest : ℕ) : ℝ) := by
+    have hb0 : (b : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt hb_pos)
+    push_cast; field_simp
+  have hnat_id : 2 * b * Q₀ * (∑ a ∈ A_rest, L_rest / a) +
+      b * L_rest * (∑ p ∈ P₀, w p * (Q₀ / p)) + 2 * Q₀ * L_rest = 2 * b * Q₀ * L_rest := by
+    apply Nat.cast_injective (R := ℝ)
+    have hm := congrArg (fun x => ((2 * b * Q₀ * L_rest : ℕ) : ℝ) * x) hsum_split
+    simp only [mul_add, mul_one] at hm
+    rw [hclear_rest, hclear_P₀, hclear_b] at hm
+    exact_mod_cast hm
+  have hp_ndvd_L : ∀ p ∈ P₀, ¬ p ∣ L_rest := by
+    intro p hp hdvd
+    have hpp := hP₀_prop p hp
+    have hdvd1 : p ^ 1 ∣ A_rest.lcm id := by simpa using hdvd
+    rcases c8_prime_pow_dvd_finset_lcm hpp.1 le_rfl hdvd1 with ⟨a, ha, hpa⟩
+    simp only [pow_one] at hpa
+    exact hrest_ndvd p hp a ha hpa
+  have hQ₀_div_eq : ∀ p ∈ P₀, Q₀ / p = ∏ q ∈ P₀.erase p, q := by
+    intro p hp
+    have hmul : p * ∏ q ∈ P₀.erase p, q = Q₀ := Finset.mul_prod_erase P₀ id hp
+    rw [← hmul, Nat.mul_div_right _ (hP₀_prop p hp).1.pos]
+  have hp_ndvd_W : ∀ p ∈ P₀, ¬ p ∣ ∑ q ∈ P₀, w q * (Q₀ / q) := by
+    intro p hp hdvd
+    have hpp := hP₀_prop p hp
+    rw [← Finset.add_sum_erase P₀ (fun q => w q * (Q₀ / q)) hp] at hdvd
+    have hdvd_tail : p ∣ ∑ q ∈ P₀.erase p, w q * (Q₀ / q) := by
+      apply Finset.dvd_sum
+      intro q hq
+      have hqP : q ∈ P₀ := Finset.mem_of_mem_erase hq
+      have hpq : p ∈ P₀.erase q := Finset.mem_erase.mpr ⟨(Finset.mem_erase.mp hq).1.symm, hp⟩
+      rw [hQ₀_div_eq q hqP]
+      exact dvd_mul_of_dvd_right (Finset.dvd_prod_of_mem _ hpq) _
+    have hdvd_head : p ∣ w p * (Q₀ / p) := (Nat.dvd_add_left hdvd_tail).mp hdvd
+    rcases hpp.1.dvd_mul.mp hdvd_head with hpw | hpQp
+    · have hwp_le : w p ≤ 3 := by simp only [w]; split_ifs <;> omega
+      have hwp_pos : 0 < w p := by simp only [w]; split_ifs <;> omega
+      have := Nat.le_of_dvd hwp_pos hpw; omega
+    · rw [hQ₀_div_eq p hp, hpp.1.prime.dvd_finsetProd_iff] at hpQp
+      rcases hpQp with ⟨q, hq, hpq⟩
+      have hqp_eq := (Nat.prime_dvd_prime_iff_eq hpp.1 (hP₀_prop q (Finset.mem_of_mem_erase hq)).1).mp hpq
+      exact (Finset.mem_erase.mp hq).1 hqp_eq.symm
+  have hp_dvd_b : ∀ p ∈ P₀, p ∣ b := by
+    intro p hp
+    have hpp := hP₀_prop p hp
+    have hpQ : p ∣ Q₀ := Finset.dvd_prod_of_mem _ hp
+    have h1 : p ∣ 2 * b * Q₀ * (∑ a ∈ A_rest, L_rest / a) :=
+      dvd_mul_of_dvd_left (dvd_mul_of_dvd_right hpQ _) _
+    have h2 : p ∣ 2 * Q₀ * L_rest := dvd_mul_of_dvd_left (dvd_mul_of_dvd_right hpQ _) _
+    have h3 : p ∣ 2 * b * Q₀ * L_rest := dvd_mul_of_dvd_left (dvd_mul_of_dvd_right hpQ _) _
+    have h4 : p ∣ b * L_rest * (∑ q ∈ P₀, w q * (Q₀ / q)) := by
+      have hsum_dvd : p ∣ (2 * b * Q₀ * (∑ a ∈ A_rest, L_rest / a) + 2 * Q₀ * L_rest) +
+          b * L_rest * (∑ q ∈ P₀, w q * (Q₀ / q)) := by
+        have heq : (2 * b * Q₀ * (∑ a ∈ A_rest, L_rest / a) + 2 * Q₀ * L_rest) +
+            b * L_rest * (∑ q ∈ P₀, w q * (Q₀ / q)) = 2 * b * Q₀ * L_rest := by omega
+        rw [heq]; exact h3
+      exact (Nat.dvd_add_right (dvd_add h1 h2)).mp hsum_dvd
+    rcases hpp.1.dvd_mul.mp h4 with hbl | hW
+    · rcases hpp.1.dvd_mul.mp hbl with hb | hL
+      · exact hb
+      · exact False.elim (hp_ndvd_L p hp hL)
+    · exact False.elim (hp_ndvd_W p hp hW)
+  have hQ₀_dvd_b : Q₀ ∣ b := by
+    suffices ∀ S : Finset ℕ, S ⊆ P₀ → (∏ p ∈ S, p) ∣ b from this P₀ (Finset.Subset.refl _)
+    intro S
+    induction S using Finset.induction_on with
+    | empty => intro _; simp only [Finset.prod_empty, one_dvd]
+    | @insert p s hps ih =>
+      intro hsub
+      rw [Finset.prod_insert hps]
+      have hpP : p ∈ P₀ := hsub (Finset.mem_insert_self p s)
+      have hsP : s ⊆ P₀ := fun q hq => hsub (Finset.mem_insert_of_mem hq)
+      have hcop : Nat.Coprime p (∏ q ∈ s, q) := by
+        apply Nat.Coprime.prod_right
+        intro q hq
+        exact (Nat.coprime_primes (hP₀_prop p hpP).1 (hP₀_prop q (hsP hq)).1).mpr
+          (fun h => hps (h ▸ hq))
+      exact hcop.mul_dvd_of_dvd_of_dvd (hp_dvd_b p hpP) (ih hsP)
+  have hb_dvd_lcm : b ∣ A₀.lcm id := (c5_single_far_tail_quotient_coprime hbA hpos hsum).1
+  have hQ₀_cop_C₀ : Nat.Coprime Q₀ (b / Q₀) := by
+    apply Nat.Coprime.prod_left
+    intro p hp
+    have hpp := hP₀_prop p hp
+    apply hpp.1.coprime_iff_not_dvd.mpr
+    intro hpC
+    have hp2_dvd_b : p ^ 2 ∣ b := by
+      rw [sq, ← Nat.mul_div_cancel' hQ₀_dvd_b]
+      exact mul_dvd_mul (Finset.dvd_prod_of_mem _ hp) hpC
+    rcases c8_prime_pow_dvd_finset_lcm hpp.1 (by omega : 1 ≤ 2)
+      (dvd_trans hp2_dvd_b hb_dvd_lcm) with ⟨a, ha, hpa⟩
+    have ha_pos : 0 < a := hpos a (Finset.mem_of_mem_erase ha)
+    have ha_lt : a < 2 * (N + k) := hnear a ha
+    have hle : p ^ 2 ≤ a := Nat.le_of_dvd ha_pos hpa
+    nlinarith
+  have hQ₀_cop_L : Nat.Coprime Q₀ L_rest := by
+    apply Nat.Coprime.prod_left
+    intro p hp
+    exact (hP₀_prop p hp).1.coprime_iff_not_dvd.mpr (hp_ndvd_L p hp)
+  have hQ₀_dvd_cong : Q₀ ∣ 2 + (b / Q₀) * ∑ p ∈ P₀, w p * (Q₀ / p) := by
+    set C₀ := b / Q₀
+    set W := ∑ p ∈ P₀, w p * (Q₀ / p)
+    set S_rest := ∑ a ∈ A_rest, L_rest / a
+    have hb_eq : b = Q₀ * C₀ := (Nat.mul_div_cancel' hQ₀_dvd_b).symm
+    have hred : 2 * C₀ * Q₀ * S_rest + C₀ * L_rest * W + 2 * L_rest = 2 * C₀ * Q₀ * L_rest := by
+      apply Nat.eq_of_mul_eq_mul_left hQ₀_pos
+      have h1 := hnat_id
+      rw [hb_eq] at h1
+      linarith
+    have hdvd_prod : Q₀ ∣ L_rest * (2 + C₀ * W) := by
+      have hsum_eq : L_rest * (2 + C₀ * W) + Q₀ * (2 * C₀ * S_rest) = Q₀ * (2 * C₀ * L_rest) := by
+        linarith
+      have hR : Q₀ ∣ L_rest * (2 + C₀ * W) + Q₀ * (2 * C₀ * S_rest) := by
+        rw [hsum_eq]; exact dvd_mul_right Q₀ _
+      exact (Nat.dvd_add_left (dvd_mul_right Q₀ _)).mp hR
+    exact hQ₀_cop_L.dvd_of_dvd_mul_left hdvd_prod
+  exact ⟨hQ₀_dvd_b, hQ₀_cop_C₀, hQ₀_dvd_cong⟩
+
+lemma c10_single_tail_quotient_dvd_rest_lcm {N k b : ℕ} {A : Finset ℕ}
+    (hN : 6 ≤ N) (hhi : N + k < 3 * N) (hpos : ∀ a ∈ A, 0 < a)
+    (hbA : b ∈ A) (hb_ge : 2 * (N + k) ≤ b) (hnear : ∀ a ∈ A.erase b, a < 2 * (N + k))
+    (hNA : N ∈ A) (hN1A : N + 1 ∈ A)
+    (hsum : ∑ a ∈ A, (1 : ℝ) / (a : ℝ) = 1) :
+    let A₀ := A.erase b
+    let P₀ := A₀.filter (fun p => p.Prime ∧ N < p ∧ p < N + k ∧
+      (2 * p < N + k → 2 * p ∈ A₀) ∧ (N + k ≤ 2 * p → 2 * p ∉ A₀) ∧
+      3 * p ∉ A₀ ∧ 4 * p ∉ A₀ ∧ 5 * p ∉ A₀)
+    let B : ℕ → Finset ℕ := fun p => if 2 * p < N + k then {p, 2 * p} else {p}
+    let A_rest := A₀ \ P₀.biUnion B
+    let Q₀ := ∏ p ∈ P₀, p
+    (b / Q₀) ∣ A_rest.lcm id := by
+  intro A₀ P₀ B A_rest Q₀
+  have hQ₀_dvd_b : Q₀ ∣ b :=
+    (c10_single_tail_weighted_giuga_congruence hN hhi hpos hbA hnear hsum).1
+  have hb_dvd_lcm : b ∣ A₀.lcm id :=
+    (c5_single_far_tail_quotient_coprime hbA hpos hsum).1
+  have hQ₀_pos : 0 < Q₀ :=
+    Finset.prod_pos fun p hp => (Finset.mem_filter.mp hp).2.1.pos
+  have h2_dvd_L : 2 ∣ A_rest.lcm id := by
+    by_cases hpar : 2 ∣ N
+    · have hN_rest : N ∈ A_rest := by
+        refine Finset.mem_sdiff.mpr ⟨Finset.mem_erase.mpr ⟨by omega, hNA⟩, ?_⟩
+        intro hmem
+        simp only [Finset.mem_biUnion] at hmem
+        rcases hmem with ⟨p, hp, hNp⟩
+        have hp_gt : N < p := (Finset.mem_filter.mp hp).2.2.1
+        have hcases : N = p ∨ N = 2 * p := by
+          simp only [B] at hNp
+          split_ifs at hNp <;> simp only [Finset.mem_insert, Finset.mem_singleton] at hNp
+          · exact hNp
+          · exact Or.inl hNp
+        omega
+      exact dvd_trans hpar (Finset.dvd_lcm hN_rest)
+    · have h2N1 : 2 ∣ N + 1 := by omega
+      have hN1_rest : N + 1 ∈ A_rest := by
+        refine Finset.mem_sdiff.mpr ⟨Finset.mem_erase.mpr ⟨by omega, hN1A⟩, ?_⟩
+        intro hmem
+        simp only [Finset.mem_biUnion] at hmem
+        rcases hmem with ⟨p, hp, hN1p⟩
+        have hp_prime : p.Prime := (Finset.mem_filter.mp hp).2.1
+        have hp_gt : N < p := (Finset.mem_filter.mp hp).2.2.1
+        have hcases : N + 1 = p ∨ N + 1 = 2 * p := by
+          simp only [B] at hN1p
+          split_ifs at hN1p <;> simp only [Finset.mem_insert, Finset.mem_singleton] at hN1p
+          · exact hN1p
+          · exact Or.inl hN1p
+        rcases hcases with heq | heq
+        · have h2p : 2 ∣ p := by omega
+          rcases (Nat.dvd_prime hp_prime).mp h2p with h1 | h1 <;> omega
+        · omega
+      exact dvd_trans h2N1 (Finset.dvd_lcm hN1_rest)
+  have hlcm_dvd : A₀.lcm id ∣ Q₀ * A_rest.lcm id := by
+    apply Finset.lcm_dvd
+    intro a ha
+    simp only [id_eq]
+    by_cases hag : a ∈ P₀.biUnion B
+    · simp only [Finset.mem_biUnion] at hag
+      rcases hag with ⟨p, hp, hap⟩
+      have hpQ : p ∣ Q₀ := Finset.dvd_prod_of_mem _ hp
+      have ha_cases : a = p ∨ a = 2 * p := by
+        simp only [B] at hap
+        split_ifs at hap <;> simp only [Finset.mem_insert, Finset.mem_singleton] at hap
+        · exact hap
+        · exact Or.inl hap
+      rcases ha_cases with rfl | rfl
+      · exact dvd_mul_of_dvd_left hpQ _
+      · rw [mul_comm 2 p]
+        exact mul_dvd_mul hpQ h2_dvd_L
+    · exact dvd_mul_of_dvd_right (Finset.dvd_lcm (Finset.mem_sdiff.mpr ⟨ha, hag⟩)) Q₀
+  have hmul : Q₀ * (b / Q₀) ∣ Q₀ * A_rest.lcm id := by
+    rw [Nat.mul_div_cancel' hQ₀_dvd_b]
+    exact dvd_trans hb_dvd_lcm hlcm_dvd
+  exact (Nat.mul_dvd_mul_iff_left hQ₀_pos).mp hmul
+
+lemma c10_dichotomy_excess_half_or_weighted_giuga :
+    ∃ N₀ : ℕ, ∀ N ≥ N₀,
+      (1 / 2 : ℝ) ≤ (Erdos295.k N : ℝ) - (Real.exp 1 - 1) * (N : ℝ) ∨
+      ∀ A : Finset ℕ, A.card = Erdos295.k N → (∀ a ∈ A, N ≤ a) →
+        ∑ a ∈ A, (1 : ℝ) / (a : ℝ) = 1 →
+        ∃ b ∈ A, A.filter (fun a => 2 * (N + Erdos295.k N) ≤ a) = {b} ∧
+          N ∈ A ∧ (Finset.Ico N (N + Erdos295.k N) \ A).card *
+            ((Finset.Ico N (N + Erdos295.k N) \ A).card + 1) < N + Erdos295.k N ∧
+          let A₀ := A.erase b
+          let L := N + Erdos295.k N
+          let P₀ := A₀.filter (fun p => p.Prime ∧ N < p ∧ p < L ∧
+            (2 * p < L → 2 * p ∈ A₀) ∧ (L ≤ 2 * p → 2 * p ∉ A₀) ∧
+            3 * p ∉ A₀ ∧ 4 * p ∉ A₀ ∧ 5 * p ∉ A₀)
+          let Q₀ := ∏ p ∈ P₀, p
+          Q₀ ∣ b ∧ Nat.Coprime Q₀ (b / Q₀) ∧
+          Q₀ ∣ 2 + (b / Q₀) * ∑ p ∈ P₀, (if 2 * p < L then 3 else 2) * (Q₀ / p) := by
+  rcases c8_single_far_tail_of_excess_lt_half with ⟨N₁, hN₁⟩
+  rcases c9_single_tail_near_perturbation_bound with ⟨N₂, hN₂⟩
+  refine ⟨max 20 (max N₁ N₂), fun N hN => ?_⟩
+  by_cases hhalf : (1 / 2 : ℝ) ≤ (Erdos295.k N : ℝ) - (Real.exp 1 - 1) * (N : ℝ)
+  · exact Or.inl hhalf
+  · right
+    push Not at hhalf
+    intro A hcard hAN hsum
+    have hN20 : 20 ≤ N := le_trans (le_max_left _ _) hN
+    have hN_N1 : N₁ ≤ N := le_trans (le_trans (le_max_left _ _) (le_max_right _ _)) hN
+    have hN_N2 : N₂ ≤ N := le_trans (le_trans (le_max_right _ _) (le_max_right _ _)) hN
+    have hcard_far := hN₁ N hN_N1 hhalf A hcard hAN hsum
+    rcases Finset.card_eq_one.mp hcard_far with ⟨b, hb_eq⟩
+    have hbA : b ∈ A := by
+      have : b ∈ A.filter (fun x => 2 * (N + Erdos295.k N) ≤ x) := by rw [hb_eq]; simp
+      exact (Finset.mem_filter.mp this).1
+    have hdef_lt := c8_defect_lt_of_excess_lt_half (by omega : 2 ≤ N) hhalf
+    have hdef_le : (N : ℝ) * ((∑ i ∈ Finset.range (Erdos295.k N), (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1) ≤ (1 : ℝ) := by
+      have hNpos : (0 : ℝ) < (N : ℝ) := by positivity
+      have hden : (0 : ℝ) < 2 * (N : ℝ) - 1 := by
+        have : (20 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN20
+        linarith
+      have hmul : (N : ℝ) * ((∑ i ∈ Finset.range (Erdos295.k N), (1 : ℝ) / ((N + i : ℕ) : ℝ)) - 1) <
+          (N : ℝ) * (1 / (2 * (N : ℝ) - 1)) := mul_lt_mul_of_pos_left hdef_lt hNpos
+      have hfrac : (N : ℝ) * (1 / (2 * (N : ℝ) - 1)) ≤ 1 := by
+        rw [mul_one_div, div_le_one hden]
+        have : (20 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN20
+        linarith
+      linarith
+    have hNC : (20 : ℝ) * (1 : ℝ) ≤ (N : ℝ) := by
+      have : (20 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN20
+      linarith
+    have hrange := c2_range_bounds_of_defect (by omega : 2 ≤ N) hNC A hcard hAN hsum hdef_le
+    have hpert0 := hN₂ N hN_N2 hhalf A hcard hAN hsum b hb_eq
+    have hE_eq : (A \ Finset.Ico N (N + Erdos295.k N)).erase b =
+        A.filter (fun a => N + Erdos295.k N ≤ a ∧ a < 2 * (N + Erdos295.k N)) := by
+      ext a
+      simp only [Finset.mem_erase, Finset.mem_sdiff, Finset.mem_Ico, Finset.mem_filter]
+      constructor
+      · rintro ⟨hne, haA, hnot⟩
+        refine ⟨haA, ?_, ?_⟩
+        · have := hAN a haA; omega
+        · by_contra hge
+          have hmem : a ∈ A.filter (fun x => 2 * (N + Erdos295.k N) ≤ x) :=
+            Finset.mem_filter.mpr ⟨haA, by omega⟩
+          rw [hb_eq, Finset.mem_singleton] at hmem
+          exact hne hmem
+      · rintro ⟨haA, hlo, hhi⟩
+        refine ⟨?_, haA, by omega⟩
+        intro hab
+        have hmem : a ∈ A.filter (fun x => 2 * (N + Erdos295.k N) ≤ x) := by
+          rw [hb_eq, Finset.mem_singleton]; exact hab
+        have hge := (Finset.mem_filter.mp hmem).2
+        omega
+    rw [hE_eq] at hpert0
+    have hsupp := c10_single_tail_support_and_miss_card (by omega : 1 ≤ N) (by omega : N ≤ Erdos295.k N)
+      hcard hAN hb_eq hpert0
+    have hpos : ∀ a ∈ A, 0 < a := fun a ha => lt_of_lt_of_le (by omega) (hAN a ha)
+    have hnear : ∀ a ∈ A.erase b, a < 2 * (N + Erdos295.k N) := by
+      intro a ha
+      by_contra hge
+      have haA : a ∈ A := Finset.mem_of_mem_erase ha
+      have hmem : a ∈ A.filter (fun x => 2 * (N + Erdos295.k N) ≤ x) :=
+        Finset.mem_filter.mpr ⟨haA, by omega⟩
+      rw [hb_eq, Finset.mem_singleton] at hmem
+      exact (Finset.mem_erase.mp ha).1 hmem
+    have hgiuga := c10_single_tail_weighted_giuga_congruence (by omega : 6 ≤ N) hrange.2 hpos hbA hnear hsum
+    exact ⟨b, hbA, hb_eq, hsupp.2.2.2, hsupp.2.1, hgiuga.1, hgiuga.2.1, hgiuga.2.2⟩
+
+lemma c10_single_tail_full_structural_package {N k b : ℕ} {A : Finset ℕ}
+    (hN : 6 ≤ N) (hk : N + 2 ≤ k) (hhi : N + k < 3 * N)
+    (hcard : A.card = k) (hAN : ∀ a ∈ A, N ≤ a)
+    (hb_eq : A.filter (fun a => 2 * (N + k) ≤ a) = {b})
+    (hpert : 2 * ∑ m ∈ Finset.Ico N (N + k) \ A, (N + k - m) +
+        ∑ x ∈ A.filter (fun a => N + k ≤ a ∧ a < 2 * (N + k)), (x - (N + k)) < N + k)
+    (hsum : ∑ a ∈ A, (1 : ℝ) / (a : ℝ) = 1) :
+    let M := Finset.Ico N (N + k) \ A
+    let E := A.filter (fun a => N + k ≤ a ∧ a < 2 * (N + k))
+    let A₀ := A.erase b
+    let P₀ := A₀.filter (fun p => p.Prime ∧ N < p ∧ p < N + k ∧
+      (2 * p < N + k → 2 * p ∈ A₀) ∧ (N + k ≤ 2 * p → 2 * p ∉ A₀) ∧
+      3 * p ∉ A₀ ∧ 4 * p ∉ A₀ ∧ 5 * p ∉ A₀)
+    let B : ℕ → Finset ℕ := fun p => if 2 * p < N + k then {p, 2 * p} else {p}
+    let A_rest := A₀ \ P₀.biUnion B
+    let Q₀ := ∏ p ∈ P₀, p
+    M.card = E.card + 1 ∧ M.card * (M.card + 1) < N + k ∧
+    N ∈ A ∧ N + 1 ∈ A ∧
+    Q₀ ∣ b ∧ Nat.Coprime Q₀ (b / Q₀) ∧ (b / Q₀) ∣ A_rest.lcm id ∧
+    Q₀ ∣ 2 + (b / Q₀) * ∑ p ∈ P₀, (if 2 * p < N + k then 3 else 2) * (Q₀ / p) := by
+  intro M E A₀ P₀ B A_rest Q₀
+  have hsupp := c10_single_tail_support_and_miss_card (by omega : 1 ≤ N) (by omega : N ≤ k)
+    hcard hAN hb_eq hpert
+  have hN1A : N + 1 ∈ A := by
+    by_contra hN1
+    have hmem : N + 1 ∈ M := by
+      simp only [M, Finset.mem_sdiff, Finset.mem_Ico]
+      exact ⟨⟨by omega, by omega⟩, hN1⟩
+    have hlt := hsupp.2.2.1 (N + 1) hmem
+    omega
+  have hb_mem_filt : b ∈ A.filter (fun a => 2 * (N + k) ≤ a) := by
+    rw [hb_eq]
+    simp only [Finset.mem_singleton]
+  have hbA : b ∈ A := (Finset.mem_filter.mp hb_mem_filt).1
+  have hb_ge : 2 * (N + k) ≤ b := (Finset.mem_filter.mp hb_mem_filt).2
+  have hpos : ∀ a ∈ A, 0 < a := fun a ha => lt_of_lt_of_le (by omega) (hAN a ha)
+  have hnear : ∀ a ∈ A.erase b, a < 2 * (N + k) := by
+    intro a ha
+    by_contra hge
+    have haA : a ∈ A := Finset.mem_of_mem_erase ha
+    have hmem : a ∈ A.filter (fun x => 2 * (N + k) ≤ x) :=
+      Finset.mem_filter.mpr ⟨haA, by omega⟩
+    rw [hb_eq, Finset.mem_singleton] at hmem
+    exact (Finset.mem_erase.mp ha).1 hmem
+  have hgiuga := c10_single_tail_weighted_giuga_congruence hN hhi hpos hbA hnear hsum
+  have hdvd_rest :=
+    c10_single_tail_quotient_dvd_rest_lcm hN hhi hpos hbA hb_ge hnear hsupp.2.2.2 hN1A hsum
+  exact ⟨hsupp.1, hsupp.2.1, hsupp.2.2.2, hN1A, hgiuga.1, hgiuga.2.1, hdvd_rest, hgiuga.2.2⟩
+
+lemma c10_single_tail_excluded_primes_card_bound {N k b : ℕ} {A : Finset ℕ}
+    (hhi : N + k < 3 * N) (hb_ge : 2 * (N + k) ≤ b)
+    (hnear : ∀ a ∈ A.erase b, a < 2 * (N + k)) :
+    let M := Finset.Ico N (N + k) \ A
+    let E := A.filter (fun a => N + k ≤ a ∧ a < 2 * (N + k))
+    let A₀ := A.erase b
+    let P_all := (Finset.Ioo N (N + k)).filter Nat.Prime
+    let P₀ := A₀.filter (fun p => p.Prime ∧ N < p ∧ p < N + k ∧
+      (2 * p < N + k → 2 * p ∈ A₀) ∧ (N + k ≤ 2 * p → 2 * p ∉ A₀) ∧
+      3 * p ∉ A₀ ∧ 4 * p ∉ A₀ ∧ 5 * p ∉ A₀)
+    (P_all \ P₀).card ≤ 2 * M.card + 4 * E.card := by
+  intro M E A₀ P_all P₀
+  let U := M ∪ M.image (· / 2) ∪ E.image (· / 2) ∪ E.image (· / 3) ∪
+    E.image (· / 4) ∪ E.image (· / 5)
+  have hsub : P_all \ P₀ ⊆ U := by
+    intro p hp
+    simp only [P_all, Finset.mem_sdiff, Finset.mem_filter, Finset.mem_Ioo] at hp
+    rcases hp with ⟨⟨⟨hNp, hpL⟩, hp_prime⟩, hp_not⟩
+    have hp_ne_b : p ≠ b := by omega
+    by_cases hpA : p ∈ A
+    · have hpA₀ : p ∈ A₀ := Finset.mem_erase.mpr ⟨hp_ne_b, hpA⟩
+      have hfail : ¬ ((2 * p < N + k → 2 * p ∈ A₀) ∧ (N + k ≤ 2 * p → 2 * p ∉ A₀) ∧
+          3 * p ∉ A₀ ∧ 4 * p ∉ A₀ ∧ 5 * p ∉ A₀) := by
+        intro hok
+        apply hp_not
+        simp only [P₀, Finset.mem_filter]
+        exact ⟨hpA₀, hp_prime, hNp, hpL, hok⟩
+      by_cases h2lt : 2 * p < N + k ∧ 2 * p ∉ A₀
+      · have h2M : 2 * p ∈ M := by
+          simp only [M, Finset.mem_sdiff, Finset.mem_Ico]
+          refine ⟨⟨by omega, h2lt.1⟩, ?_⟩
+          intro h2A
+          exact h2lt.2 (Finset.mem_erase.mpr ⟨by omega, h2A⟩)
+        have hmem : p ∈ M.image (· / 2) :=
+          Finset.mem_image.mpr ⟨2 * p, h2M, by omega⟩
+        simp only [U, Finset.mem_union]
+        exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inr hmem))))
+      · by_cases h2ge : N + k ≤ 2 * p ∧ 2 * p ∈ A₀
+        · have h2E : 2 * p ∈ E := by
+            simp only [E, Finset.mem_filter]
+            exact ⟨Finset.mem_of_mem_erase h2ge.2, h2ge.1, hnear (2 * p) h2ge.2⟩
+          have hmem : p ∈ E.image (· / 2) :=
+            Finset.mem_image.mpr ⟨2 * p, h2E, by omega⟩
+          simp only [U, Finset.mem_union]
+          exact Or.inl (Or.inl (Or.inl (Or.inr hmem)))
+        · by_cases h3 : 3 * p ∈ A₀
+          · have h3E : 3 * p ∈ E := by
+              simp only [E, Finset.mem_filter]
+              exact ⟨Finset.mem_of_mem_erase h3, by omega, hnear (3 * p) h3⟩
+            have hmem : p ∈ E.image (· / 3) :=
+              Finset.mem_image.mpr ⟨3 * p, h3E, by omega⟩
+            simp only [U, Finset.mem_union]
+            exact Or.inl (Or.inl (Or.inr hmem))
+          · by_cases h4 : 4 * p ∈ A₀
+            · have h4E : 4 * p ∈ E := by
+                simp only [E, Finset.mem_filter]
+                exact ⟨Finset.mem_of_mem_erase h4, by omega, hnear (4 * p) h4⟩
+              have hmem : p ∈ E.image (· / 4) :=
+                Finset.mem_image.mpr ⟨4 * p, h4E, by omega⟩
+              simp only [U, Finset.mem_union]
+              exact Or.inl (Or.inr hmem)
+            · by_cases h5 : 5 * p ∈ A₀
+              · have h5E : 5 * p ∈ E := by
+                  simp only [E, Finset.mem_filter]
+                  exact ⟨Finset.mem_of_mem_erase h5, by omega, hnear (5 * p) h5⟩
+                have hmem : p ∈ E.image (· / 5) :=
+                  Finset.mem_image.mpr ⟨5 * p, h5E, by omega⟩
+                simp only [U, Finset.mem_union]
+                exact Or.inr hmem
+              · exfalso
+                apply hfail
+                refine ⟨?_, ?_, h3, h4, h5⟩
+                · intro hlt
+                  by_contra hnot
+                  exact h2lt ⟨hlt, hnot⟩
+                · intro hge hmem
+                  exact h2ge ⟨hge, hmem⟩
+    · have hpM : p ∈ M := by
+        simp only [M, Finset.mem_sdiff, Finset.mem_Ico]
+        exact ⟨⟨by omega, hpL⟩, hpA⟩
+      simp only [U, Finset.mem_union]
+      exact Or.inl (Or.inl (Or.inl (Or.inl (Or.inl hpM))))
+  have hcard_le : (P_all \ P₀).card ≤ U.card := Finset.card_le_card hsub
+  have hU1 : U.card ≤ (M ∪ M.image (· / 2) ∪ E.image (· / 2) ∪ E.image (· / 3) ∪
+      E.image (· / 4)).card + (E.image (· / 5)).card := Finset.card_union_le _ _
+  have hU2 : (M ∪ M.image (· / 2) ∪ E.image (· / 2) ∪ E.image (· / 3) ∪
+      E.image (· / 4)).card ≤ (M ∪ M.image (· / 2) ∪ E.image (· / 2) ∪
+      E.image (· / 3)).card + (E.image (· / 4)).card := Finset.card_union_le _ _
+  have hU3 : (M ∪ M.image (· / 2) ∪ E.image (· / 2) ∪ E.image (· / 3)).card ≤
+      (M ∪ M.image (· / 2) ∪ E.image (· / 2)).card + (E.image (· / 3)).card :=
+    Finset.card_union_le _ _
+  have hU4 : (M ∪ M.image (· / 2) ∪ E.image (· / 2)).card ≤
+      (M ∪ M.image (· / 2)).card + (E.image (· / 2)).card := Finset.card_union_le _ _
+  have hU5 : (M ∪ M.image (· / 2)).card ≤ M.card + (M.image (· / 2)).card :=
+    Finset.card_union_le _ _
+  have hi1 : (M.image (· / 2)).card ≤ M.card := Finset.card_image_le
+  have hi2 : (E.image (· / 2)).card ≤ E.card := Finset.card_image_le
+  have hi3 : (E.image (· / 3)).card ≤ E.card := Finset.card_image_le
+  have hi4 : (E.image (· / 4)).card ≤ E.card := Finset.card_image_le
+  have hi5 : (E.image (· / 5)).card ≤ E.card := Finset.card_image_le
+  omega
