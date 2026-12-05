@@ -1,11 +1,11 @@
 import Mathlib
 
 /-!
-# Erdős Problem #1192 (Ruzsa's "Just Basis", 1990) — Complete `r = 2` Proof, Exact Modular-Block Equivalence & `r = 3` Obstructions
+# Erdős Problem #1192 (Ruzsa's "Just Basis", 1990) — Complete `r = 2` Proof, Exact Modular-Block Equivalence & Exhaustive `r = 3` Obstructions
 
-Standalone Mathlib-only formalization of **167 kernel-verified declarations** (`0 sorry`,
-`0 native_decide`, standard axioms `[propext, Classical.choice, Quot.sound]`) for
-**Erdős Problem #1192 (Ruzsa 1990)**:
+Standalone Mathlib-only formalization of **248 kernel-verified declarations** (`0 sorry`,
+`0 native_decide`, standard axioms `[propext, Classical.choice, Quot.sound]`, `3` tranches / `15` cycles)
+for **Erdős Problem #1192 (Ruzsa 1990)**:
 
 > Does there exist, for all $r \ge 2$, an asymptotic basis $A \subseteq \mathbb{N}$ of order $r$
 > ($f_r(A, r, n) > 0$ for all large $n$) such that $\sum_{n \le x} f_r(A, r, n)^2 \ll x$?
@@ -18,10 +18,13 @@ Standalone Mathlib-only formalization of **167 kernel-verified declarations** (`
    `c5_modular_blocks_of_exists_basis`, `c5_exists_basis_iff_modular_blocks`,
    `c5_target_of_prime_pow_blocks`):** proves that an order-$r$ just basis in $\mathbb{N}$ exists
    if and only if uniform $O(M)$-energy cyclic order-$r$ covers exist along a geometric modulus sequence.
-3. **DFT Parseval & $r = 3$ Structural Obstructions (`c5_dft_parseval`, `c2_energy_eq_dft`,
-   `c9_coset_pair_patching_obstruction`, `c9_r3_cover_energy_ge_ten_mul`,
-   `c9_toy_r3_concrete_block_27`, `c10_twisted_cubic_asym_discriminant`,
-   `c10_crt_cyclicEnergy_mul`, `c10_crt_r3_energy_ge_ten_pow`).
+3. **Tranches 2–3 Exhaustive $r = 3$ Structural, Cyclotomic & Spectral Obstructions**
+   (`c5_dft_parseval`, `c2_energy_eq_dft`, `c9_coset_pair_patching_obstruction`,
+   `c10_crt_r3_energy_ge_ten_pow`, `c12_r3_cover_quasi_sidon`,
+   `c12_parallel_ap_energy_obstruction_general`, `c12_parallel_ap_tiling_cover_obstruction_general`,
+   `c13_prime_pow_factorization_obstruction`, `c13_cover_coset_dispersion`,
+   `c13_cover_sumset_diffset_expansion`, `c15_cyclicCrossEnergy3_le_card_sq_mul_energy2`,
+   `c15_cyclicEnergy3_union_le`, `c15_dft_mul_three`).
 -/
 
 namespace Erdos1192
@@ -42,7 +45,6 @@ def Target : Prop :=
 end Erdos1192
 
 set_option linter.unusedVariables false
-
 
 lemma c1_f_r_eq_inter_Iic (A : Set ℕ) (r n X : ℕ) (hn : n ≤ X) :
     Erdos1192.f_r A r n = Erdos1192.f_r (A ∩ Set.Iic X) r n := by
@@ -1574,13 +1576,6 @@ lemma c4_pair_energy_le (p : ℕ) [Fact p.Prime] (hp5 : 5 ≤ p)
         ∑ x ∈ (Finset.range (2 * p ^ 2)).filter (fun n => ¬ P n), (N x) ^ 2
       ≤ 4 * p ^ 2 + p ^ 2 := Nat.add_le_add hgood hbad
     _ = 5 * p ^ 2 := by ring
-
-lemma c5_probe_target_type :
-    (Erdos1192.Target) =
-      (True ↔ ∀ r ≥ 2, ∃ A : Set ℕ,
-        (∀ᶠ n in Filter.atTop, Erdos1192.f_r A r n > 0) ∧
-        (fun (x : ℕ) ↦ ∑ n ∈ Finset.range (x + 1), (Erdos1192.f_r A r n : ℝ) ^ 2) =O[Filter.atTop]
-          (fun (x : ℕ) ↦ (x : ℝ))) := rfl
 
 lemma c5_probe_quadElem (p : ℕ) (a b c x : ZMod p) :
     c3_quadElem p a b c x = x.val + p * (a * x ^ 2 + b * x + c).val := rfl
@@ -4384,3 +4379,2154 @@ lemma c10_crt_r3_energy_ge_ten_pow (L : List (ℕ × Finset ℕ))
       _ ≤ c6_cyclicEnergy p.2 3 p.1 *
             c6_cyclicEnergy (c10_crtListBlock rest) 3 (c10_crtListMod rest) :=
           Nat.mul_le_mul hstep_p hstep_rest
+
+lemma c11_zmod_card_sq_eq_le_two {p : ℕ} [Fact (Nat.Prime p)] (d : ZMod p) :
+    (Finset.univ.filter fun u : ZMod p => u ^ 2 = d).card ≤ 2 := by
+  by_cases hne : (Finset.univ.filter fun u : ZMod p => u ^ 2 = d).Nonempty
+  · rcases hne with ⟨u₀, hu₀⟩
+    have hu₀' : u₀ ^ 2 = d := (Finset.mem_filter.mp hu₀).2
+    have hsub : (Finset.univ.filter fun u : ZMod p => u ^ 2 = d) ⊆ ({u₀, -u₀} : Finset (ZMod p)) := by
+      intro u hu
+      have hu' : u ^ 2 = d := (Finset.mem_filter.mp hu).2
+      have hmul : (u - u₀) * (u + u₀) = 0 := by
+        calc (u - u₀) * (u + u₀) = u ^ 2 - u₀ ^ 2 := by ring
+        _ = d - d := by rw [hu', hu₀']
+        _ = 0 := sub_self d
+      rcases mul_eq_zero.mp hmul with h1 | h2
+      · rw [sub_eq_zero.mp h1]
+        exact Finset.mem_insert_self u₀ {-u₀}
+      · rw [eq_neg_of_add_eq_zero_left h2]
+        exact Finset.mem_insert_of_mem (Finset.mem_singleton_self (-u₀))
+    exact le_trans (Finset.card_le_card hsub)
+      (le_trans (Finset.card_insert_le u₀ {-u₀}) (by rw [Finset.card_singleton]))
+  · rw [Finset.not_nonempty_iff_eq_empty.mp hne, Finset.card_empty]
+    omega
+
+lemma c11_zmod_card_not_isSquare_sub_ge {p : ℕ} [Fact (Nat.Prime p)] (hp2 : 2 < p)
+    {d : ZMod p} (hd : d ≠ 0) :
+    p - 1 ≤ 2 * (Finset.univ.filter fun u : ZMod p => ¬ IsSquare (u ^ 2 - d)).card := by
+  have hp : Nat.Prime p := Fact.out
+  have h2ne : (2 : ZMod p) ≠ 0 := by
+    intro h
+    have hcast : ((2 : ℕ) : ZMod p) = 0 := by
+      rw [Nat.cast_ofNat]
+      exact h
+    have hdvd : p ∣ 2 := (ZMod.natCast_eq_zero_iff 2 p).mp hcast
+    have hle : p ≤ 2 := Nat.le_of_dvd (by decide) hdvd
+    omega
+  let S : Finset (ZMod p) := Finset.univ.erase 0
+  let φ : ZMod p → ZMod p := fun s => (s + d * s⁻¹) * (2 : ZMod p)⁻¹
+  let Sq : Finset (ZMod p) := Finset.univ.filter fun u : ZMod p => IsSquare (u ^ 2 - d)
+  let NonSq : Finset (ZMod p) := Finset.univ.filter fun u : ZMod p => ¬ IsSquare (u ^ 2 - d)
+  let EqD : Finset (ZMod p) := Finset.univ.filter fun u : ZMod p => u ^ 2 = d
+  have hScard : S.card = p - 1 := by
+    rw [Finset.card_erase_of_mem (Finset.mem_univ (0 : ZMod p)), Finset.card_univ, ZMod.card]
+  have hdisj : Disjoint Sq NonSq := by
+    rw [Finset.disjoint_left]
+    intro u hu1 hu2
+    exact (Finset.mem_filter.mp hu2).2 (Finset.mem_filter.mp hu1).2
+  have hunion : Sq ∪ NonSq = Finset.univ := by
+    ext u
+    simp only [Finset.mem_union, Finset.mem_univ, iff_true, Sq, NonSq, Finset.mem_filter, true_and]
+    exact em (IsSquare (u ^ 2 - d))
+  have hpart : Sq.card + NonSq.card = p := by
+    rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_univ, ZMod.card]
+  have hmaps : ∀ s ∈ S, φ s ∈ Sq := by
+    intro s hs
+    have hs0 : s ≠ 0 := (Finset.mem_erase.mp hs).1
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+    refine ⟨(s - d * s⁻¹) * (2 : ZMod p)⁻¹, ?_⟩
+    dsimp only [φ]
+    field_simp [hs0, h2ne]
+    ring
+  have hEqD_sub : EqD ⊆ Sq := by
+    intro u hu
+    have hu2 : u ^ 2 = d := (Finset.mem_filter.mp hu).2
+    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ⟨0, ?_⟩⟩
+    rw [hu2, sub_self, mul_zero]
+  have hfib_eqd : ∀ u ∈ EqD, 1 ≤ (S.filter fun s => φ s = u).card := by
+    intro u hu
+    have hu2 : u ^ 2 = d := (Finset.mem_filter.mp hu).2
+    have hu0 : u ≠ 0 := by
+      intro h0
+      rw [h0, zero_pow (by decide)] at hu2
+      exact hd hu2.symm
+    have hmem : u ∈ S.filter (fun s => φ s = u) := by
+      refine Finset.mem_filter.mpr ⟨Finset.mem_erase.mpr ⟨hu0, Finset.mem_univ _⟩, ?_⟩
+      dsimp only [φ]
+      rw [← hu2]
+      field_simp [hu0, h2ne]
+      ring
+    exact Finset.card_pos.mpr ⟨u, hmem⟩
+  have hfib_sdiff : ∀ u ∈ Sq \ EqD, 2 ≤ (S.filter fun s => φ s = u).card := by
+    intro u hu
+    rcases Finset.mem_sdiff.mp hu with ⟨huSq, huNotEqD⟩
+    have hsq : IsSquare (u ^ 2 - d) := (Finset.mem_filter.mp huSq).2
+    have hne : u ^ 2 ≠ d := fun h => huNotEqD (Finset.mem_filter.mpr ⟨Finset.mem_univ _, h⟩)
+    rcases hsq with ⟨v, hv⟩
+    have hv0 : v ≠ 0 := by
+      intro h0
+      rw [h0, mul_zero] at hv
+      exact hne (sub_eq_zero.mp hv)
+    let s₁ : ZMod p := u + v
+    let s₂ : ZMod p := u - v
+    have hprod : s₁ * s₂ = d := by
+      dsimp only [s₁, s₂]
+      calc (u + v) * (u - v) = u ^ 2 - v * v := by ring
+      _ = u ^ 2 - (u ^ 2 - d) := by rw [← hv]
+      _ = d := by ring
+    have hs₁0 : s₁ ≠ 0 := by
+      intro h0
+      rw [h0, zero_mul] at hprod
+      exact hd hprod.symm
+    have hs₂0 : s₂ ≠ 0 := by
+      intro h0
+      rw [h0, mul_zero] at hprod
+      exact hd hprod.symm
+    have hneq : s₁ ≠ s₂ := by
+      intro heq
+      have h2v : (2 : ZMod p) * v = 0 := by
+        calc (2 : ZMod p) * v = (u + v) - (u - v) := by ring
+        _ = s₁ - s₂ := rfl
+        _ = 0 := sub_eq_zero.mpr heq
+      rcases mul_eq_zero.mp h2v with h | h
+      · exact h2ne h
+      · exact hv0 h
+    have hs₁_mem : s₁ ∈ S.filter (fun s => φ s = u) := by
+      refine Finset.mem_filter.mpr ⟨Finset.mem_erase.mpr ⟨hs₁0, Finset.mem_univ _⟩, ?_⟩
+      dsimp only [φ]
+      rw [← hprod]
+      field_simp [hs₁0, h2ne]
+      dsimp only [s₁, s₂]
+      ring
+    have hs₂_mem : s₂ ∈ S.filter (fun s => φ s = u) := by
+      refine Finset.mem_filter.mpr ⟨Finset.mem_erase.mpr ⟨hs₂0, Finset.mem_univ _⟩, ?_⟩
+      dsimp only [φ]
+      rw [← hprod]
+      field_simp [hs₂0, h2ne]
+      dsimp only [s₁, s₂]
+      ring
+    have hsub : ({s₁, s₂} : Finset (ZMod p)) ⊆ S.filter (fun s => φ s = u) := by
+      intro s hs
+      rcases Finset.mem_insert.mp hs with rfl | hs'
+      · exact hs₁_mem
+      · rw [Finset.mem_singleton.mp hs']
+        exact hs₂_mem
+    have hcard2 : ({s₁, s₂} : Finset (ZMod p)).card = 2 := Finset.card_pair hneq
+    rw [← hcard2]
+    exact Finset.card_le_card hsub
+  have hSsum : S.card = ∑ u ∈ Sq, (S.filter fun s => φ s = u).card :=
+    Finset.card_eq_sum_card_fiberwise hmaps
+  have hsplit : ∑ u ∈ Sq, (S.filter fun s => φ s = u).card =
+      ∑ u ∈ Sq \ EqD, (S.filter fun s => φ s = u).card +
+      ∑ u ∈ EqD, (S.filter fun s => φ s = u).card := by
+    rw [← Finset.sum_union Finset.sdiff_disjoint, Finset.sdiff_union_of_subset hEqD_sub]
+  have hlb1 : 2 * (Sq \ EqD).card ≤ ∑ u ∈ Sq \ EqD, (S.filter fun s => φ s = u).card := by
+    calc 2 * (Sq \ EqD).card = ∑ _u ∈ Sq \ EqD, 2 := by rw [Finset.sum_const, smul_eq_mul, mul_comm]
+    _ ≤ ∑ u ∈ Sq \ EqD, (S.filter fun s => φ s = u).card := Finset.sum_le_sum hfib_sdiff
+  have hlb2 : EqD.card ≤ ∑ u ∈ EqD, (S.filter fun s => φ s = u).card := by
+    calc EqD.card = ∑ _u ∈ EqD, 1 := by rw [Finset.sum_const, smul_eq_mul, mul_one]
+    _ ≤ ∑ u ∈ EqD, (S.filter fun s => φ s = u).card := Finset.sum_le_sum hfib_eqd
+  have hcard_split : (Sq \ EqD).card + EqD.card = Sq.card :=
+    Finset.card_sdiff_add_card_eq_card hEqD_sub
+  have hEqD_le : EqD.card ≤ 2 := c11_zmod_card_sq_eq_le_two d
+  change p - 1 ≤ 2 * NonSq.card
+  omega
+
+lemma c11_twisted_cubic_asym_missed_card_ge {p : ℕ} [Fact (Nat.Prime p)] (hp5 : 5 ≤ p)
+    (β₁ β₂ β₃ : ZMod p) :
+    p * (p - 3) * (p - 1) ≤
+      2 * (Finset.univ.filter fun t : ZMod p × ZMod p × ZMod p =>
+        ∀ x y z : ZMod p, ¬ (x + y - z = t.1 ∧ x ^ 2 + y ^ 2 - z ^ 2 = t.2.1 ∧
+          (x ^ 3 + β₁ * x) + (y ^ 3 + β₂ * y) - (z ^ 3 + β₃ * z) = t.2.2)).card := by
+  have h2ne : (2 : ZMod p) ≠ 0 := c8_zmod_two_ne_zero hp5
+  have h3ne : (3 : ZMod p) ≠ 0 := c8_zmod_three_ne_zero hp5
+  let Missed : Finset (ZMod p × ZMod p × ZMod p) :=
+    Finset.univ.filter fun t : ZMod p × ZMod p × ZMod p =>
+      ∀ x y z : ZMod p, ¬ (x + y - z = t.1 ∧ x ^ 2 + y ^ 2 - z ^ 2 = t.2.1 ∧
+        (x ^ 3 + β₁ * x) + (y ^ 3 + β₂ * y) - (z ^ 3 + β₃ * z) = t.2.2)
+  let Aof : ZMod p → ZMod p → ZMod p := fun a b => a ^ 2 - b
+  let P1of : ZMod p → ZMod p → ZMod p := fun a b => 3 * Aof a b - 2 * (β₁ - β₃)
+  let P2of : ZMod p → ZMod p → ZMod p := fun a b => 3 * Aof a b - 2 * (β₂ - β₃)
+  let dOf : ZMod p → ZMod p → ZMod p := fun a b => 2 * Aof a b * P1of a b * P2of a b
+  let Dof : ZMod p → ZMod p → ZMod p → ZMod p :=
+    fun a b c => 2 * (a ^ 3 - c) - 6 * a * Aof a b + 2 * (β₁ + β₂ - β₃) * a
+  let GoodB : ZMod p → Finset (ZMod p) := fun a => Finset.univ.filter fun b => dOf a b ≠ 0
+  let BadB : ZMod p → Finset (ZMod p) := fun a => Finset.univ.filter fun b => dOf a b = 0
+  have hGoodB_ge : ∀ a : ZMod p, p - 3 ≤ (GoodB a).card := by
+    intro a
+    let b0 : ZMod p := a ^ 2
+    let b1 : ZMod p := a ^ 2 - 2 * (β₁ - β₃) * (3 : ZMod p)⁻¹
+    let b2 : ZMod p := a ^ 2 - 2 * (β₂ - β₃) * (3 : ZMod p)⁻¹
+    have hBad_sub : BadB a ⊆ ({b0, b1, b2} : Finset (ZMod p)) := by
+      intro b hb
+      have hd0 : dOf a b = 0 := (Finset.mem_filter.mp hb).2
+      dsimp only [dOf] at hd0
+      rcases mul_eq_zero.mp hd0 with h12 | hP2
+      · rcases mul_eq_zero.mp h12 with h2A | hP1
+        · rcases mul_eq_zero.mp h2A with h2 | hA
+          · exact False.elim (h2ne h2)
+          · have hb0 : b = b0 := by
+              dsimp only [Aof] at hA
+              dsimp only [b0]
+              exact (sub_eq_zero.mp hA).symm
+            rw [hb0]
+            exact Finset.mem_insert_self b0 {b1, b2}
+        · have hb1 : b = b1 := by
+            dsimp only [P1of, Aof] at hP1
+            dsimp only [b1]
+            have hA3 : 3 * (a ^ 2 - b) = 2 * (β₁ - β₃) := sub_eq_zero.mp hP1
+            have hAeq : a ^ 2 - b = 2 * (β₁ - β₃) * (3 : ZMod p)⁻¹ := by
+              calc a ^ 2 - b = 3 * (a ^ 2 - b) * (3 : ZMod p)⁻¹ := by field_simp [h3ne]
+              _ = 2 * (β₁ - β₃) * (3 : ZMod p)⁻¹ := by rw [hA3]
+            exact eq_sub_of_add_eq (by rw [← hAeq]; ring)
+          rw [hb1]
+          exact Finset.mem_insert_of_mem (Finset.mem_insert_self b1 {b2})
+      · have hb2 : b = b2 := by
+          dsimp only [P2of, Aof] at hP2
+          dsimp only [b2]
+          have hA3 : 3 * (a ^ 2 - b) = 2 * (β₂ - β₃) := sub_eq_zero.mp hP2
+          have hAeq : a ^ 2 - b = 2 * (β₂ - β₃) * (3 : ZMod p)⁻¹ := by
+            calc a ^ 2 - b = 3 * (a ^ 2 - b) * (3 : ZMod p)⁻¹ := by field_simp [h3ne]
+            _ = 2 * (β₂ - β₃) * (3 : ZMod p)⁻¹ := by rw [hA3]
+          exact eq_sub_of_add_eq (by rw [← hAeq]; ring)
+        rw [hb2]
+        exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_singleton_self b2))
+    have hBad_le : (BadB a).card ≤ 3 :=
+      le_trans (Finset.card_le_card hBad_sub)
+        (le_trans (Finset.card_insert_le b0 {b1, b2})
+          (Nat.add_le_add_right
+            (le_trans (Finset.card_insert_le b1 {b2}) (by rw [Finset.card_singleton])) 1))
+    have hdisj : Disjoint (GoodB a) (BadB a) := by
+      rw [Finset.disjoint_left]
+      intro b hb1 hb2
+      exact (Finset.mem_filter.mp hb1).2 (Finset.mem_filter.mp hb2).2
+    have hunion : GoodB a ∪ BadB a = Finset.univ := by
+      ext b
+      simp only [Finset.mem_union, Finset.mem_univ, iff_true, GoodB, BadB, Finset.mem_filter, true_and]
+      exact (em (dOf a b = 0)).symm
+    have hsum : (GoodB a).card + (BadB a).card = p := by
+      rw [← Finset.card_union_of_disjoint hdisj, hunion, Finset.card_univ, ZMod.card]
+    omega
+  have hFiber_ge : ∀ a b : ZMod p, dOf a b ≠ 0 →
+      p - 1 ≤ 2 * (Finset.univ.filter fun c : ZMod p => (a, b, c) ∈ Missed).card := by
+    intro a b hd
+    let NonSq : Finset (ZMod p) :=
+      Finset.univ.filter fun u : ZMod p => ¬ IsSquare (u ^ 2 - dOf a b)
+    let invD : ZMod p → ZMod p :=
+      fun u => (2 * a ^ 3 - 6 * a * Aof a b + 2 * (β₁ + β₂ - β₃) * a - u) * (2 : ZMod p)⁻¹
+    have hD_inv : ∀ u : ZMod p, Dof a b (invD u) = u := by
+      intro u
+      dsimp only [Dof, invD]
+      field_simp [h2ne]
+      ring
+    have hinv_inj : Set.InjOn invD (NonSq : Set (ZMod p)) := by
+      intro u₁ _ u₂ _ heq
+      have h := congrArg (Dof a b) heq
+      rw [hD_inv u₁, hD_inv u₂] at h
+      exact h
+    have himg_sub : NonSq.image invD ⊆ Finset.univ.filter fun c : ZMod p => (a, b, c) ∈ Missed := by
+      intro c hc
+      rcases Finset.mem_image.mp hc with ⟨u, hu, rfl⟩
+      have hnsq : ¬ IsSquare (u ^ 2 - dOf a b) := (Finset.mem_filter.mp hu).2
+      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+      refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, ?_⟩
+      intro x y z ⟨h1, h2, h3⟩
+      have hdisc := c10_twisted_cubic_asym_discriminant β₁ β₂ β₃ x y z a b (invD u) h1 h2 h3
+      dsimp only at hdisc
+      have hDeq : 2 * (a ^ 3 - invD u) - 6 * a * (a ^ 2 - b) + 2 * (β₁ + β₂ - β₃) * a = u :=
+        hD_inv u
+      rw [hDeq] at hdisc
+      refine hnsq ⟨P1of a b * (x - a) - P2of a b * (y - a), ?_⟩
+      dsimp only [dOf, P1of, P2of, Aof]
+      rw [← sq]
+      exact hdisc.symm
+    have hcard_le : NonSq.card ≤ (Finset.univ.filter fun c : ZMod p => (a, b, c) ∈ Missed).card := by
+      rw [← Finset.card_image_of_injOn hinv_inj]
+      exact Finset.card_le_card himg_sub
+    have hnsq_ge : p - 1 ≤ 2 * NonSq.card :=
+      c11_zmod_card_not_isSquare_sub_ge (by omega : 2 < p) hd
+    omega
+  have hMissed_eq : Missed.card =
+      ∑ a : ZMod p, ∑ b : ZMod p,
+        (Finset.univ.filter fun c : ZMod p => (a, b, c) ∈ Missed).card := by
+    have hL : Missed.card = ∑ t : ZMod p × ZMod p × ZMod p, if t ∈ Missed then 1 else 0 := by
+      rw [← Finset.card_filter, Finset.filter_mem_eq_inter, Finset.univ_inter]
+    rw [hL, Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun a _ => ?_
+    rw [Fintype.sum_prod_type]
+    refine Finset.sum_congr rfl fun b _ => ?_
+    rw [Finset.card_filter]
+  change p * (p - 3) * (p - 1) ≤ 2 * Missed.card
+  rw [hMissed_eq, Finset.mul_sum]
+  calc p * (p - 3) * (p - 1)
+      = ∑ _a : ZMod p, (p - 3) * (p - 1) := by
+          rw [Finset.sum_const, Finset.card_univ, ZMod.card, smul_eq_mul, mul_assoc]
+    _ ≤ ∑ a : ZMod p, 2 * ∑ b : ZMod p,
+          (Finset.univ.filter fun c : ZMod p => (a, b, c) ∈ Missed).card := by
+          refine Finset.sum_le_sum fun a _ => ?_
+          rw [Finset.mul_sum]
+          calc (p - 3) * (p - 1)
+              ≤ (GoodB a).card * (p - 1) := Nat.mul_le_mul_right (p - 1) (hGoodB_ge a)
+            _ = ∑ _b ∈ GoodB a, (p - 1) := by rw [Finset.sum_const, smul_eq_mul]
+            _ ≤ ∑ b ∈ GoodB a,
+                  2 * (Finset.univ.filter fun c : ZMod p => (a, b, c) ∈ Missed).card := by
+                  refine Finset.sum_le_sum fun b hb => hFiber_ge a b (Finset.mem_filter.mp hb).2
+            _ ≤ ∑ b : ZMod p,
+                  2 * (Finset.univ.filter fun c : ZMod p => (a, b, c) ∈ Missed).card := by
+                  refine Finset.sum_le_univ_sum_of_nonneg fun _ => Nat.zero_le _
+
+lemma probe_check_defs (B : Finset ℕ) (r M m : ℕ) :
+    c6_cyclicRep B r M m = ((Fintype.piFinset fun _ : Fin r => B).filter fun v => (∑ i, v i) % M = m).card ∧
+    c6_cyclicEnergy B r M = ∑ k ∈ Finset.range M, c6_cyclicRep B r M k ^ 2 := by
+  exact ⟨rfl, rfl⟩
+
+lemma c12_cyclicEnergy_eq_card_pairs (B : Finset ℕ) (r M : ℕ) (hM : 0 < M) :
+    c6_cyclicEnergy B r M =
+      (((Fintype.piFinset fun _ : Fin r => B) ×ˢ (Fintype.piFinset fun _ : Fin r => B)).filter
+        fun uv => (∑ i, uv.1 i) % M = (∑ i, uv.2 i) % M).card := by
+  rw [c6_cyclicEnergy_eq_sum_tuples B r M hM]
+  set F := Fintype.piFinset fun _ : Fin r => B
+  rw [Finset.card_filter, Finset.sum_product]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  unfold c6_cyclicRep
+  rw [Finset.card_filter]
+  refine Finset.sum_congr rfl fun v _ => ?_
+  by_cases h : (∑ i, u i) % M = (∑ i, v i) % M
+  · simp only [h, ite_true]
+  · have h' : (∑ i, v i) % M ≠ (∑ i, u i) % M := fun heq => h heq.symm
+    simp only [h, h', ite_false]
+
+lemma c12_cyclic_cover_card_pow_ge (B : Finset ℕ) (r M : ℕ) (hM : 0 < M)
+    (hcov : ∀ m < M, 0 < c6_cyclicRep B r M m) :
+    M ≤ B.card ^ r := by
+  refine c5_cyclic_cover_card_ge B r M hM ?_
+  intro m hm
+  rcases Finset.card_pos.mp (hcov m hm) with ⟨v, hv⟩
+  simp only [Finset.mem_filter, Fintype.mem_piFinset] at hv
+  exact ⟨v, hv.1, hv.2⟩
+
+lemma c12_cyclicRep_succ (B : Finset ℕ) (r M m : ℕ) (hM : 0 < M) (hm : m < M)
+    (hB : ∀ x ∈ B, x < M) :
+    c6_cyclicRep B (r + 1) M m = ∑ b ∈ B, c6_cyclicRep B r M ((m + M - b) % M) := by
+  unfold c6_cyclicRep
+  rw [← Finset.card_sigma]
+  refine Finset.card_bij (fun v _ => ⟨v 0, fun i => v i.succ⟩) ?_ ?_ ?_
+  · intro v hv
+    simp only [Finset.mem_filter, Fintype.mem_piFinset, Finset.mem_sigma] at hv ⊢
+    refine ⟨hv.1 0, fun i => hv.1 i.succ, ?_⟩
+    have hb : v 0 < M := hB (v 0) (hv.1 0)
+    have hsum : (v 0 + ∑ i : Fin r, v i.succ) % M = m := by
+      rw [← Fin.sum_univ_succ]; exact hv.2
+    have hmod : (v 0 + (∑ i : Fin r, v i.succ) % M) % M = m := by
+      rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]; exact hsum
+    exact (c9_mod_add_eq_iff hm hb (Nat.mod_lt _ hM)).mp hmod
+  · intro v₁ _ v₂ _ h
+    simp only [Sigma.mk.inj_iff, heq_eq_eq] at h
+    funext i
+    refine Fin.cases h.1 (fun j => congrFun h.2 j) i
+  · intro bw hbw
+    rcases bw with ⟨b, w⟩
+    simp only [Finset.mem_sigma, Finset.mem_filter, Fintype.mem_piFinset] at hbw
+    refine ⟨Fin.cons b w, ?_, ?_⟩
+    · simp only [Finset.mem_filter, Fintype.mem_piFinset]
+      refine ⟨fun i => Fin.cases hbw.1 (fun j => hbw.2.1 j) i, ?_⟩
+      rw [Fin.sum_univ_succ]
+      simp only [Fin.cons_zero, Fin.cons_succ]
+      have hb : b < M := hB b hbw.1
+      have hmod : (b + (∑ i : Fin r, w i) % M) % M = (b + ∑ i : Fin r, w i) % M := by
+        rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
+      rw [← hmod]
+      exact (c9_mod_add_eq_iff hm hb (Nat.mod_lt _ hM)).mpr hbw.2.2
+    · simp only [Fin.cons_zero, Fin.cons_succ]
+
+lemma c12_cyclicEnergy_ge_card_mul_pred (B : Finset ℕ) (r M : ℕ) (hM : 0 < M)
+    (hB : ∀ x ∈ B, x < M) :
+    B.card * c6_cyclicEnergy B r M ≤ c6_cyclicEnergy B (r + 1) M := by
+  have hle : ∑ m ∈ Finset.range M, ∑ b ∈ B, c6_cyclicRep B r M ((m + M - b) % M) ^ 2 ≤
+      c6_cyclicEnergy B (r + 1) M := by
+    unfold c6_cyclicEnergy
+    refine Finset.sum_le_sum fun m hm => ?_
+    rw [c12_cyclicRep_succ B r M m hM (Finset.mem_range.mp hm) hB]
+    exact c9_sum_sq_le_sq_sum B (fun b => c6_cyclicRep B r M ((m + M - b) % M))
+  rw [Finset.sum_comm] at hle
+  have hshift : ∀ b ∈ B,
+      ∑ m ∈ Finset.range M, c6_cyclicRep B r M ((m + M - b) % M) ^ 2 = c6_cyclicEnergy B r M := by
+    intro b hb
+    have hbM : b < M := hB b hb
+    unfold c6_cyclicEnergy
+    refine Finset.sum_nbij (fun m => (m + M - b) % M) ?_ ?_ ?_ (fun _ _ => rfl)
+    · intro m _
+      exact Finset.mem_range.mpr (Nat.mod_lt _ hM)
+    · intro m₁ hm₁ m₂ hm₂ h
+      dsimp only at h
+      have h1 : m₁ < M := Finset.mem_range.mp hm₁
+      have h2 : m₂ < M := Finset.mem_range.mp hm₂
+      have hm1 : (b + (m₁ + M - b) % M) % M = m₁ :=
+        (c9_mod_add_eq_iff h1 hbM (Nat.mod_lt _ hM)).mpr rfl
+      have hm2 : (b + (m₂ + M - b) % M) % M = m₂ :=
+        (c9_mod_add_eq_iff h2 hbM (Nat.mod_lt _ hM)).mpr rfl
+      rw [← hm1, ← hm2, h]
+    · intro k hk
+      have hkM : k < M := Finset.mem_range.mp hk
+      refine ⟨(k + b) % M, Finset.mem_range.mpr (Nat.mod_lt _ hM), ?_⟩
+      exact ((c9_mod_add_eq_iff (Nat.mod_lt _ hM) hbM hkM).mp (by rw [Nat.add_comm])).symm
+  have hsum : ∑ b ∈ B, ∑ m ∈ Finset.range M, c6_cyclicRep B r M ((m + M - b) % M) ^ 2 =
+      B.card * c6_cyclicEnergy B r M := by
+    rw [Finset.sum_congr rfl hshift, Finset.sum_const, smul_eq_mul]
+  rw [hsum] at hle
+  exact hle
+
+lemma c12_cyclicEnergy_ge_card_pow_mul (B : Finset ℕ) (r k M : ℕ) (hM : 0 < M)
+    (hB : ∀ x ∈ B, x < M) :
+    B.card ^ k * c6_cyclicEnergy B r M ≤ c6_cyclicEnergy B (r + k) M := by
+  induction k with
+  | zero =>
+    simp only [pow_zero, one_mul, Nat.add_zero, le_refl]
+  | succ k ih =>
+    calc B.card ^ (k + 1) * c6_cyclicEnergy B r M
+        = B.card * (B.card ^ k * c6_cyclicEnergy B r M) := by ring
+      _ ≤ B.card * c6_cyclicEnergy B (r + k) M := Nat.mul_le_mul_left _ ih
+      _ ≤ c6_cyclicEnergy B (r + k + 1) M := c12_cyclicEnergy_ge_card_mul_pred B (r + k) M hM hB
+      _ = c6_cyclicEnergy B (r + (k + 1)) M := by rw [Nat.add_assoc]
+
+lemma c12_r3_cover_quasi_sidon (B : Finset ℕ) {M C : ℕ} (hM : 0 < M)
+    (hB : ∀ x ∈ B, x < M)
+    (hcov : ∀ m < M, 0 < c6_cyclicRep B 3 M m)
+    (hE : c6_cyclicEnergy B 3 M ≤ C * M) :
+    c6_cyclicEnergy B 2 M ≤ C * B.card ^ 2 ∧
+    B.card ^ 2 ≤ C * ((B ×ˢ B).image fun x => (x.1 + x.2) % M).card := by
+  have hM_le_cube : M ≤ B.card ^ 3 := c12_cyclic_cover_card_pow_ge B 3 M hM hcov
+  have hBpos : 0 < B.card := by
+    by_contra h0
+    have hB0 : B.card = 0 := by omega
+    rw [hB0] at hM_le_cube
+    omega
+  have hE2_mul : B.card * c6_cyclicEnergy B 2 M ≤ B.card * (C * B.card ^ 2) := by
+    calc B.card * c6_cyclicEnergy B 2 M
+        ≤ c6_cyclicEnergy B 3 M := c12_cyclicEnergy_ge_card_mul_pred B 2 M hM hB
+      _ ≤ C * M := hE
+      _ ≤ C * B.card ^ 3 := Nat.mul_le_mul_left C hM_le_cube
+      _ = B.card * (C * B.card ^ 2) := by ring
+  have hE2 : c6_cyclicEnergy B 2 M ≤ C * B.card ^ 2 := Nat.le_of_mul_le_mul_left hE2_mul hBpos
+  refine ⟨hE2, ?_⟩
+  let S₂ := (B ×ˢ B).image fun x => (x.1 + x.2) % M
+  have hS₂_sub : S₂ ⊆ Finset.range M := by
+    intro y hy
+    simp only [S₂, Finset.mem_image] at hy
+    rcases hy with ⟨x, _, rfl⟩
+    exact Finset.mem_range.mpr (Nat.mod_lt _ hM)
+  have hmap : ∀ v : Fin 2 → ℕ, (∀ i, v i ∈ B) → (∑ i, v i) % M ∈ S₂ := by
+    intro v hv
+    simp only [S₂, Finset.mem_image, Finset.mem_product]
+    refine ⟨(v 0, v 1), ⟨hv 0, hv 1⟩, ?_⟩
+    rw [Fin.sum_univ_two]
+  have hcs : B.card ^ 4 ≤ S₂.card * c6_cyclicEnergy B 2 M := by
+    simpa only [show 2 * 2 = 4 from rfl] using
+      c6_subset_sumset_energy_ge B B S₂ 2 M (Finset.Subset.refl B) hS₂_sub hmap
+  have hB2_mul : B.card ^ 2 * B.card ^ 2 ≤ B.card ^ 2 * (C * S₂.card) := by
+    calc B.card ^ 2 * B.card ^ 2 = B.card ^ 4 := by ring
+      _ ≤ S₂.card * c6_cyclicEnergy B 2 M := hcs
+      _ ≤ S₂.card * (C * B.card ^ 2) := Nat.mul_le_mul_left S₂.card hE2
+      _ = B.card ^ 2 * (C * S₂.card) := by ring
+  exact Nat.le_of_mul_le_mul_left hB2_mul (Nat.pow_pos hBpos)
+
+lemma c12_cover_suborder_quasi_sidon (B : Finset ℕ) {r s M C : ℕ} (hM : 0 < M)
+    (hr : 0 < r) (hsr : s ≤ r) (hB : ∀ x ∈ B, x < M)
+    (hcov : ∀ m < M, 0 < c6_cyclicRep B r M m)
+    (hE : c6_cyclicEnergy B r M ≤ C * M) :
+    c6_cyclicEnergy B s M ≤ C * B.card ^ s ∧
+    B.card ^ s ≤ C * ((Fintype.piFinset fun _ : Fin s => B).image fun v => (∑ i, v i) % M).card := by
+  have hM_le_pow : M ≤ B.card ^ r := c12_cyclic_cover_card_pow_ge B r M hM hcov
+  have hBpos : 0 < B.card := by
+    by_contra h0
+    have hB0 : B.card = 0 := by omega
+    rw [hB0, zero_pow (Nat.ne_of_gt hr)] at hM_le_pow
+    omega
+  have hEs_mul : B.card ^ (r - s) * c6_cyclicEnergy B s M ≤ B.card ^ (r - s) * (C * B.card ^ s) := by
+    have hmono : B.card ^ (r - s) * c6_cyclicEnergy B s M ≤ c6_cyclicEnergy B r M := by
+      have h := c12_cyclicEnergy_ge_card_pow_mul B s (r - s) M hM hB
+      rwa [Nat.add_sub_of_le hsr] at h
+    calc B.card ^ (r - s) * c6_cyclicEnergy B s M
+        ≤ c6_cyclicEnergy B r M := hmono
+      _ ≤ C * M := hE
+      _ ≤ C * B.card ^ r := Nat.mul_le_mul_left C hM_le_pow
+      _ = C * (B.card ^ (r - s) * B.card ^ s) := by
+            rw [← pow_add, Nat.sub_add_cancel hsr]
+      _ = B.card ^ (r - s) * (C * B.card ^ s) := by ring
+  have hEs : c6_cyclicEnergy B s M ≤ C * B.card ^ s :=
+    Nat.le_of_mul_le_mul_left hEs_mul (Nat.pow_pos hBpos)
+  refine ⟨hEs, ?_⟩
+  let Ss := (Fintype.piFinset fun _ : Fin s => B).image fun v => (∑ i, v i) % M
+  have hSs_sub : Ss ⊆ Finset.range M := by
+    intro y hy
+    simp only [Ss, Finset.mem_image] at hy
+    rcases hy with ⟨v, _, rfl⟩
+    exact Finset.mem_range.mpr (Nat.mod_lt _ hM)
+  have hmap : ∀ v : Fin s → ℕ, (∀ i, v i ∈ B) → (∑ i, v i) % M ∈ Ss := by
+    intro v hv
+    simp only [Ss, Finset.mem_image, Fintype.mem_piFinset]
+    exact ⟨v, hv, rfl⟩
+  have hcs : B.card ^ (2 * s) ≤ Ss.card * c6_cyclicEnergy B s M :=
+    c6_subset_sumset_energy_ge B B Ss s M (Finset.Subset.refl B) hSs_sub hmap
+  have hBs_mul : B.card ^ s * B.card ^ s ≤ B.card ^ s * (C * Ss.card) := by
+    calc B.card ^ s * B.card ^ s = B.card ^ (2 * s) := by
+            rw [← pow_add, two_mul]
+      _ ≤ Ss.card * c6_cyclicEnergy B s M := hcs
+      _ ≤ Ss.card * (C * B.card ^ s) := Nat.mul_le_mul_left Ss.card hEs
+      _ = B.card ^ s * (C * Ss.card) := by ring
+  exact Nat.le_of_mul_le_mul_left hBs_mul (Nat.pow_pos hBpos)
+
+lemma c12_cyclicEnergy_sumset_factor_ge (A P B : Finset ℕ) (r M : ℕ) (hM : 0 < M)
+    (_hA : ∀ a ∈ A, a < M) (_hP : ∀ p ∈ P, p < M) (_hB : ∀ b ∈ B, b < M)
+    (hmem : ∀ a ∈ A, ∀ p ∈ P, (a + p) % M ∈ B)
+    (hinj : ∀ a₁ ∈ A, ∀ p₁ ∈ P, ∀ a₂ ∈ A, ∀ p₂ ∈ P,
+      (a₁ + p₁) % M = (a₂ + p₂) % M → a₁ = a₂ ∧ p₁ = p₂) :
+    A.card ^ r * c6_cyclicEnergy P r M ≤ c6_cyclicEnergy B r M := by
+  rw [c12_cyclicEnergy_eq_card_pairs P r M hM, c12_cyclicEnergy_eq_card_pairs B r M hM]
+  set FA := Fintype.piFinset fun _ : Fin r => A
+  set FP := Fintype.piFinset fun _ : Fin r => P
+  set FB := Fintype.piFinset fun _ : Fin r => B
+  set EP := (FP ×ˢ FP).filter fun pq => (∑ i, pq.1 i) % M = (∑ i, pq.2 i) % M
+  set EB := (FB ×ˢ FB).filter fun uv => (∑ i, uv.1 i) % M = (∑ i, uv.2 i) % M
+  have hcard : A.card ^ r * EP.card = (FA ×ˢ EP).card := by
+    rw [Finset.card_product, Fintype.card_piFinset_const]
+  rw [hcard]
+  refine Finset.card_le_card_of_injOn
+    (fun x : (Fin r → ℕ) × ((Fin r → ℕ) × (Fin r → ℕ)) =>
+      (fun i => (x.1 i + x.2.1 i) % M, fun i => (x.1 i + x.2.2 i) % M)) ?_ ?_
+  · intro x hx
+    simp only [Finset.mem_coe, Finset.mem_product, EP, EB, Finset.mem_filter,
+      FA, FP, FB, Fintype.mem_piFinset] at hx ⊢
+    refine ⟨⟨fun i => hmem _ (hx.1 i) _ (hx.2.1.1 i), fun i => hmem _ (hx.1 i) _ (hx.2.1.2 i)⟩, ?_⟩
+    calc (∑ i, (x.1 i + x.2.1 i) % M) % M
+        = (∑ i, (x.1 i + x.2.1 i)) % M := (Finset.sum_nat_mod _ _ _).symm
+      _ = (∑ i, x.1 i + ∑ i, x.2.1 i) % M := by rw [Finset.sum_add_distrib]
+      _ = ((∑ i, x.1 i) % M + (∑ i, x.2.1 i) % M) % M := Nat.add_mod _ _ _
+      _ = ((∑ i, x.1 i) % M + (∑ i, x.2.2 i) % M) % M := by rw [hx.2.2]
+      _ = (∑ i, x.1 i + ∑ i, x.2.2 i) % M := (Nat.add_mod _ _ _).symm
+      _ = (∑ i, (x.1 i + x.2.2 i)) % M := by rw [Finset.sum_add_distrib]
+      _ = (∑ i, (x.1 i + x.2.2 i) % M) % M := Finset.sum_nat_mod _ _ _
+  · intro x₁ hx₁ x₂ hx₂ heq
+    simp only [Finset.mem_coe, Finset.mem_product, EP, Finset.mem_filter,
+      FA, FP, Fintype.mem_piFinset] at hx₁ hx₂
+    simp only [Prod.mk.injEq] at heq
+    have ha : x₁.1 = x₂.1 := by
+      funext i
+      exact (hinj _ (hx₁.1 i) _ (hx₁.2.1.1 i) _ (hx₂.1 i) _ (hx₂.2.1.1 i) (congrFun heq.1 i)).1
+    have hp : x₁.2.1 = x₂.2.1 := by
+      funext i
+      exact (hinj _ (hx₁.1 i) _ (hx₁.2.1.1 i) _ (hx₂.1 i) _ (hx₂.2.1.1 i) (congrFun heq.1 i)).2
+    have hq : x₁.2.2 = x₂.2.2 := by
+      funext i
+      exact (hinj _ (hx₁.1 i) _ (hx₁.2.1.2 i) _ (hx₂.1 i) _ (hx₂.2.1.2 i) (congrFun heq.2 i)).2
+    exact Prod.ext ha (Prod.ext hp hq)
+
+lemma c12_parallel_ap_energy_obstruction (A B : Finset ℕ) {M L d : ℕ} (hM : 0 < M)
+    (hA : ∀ a ∈ A, a < M) (hB : ∀ b ∈ B, b < M)
+    (hmem : ∀ a ∈ A, ∀ j < L, (a + j * d) % M ∈ B)
+    (hinj : ∀ a₁ ∈ A, ∀ j₁ < L, ∀ a₂ ∈ A, ∀ j₂ < L,
+      (a₁ + j₁ * d) % M = (a₂ + j₂ * d) % M → a₁ = a₂ ∧ j₁ = j₂) :
+    A.card ^ 3 * L ^ 5 ≤ 3 * c6_cyclicEnergy B 3 M := by
+  rcases A.eq_empty_or_nonempty with rfl | ⟨a₀, ha₀⟩
+  · simp only [Finset.card_empty, zero_pow (by decide : 3 ≠ 0), zero_mul, Nat.zero_le]
+  rcases Nat.eq_zero_or_pos L with rfl | hL
+  · simp only [zero_pow (by decide : 5 ≠ 0), mul_zero, Nat.zero_le]
+  let P : Finset ℕ := (Finset.range L).image (fun j => (j * d) % M)
+  have hP_lt : ∀ p ∈ P, p < M := by
+    intro p hp
+    simp only [P, Finset.mem_image] at hp
+    rcases hp with ⟨j, _, rfl⟩
+    exact Nat.mod_lt _ hM
+  have hj_inj : Set.InjOn (fun j => (j * d) % M) (Finset.range L : Set ℕ) := by
+    intro j₁ hj₁ j₂ hj₂ h
+    dsimp only at h
+    have h1 : j₁ < L := Finset.mem_range.mp hj₁
+    have h2 : j₂ < L := Finset.mem_range.mp hj₂
+    have heq : (a₀ + j₁ * d) % M = (a₀ + j₂ * d) % M := by
+      rw [Nat.add_mod, h, ← Nat.add_mod]
+    exact (hinj a₀ ha₀ j₁ h1 a₀ ha₀ j₂ h2 heq).2
+  have hP_card : P.card = L := by
+    rw [Finset.card_image_of_injOn hj_inj, Finset.card_range]
+  have hP_mem : ∀ a ∈ A, ∀ p ∈ P, (a + p) % M ∈ B := by
+    intro a ha p hp
+    simp only [P, Finset.mem_image, Finset.mem_range] at hp
+    rcases hp with ⟨j, hj, rfl⟩
+    have hmod : (a + j * d % M) % M = (a + j * d) % M := by
+      rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
+    rw [hmod]
+    exact hmem a ha j hj
+  have hP_inj : ∀ a₁ ∈ A, ∀ p₁ ∈ P, ∀ a₂ ∈ A, ∀ p₂ ∈ P,
+      (a₁ + p₁) % M = (a₂ + p₂) % M → a₁ = a₂ ∧ p₁ = p₂ := by
+    intro a₁ ha₁ p₁ hp₁ a₂ ha₂ p₂ hp₂ heq
+    simp only [P, Finset.mem_image, Finset.mem_range] at hp₁ hp₂
+    rcases hp₁ with ⟨j₁, hj₁, rfl⟩
+    rcases hp₂ with ⟨j₂, hj₂, rfl⟩
+    have heq' : (a₁ + j₁ * d) % M = (a₂ + j₂ * d) % M := by
+      simpa only [Nat.add_mod, Nat.mod_mod] using heq
+    have h := hinj a₁ ha₁ j₁ hj₁ a₂ ha₂ j₂ hj₂ heq'
+    exact ⟨h.1, by rw [h.2]⟩
+  have hfac : A.card ^ 3 * c6_cyclicEnergy P 3 M ≤ c6_cyclicEnergy B 3 M :=
+    c12_cyclicEnergy_sumset_factor_ge A P B 3 M hM hA hP_lt hB hP_mem hP_inj
+  let S : Finset ℕ := (Finset.range (3 * L)).image (fun k => (k * d) % M)
+  have hS_sub : S ⊆ Finset.range M := by
+    intro y hy
+    simp only [S, Finset.mem_image] at hy
+    rcases hy with ⟨k, _, rfl⟩
+    exact Finset.mem_range.mpr (Nat.mod_lt _ hM)
+  have hS_card : S.card ≤ 3 * L :=
+    le_trans Finset.card_image_le (by rw [Finset.card_range])
+  have hmap : ∀ v : Fin 3 → ℕ, (∀ i, v i ∈ P) → (∑ i, v i) % M ∈ S := by
+    intro v hv
+    have h0 := hv 0; have h1 := hv 1; have h2 := hv 2
+    simp only [P, Finset.mem_image, Finset.mem_range] at h0 h1 h2
+    rcases h0 with ⟨j₀, hj₀, h0eq⟩
+    rcases h1 with ⟨j₁, hj₁, h1eq⟩
+    rcases h2 with ⟨j₂, hj₂, h2eq⟩
+    simp only [S, Finset.mem_image, Finset.mem_range]
+    refine ⟨j₀ + j₁ + j₂, by omega, ?_⟩
+    rw [Fin.sum_univ_three, ← h0eq, ← h1eq, ← h2eq]
+    calc ((j₀ + j₁ + j₂) * d) % M
+        = (j₀ * d + j₁ * d + j₂ * d) % M := by congr 1; ring
+      _ = ((j₀ * d + j₁ * d) % M + j₂ * d % M) % M := Nat.add_mod _ _ _
+      _ = ((j₀ * d % M + j₁ * d % M) % M + j₂ * d % M % M) % M := by
+            rw [Nat.add_mod (j₀ * d), Nat.mod_mod]
+      _ = (j₀ * d % M + j₁ * d % M + j₂ * d % M) % M := (Nat.add_mod _ _ _).symm
+  have hcs : L ^ 6 ≤ 3 * L * c6_cyclicEnergy P 3 M := by
+    have h := c6_subset_sumset_energy_ge P P S 3 M (Finset.Subset.refl P) hS_sub hmap
+    rw [hP_card] at h
+    calc L ^ 6 = L ^ (2 * 3) := rfl
+      _ ≤ S.card * c6_cyclicEnergy P 3 M := h
+      _ ≤ 3 * L * c6_cyclicEnergy P 3 M := Nat.mul_le_mul_right _ hS_card
+  have hL5 : L ^ 5 ≤ 3 * c6_cyclicEnergy P 3 M := by
+    have hmul : L * L ^ 5 ≤ L * (3 * c6_cyclicEnergy P 3 M) := by
+      calc L * L ^ 5 = L ^ 6 := by ring
+        _ ≤ 3 * L * c6_cyclicEnergy P 3 M := hcs
+        _ = L * (3 * c6_cyclicEnergy P 3 M) := by ring
+    exact Nat.le_of_mul_le_mul_left hmul hL
+  calc A.card ^ 3 * L ^ 5
+      ≤ A.card ^ 3 * (3 * c6_cyclicEnergy P 3 M) := Nat.mul_le_mul_left _ hL5
+    _ = 3 * (A.card ^ 3 * c6_cyclicEnergy P 3 M) := by ring
+    _ ≤ 3 * c6_cyclicEnergy B 3 M := Nat.mul_le_mul_left 3 hfac
+
+lemma c12_parallel_ap_energy_obstruction_general (A B : Finset ℕ) {r M L d : ℕ} (hM : 0 < M)
+    (hr : 0 < r) (hA : ∀ a ∈ A, a < M) (hB : ∀ b ∈ B, b < M)
+    (hmem : ∀ a ∈ A, ∀ j < L, (a + j * d) % M ∈ B)
+    (hinj : ∀ a₁ ∈ A, ∀ j₁ < L, ∀ a₂ ∈ A, ∀ j₂ < L,
+      (a₁ + j₁ * d) % M = (a₂ + j₂ * d) % M → a₁ = a₂ ∧ j₁ = j₂) :
+    A.card ^ r * L ^ (2 * r - 1) ≤ r * c6_cyclicEnergy B r M := by
+  rcases A.eq_empty_or_nonempty with rfl | ⟨a₀, ha₀⟩
+  · simp only [Finset.card_empty, zero_pow (Nat.ne_of_gt hr), zero_mul, Nat.zero_le]
+  rcases Nat.eq_zero_or_pos L with rfl | hL
+  · have h2r : 2 * r - 1 ≠ 0 := by omega
+    simp only [zero_pow h2r, mul_zero, Nat.zero_le]
+  let P : Finset ℕ := (Finset.range L).image (fun j => (j * d) % M)
+  have hP_lt : ∀ p ∈ P, p < M := by
+    intro p hp
+    simp only [P, Finset.mem_image] at hp
+    rcases hp with ⟨j, _, rfl⟩
+    exact Nat.mod_lt _ hM
+  have hj_inj : Set.InjOn (fun j => (j * d) % M) (Finset.range L : Set ℕ) := by
+    intro j₁ hj₁ j₂ hj₂ h
+    dsimp only at h
+    have h1 : j₁ < L := Finset.mem_range.mp hj₁
+    have h2 : j₂ < L := Finset.mem_range.mp hj₂
+    have heq : (a₀ + j₁ * d) % M = (a₀ + j₂ * d) % M := by
+      rw [Nat.add_mod, h, ← Nat.add_mod]
+    exact (hinj a₀ ha₀ j₁ h1 a₀ ha₀ j₂ h2 heq).2
+  have hP_card : P.card = L := by
+    rw [Finset.card_image_of_injOn hj_inj, Finset.card_range]
+  have hP_mem : ∀ a ∈ A, ∀ p ∈ P, (a + p) % M ∈ B := by
+    intro a ha p hp
+    simp only [P, Finset.mem_image, Finset.mem_range] at hp
+    rcases hp with ⟨j, hj, rfl⟩
+    have hmod : (a + j * d % M) % M = (a + j * d) % M := by
+      rw [Nat.add_mod, Nat.mod_mod, ← Nat.add_mod]
+    rw [hmod]
+    exact hmem a ha j hj
+  have hP_inj : ∀ a₁ ∈ A, ∀ p₁ ∈ P, ∀ a₂ ∈ A, ∀ p₂ ∈ P,
+      (a₁ + p₁) % M = (a₂ + p₂) % M → a₁ = a₂ ∧ p₁ = p₂ := by
+    intro a₁ ha₁ p₁ hp₁ a₂ ha₂ p₂ hp₂ heq
+    simp only [P, Finset.mem_image, Finset.mem_range] at hp₁ hp₂
+    rcases hp₁ with ⟨j₁, hj₁, rfl⟩
+    rcases hp₂ with ⟨j₂, hj₂, rfl⟩
+    have heq' : (a₁ + j₁ * d) % M = (a₂ + j₂ * d) % M := by
+      simpa only [Nat.add_mod, Nat.mod_mod] using heq
+    have h := hinj a₁ ha₁ j₁ hj₁ a₂ ha₂ j₂ hj₂ heq'
+    exact ⟨h.1, by rw [h.2]⟩
+  have hfac : A.card ^ r * c6_cyclicEnergy P r M ≤ c6_cyclicEnergy B r M :=
+    c12_cyclicEnergy_sumset_factor_ge A P B r M hM hA hP_lt hB hP_mem hP_inj
+  let S : Finset ℕ := (Finset.range (r * L)).image (fun k => (k * d) % M)
+  have hS_sub : S ⊆ Finset.range M := by
+    intro y hy
+    simp only [S, Finset.mem_image] at hy
+    rcases hy with ⟨k, _, rfl⟩
+    exact Finset.mem_range.mpr (Nat.mod_lt _ hM)
+  have hS_card : S.card ≤ r * L :=
+    le_trans Finset.card_image_le (by rw [Finset.card_range])
+  have hmap : ∀ v : Fin r → ℕ, (∀ i, v i ∈ P) → (∑ i, v i) % M ∈ S := by
+    intro v hv
+    have hex : ∀ i : Fin r, ∃ j < L, (j * d) % M = v i := by
+      intro i
+      have hi := hv i
+      simp only [P, Finset.mem_image, Finset.mem_range] at hi
+      exact hi
+    choose j hj_lt hj_eq using hex
+    simp only [S, Finset.mem_image, Finset.mem_range]
+    refine ⟨∑ i, j i, ?_, ?_⟩
+    · calc ∑ i : Fin r, j i
+          < ∑ _i : Fin r, L := by
+            refine Finset.sum_lt_sum_of_nonempty ?_ (fun i _ => hj_lt i)
+            exact ⟨⟨0, hr⟩, Finset.mem_univ _⟩
+        _ = r * L := by simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+    · rw [Finset.sum_mul, Finset.sum_nat_mod]
+      have hcongr : ∑ i : Fin r, j i * d % M = ∑ i : Fin r, v i :=
+        Finset.sum_congr rfl fun i _ => hj_eq i
+      rw [hcongr]
+  have hcs : L ^ (2 * r) ≤ r * L * c6_cyclicEnergy P r M := by
+    have h := c6_subset_sumset_energy_ge P P S r M (Finset.Subset.refl P) hS_sub hmap
+    rw [hP_card] at h
+    exact le_trans h (Nat.mul_le_mul_right _ hS_card)
+  have hLr : L ^ (2 * r - 1) ≤ r * c6_cyclicEnergy P r M := by
+    have hmul : L * L ^ (2 * r - 1) ≤ L * (r * c6_cyclicEnergy P r M) := by
+      calc L * L ^ (2 * r - 1)
+          = L ^ (2 * r) := by
+            rw [← pow_succ', Nat.sub_add_cancel (by omega : 1 ≤ 2 * r)]
+        _ ≤ r * L * c6_cyclicEnergy P r M := hcs
+        _ = L * (r * c6_cyclicEnergy P r M) := by ring
+    exact Nat.le_of_mul_le_mul_left hmul hL
+  calc A.card ^ r * L ^ (2 * r - 1)
+      ≤ A.card ^ r * (r * c6_cyclicEnergy P r M) := Nat.mul_le_mul_left _ hLr
+    _ = r * (A.card ^ r * c6_cyclicEnergy P r M) := by ring
+    _ ≤ r * c6_cyclicEnergy B r M := Nat.mul_le_mul_left r hfac
+
+lemma c12_parallel_ap_tiling_cover_obstruction (A B : Finset ℕ) {M L d : ℕ} (hM : 0 < M)
+    (hA : ∀ a ∈ A, a < M) (hB : ∀ b ∈ B, b < M)
+    (hmem : ∀ a ∈ A, ∀ j < L, (a + j * d) % M ∈ B)
+    (hinj : ∀ a₁ ∈ A, ∀ j₁ < L, ∀ a₂ ∈ A, ∀ j₂ < L,
+      (a₁ + j₁ * d) % M = (a₂ + j₂ * d) % M → a₁ = a₂ ∧ j₁ = j₂)
+    (htile : ∀ b ∈ B, ∃ a ∈ A, ∃ j < L, (a + j * d) % M = b)
+    (hcov : ∀ m < M, 0 < c6_cyclicRep B 3 M m) :
+    M * L ^ 2 ≤ 3 * c6_cyclicEnergy B 3 M := by
+  have hB_le : B.card ≤ A.card * L := by
+    have hsub : B ⊆ (A ×ˢ Finset.range L).image (fun p => (p.1 + p.2 * d) % M) := by
+      intro b hb
+      rcases htile b hb with ⟨a, ha, j, hj, rfl⟩
+      simp only [Finset.mem_image, Finset.mem_product, Finset.mem_range]
+      exact ⟨(a, j), ⟨ha, hj⟩, rfl⟩
+    calc B.card ≤ ((A ×ˢ Finset.range L).image (fun p => (p.1 + p.2 * d) % M)).card :=
+          Finset.card_le_card hsub
+      _ ≤ (A ×ˢ Finset.range L).card := Finset.card_image_le
+      _ = A.card * L := by rw [Finset.card_product, Finset.card_range]
+  have hM_le : M ≤ B.card ^ 3 := c12_cyclic_cover_card_pow_ge B 3 M hM hcov
+  have hobs : A.card ^ 3 * L ^ 5 ≤ 3 * c6_cyclicEnergy B 3 M :=
+    c12_parallel_ap_energy_obstruction A B hM hA hB hmem hinj
+  calc M * L ^ 2
+      ≤ B.card ^ 3 * L ^ 2 := Nat.mul_le_mul_right _ hM_le
+    _ ≤ (A.card * L) ^ 3 * L ^ 2 := Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hB_le 3)
+    _ = A.card ^ 3 * L ^ 5 := by ring
+    _ ≤ 3 * c6_cyclicEnergy B 3 M := hobs
+
+lemma c12_parallel_ap_tiling_cover_obstruction_general (A B : Finset ℕ) {r M L d : ℕ}
+    (hM : 0 < M) (hr : 0 < r) (hA : ∀ a ∈ A, a < M) (hB : ∀ b ∈ B, b < M)
+    (hmem : ∀ a ∈ A, ∀ j < L, (a + j * d) % M ∈ B)
+    (hinj : ∀ a₁ ∈ A, ∀ j₁ < L, ∀ a₂ ∈ A, ∀ j₂ < L,
+      (a₁ + j₁ * d) % M = (a₂ + j₂ * d) % M → a₁ = a₂ ∧ j₁ = j₂)
+    (htile : ∀ b ∈ B, ∃ a ∈ A, ∃ j < L, (a + j * d) % M = b)
+    (hcov : ∀ m < M, 0 < c6_cyclicRep B r M m) :
+    M * L ^ (r - 1) ≤ r * c6_cyclicEnergy B r M := by
+  have hB_le : B.card ≤ A.card * L := by
+    have hsub : B ⊆ (A ×ˢ Finset.range L).image (fun p => (p.1 + p.2 * d) % M) := by
+      intro b hb
+      rcases htile b hb with ⟨a, ha, j, hj, rfl⟩
+      simp only [Finset.mem_image, Finset.mem_product, Finset.mem_range]
+      exact ⟨(a, j), ⟨ha, hj⟩, rfl⟩
+    calc B.card ≤ ((A ×ˢ Finset.range L).image (fun p => (p.1 + p.2 * d) % M)).card :=
+          Finset.card_le_card hsub
+      _ ≤ (A ×ˢ Finset.range L).card := Finset.card_image_le
+      _ = A.card * L := by rw [Finset.card_product, Finset.card_range]
+  have hM_le : M ≤ B.card ^ r := c12_cyclic_cover_card_pow_ge B r M hM hcov
+  have hobs : A.card ^ r * L ^ (2 * r - 1) ≤ r * c6_cyclicEnergy B r M :=
+    c12_parallel_ap_energy_obstruction_general A B hM hr hA hB hmem hinj
+  calc M * L ^ (r - 1)
+      ≤ B.card ^ r * L ^ (r - 1) := Nat.mul_le_mul_right _ hM_le
+    _ ≤ (A.card * L) ^ r * L ^ (r - 1) := Nat.mul_le_mul_right _ (Nat.pow_le_pow_left hB_le r)
+    _ = A.card ^ r * (L ^ r * L ^ (r - 1)) := by rw [mul_pow, mul_assoc]
+    _ = A.card ^ r * L ^ (2 * r - 1) := by
+          rw [← pow_add, show r + (r - 1) = 2 * r - 1 by omega]
+    _ ≤ r * c6_cyclicEnergy B r M := hobs
+
+lemma c13_probe_poly_prime {p r : ℕ} (hp : Nat.Prime p) (hr : 0 < r) :
+    Prime (Polynomial.cyclotomic (p ^ r) ℤ) := by
+  exact (Polynomial.cyclotomic.irreducible (pow_pos hp.pos r)).prime
+
+lemma c13_nat_sq_sum_le_card_mul_sum_sq {α : Type*} (s : Finset α) (f : α → ℕ) :
+    (∑ i ∈ s, f i) ^ 2 ≤ s.card * ∑ i ∈ s, (f i) ^ 2 := by
+  have h : (∑ i ∈ s, (f i : ℤ)) ^ 2 ≤ (s.card : ℤ) * ∑ i ∈ s, (f i : ℤ) ^ 2 :=
+    sq_sum_le_card_mul_sum_sq
+  exact_mod_cast h
+
+def c13_cyclicDiffRep (B : Finset ℕ) (M g : ℕ) : ℕ :=
+  ((B ×ˢ B).filter fun p => (p.1 + M - p.2) % M = g).card
+
+def c13_cyclicDiffEnergy (B : Finset ℕ) (M : ℕ) : ℕ :=
+  ∑ g ∈ Finset.range M, (c13_cyclicDiffRep B M g) ^ 2
+
+lemma c13_mod_sub_eq_iff_add_eq {M a b c d : ℕ}
+    (ha : a < M) (hb : b < M) (hc : c < M) (hd : d < M) :
+    (a + M - b) % M = (c + M - d) % M ↔ (a + d) % M = (c + b) % M := by
+  have h1 : (a + M - b) % M = if b ≤ a then a - b else a + M - b := by
+    split_ifs with h
+    · have hsub : a + M - b = (a - b) + M := by omega
+      rw [hsub, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+    · rw [Nat.mod_eq_of_lt (by omega)]
+  have h2 : (c + M - d) % M = if d ≤ c then c - d else c + M - d := by
+    split_ifs with h
+    · have hsub : c + M - d = (c - d) + M := by omega
+      rw [hsub, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]
+    · rw [Nat.mod_eq_of_lt (by omega)]
+  have h3 : (a + d) % M = if a + d < M then a + d else a + d - M := by
+    split_ifs with h
+    · exact Nat.mod_eq_of_lt h
+    · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+  have h4 : (c + b) % M = if c + b < M then c + b else c + b - M := by
+    split_ifs with h
+    · exact Nat.mod_eq_of_lt h
+    · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)]
+  rw [h1, h2, h3, h4]
+  split_ifs <;> omega
+
+lemma c13_cyclicRep2_eq_prod_card (B : Finset ℕ) (M m : ℕ) :
+    c6_cyclicRep B 2 M m = ((B ×ˢ B).filter fun p => (p.1 + p.2) % M = m).card := by
+  unfold c6_cyclicRep
+  refine Finset.card_bij (fun v _ => (v 0, v 1)) ?_ ?_ ?_
+  · intro v hv
+    simp only [Finset.mem_filter, Fintype.mem_piFinset, Finset.mem_product] at hv ⊢
+    refine ⟨⟨hv.1 0, hv.1 1⟩, ?_⟩
+    simpa only [Fin.sum_univ_two] using hv.2
+  · intro v₁ _ v₂ _ h
+    have h0 : v₁ 0 = v₂ 0 := congrArg Prod.fst h
+    have h1 : v₁ 1 = v₂ 1 := congrArg Prod.snd h
+    funext i
+    fin_cases i
+    · exact h0
+    · exact h1
+  · intro p hp
+    simp only [Finset.mem_filter, Finset.mem_product] at hp
+    refine ⟨fun i => if i = 0 then p.1 else p.2, ?_, by simp⟩
+    simp only [Finset.mem_filter, Fintype.mem_piFinset]
+    refine ⟨?_, ?_⟩
+    · intro i
+      fin_cases i
+      · exact hp.1.1
+      · exact hp.1.2
+    · simpa [Fin.sum_univ_two] using hp.2
+
+lemma c13_cyclicEnergy2_eq_card_pairs (B : Finset ℕ) {M : ℕ} (hM : 0 < M) :
+    c6_cyclicEnergy B 2 M =
+      (((B ×ˢ B) ×ˢ (B ×ˢ B)).filter fun pq =>
+        (pq.1.1 + pq.1.2) % M = (pq.2.1 + pq.2.2) % M).card := by
+  unfold c6_cyclicEnergy
+  have hsum : ∀ m ∈ Finset.range M,
+      (c6_cyclicRep B 2 M m) ^ 2 =
+        (((B ×ˢ B) ×ˢ (B ×ˢ B)).filter fun pq =>
+          (pq.1.1 + pq.1.2) % M = m ∧ (pq.2.1 + pq.2.2) % M = m).card := by
+    intro m _
+    rw [c13_cyclicRep2_eq_prod_card, sq, ← Finset.card_product]
+    congr 1
+    ext pq
+    simp only [Finset.mem_product, Finset.mem_filter]
+    tauto
+  rw [Finset.sum_congr rfl hsum, ← Finset.card_biUnion]
+  · congr 1
+    ext pq
+    simp only [Finset.mem_biUnion, Finset.mem_range, Finset.mem_filter]
+    constructor
+    · rintro ⟨m, _, hmem, h1, h2⟩
+      exact ⟨hmem, h1.trans h2.symm⟩
+    · rintro ⟨hmem, heq⟩
+      exact ⟨(pq.1.1 + pq.1.2) % M, Nat.mod_lt _ hM, hmem, rfl, heq.symm⟩
+  · intro m₁ _ m₂ _ hne
+    dsimp only [Function.onFun]
+    rw [Finset.disjoint_left]
+    intro pq h1 h2
+    simp only [Finset.mem_filter] at h1 h2
+    exact hne (h1.2.1.symm.trans h2.2.1)
+
+lemma c13_cyclicDiffEnergy_eq_card_pairs (B : Finset ℕ) {M : ℕ} (hM : 0 < M) :
+    c13_cyclicDiffEnergy B M =
+      (((B ×ˢ B) ×ˢ (B ×ˢ B)).filter fun pq =>
+        (pq.1.1 + M - pq.1.2) % M = (pq.2.1 + M - pq.2.2) % M).card := by
+  unfold c13_cyclicDiffEnergy c13_cyclicDiffRep
+  have hsum : ∀ g ∈ Finset.range M,
+      (((B ×ˢ B).filter fun p => (p.1 + M - p.2) % M = g).card) ^ 2 =
+        (((B ×ˢ B) ×ˢ (B ×ˢ B)).filter fun pq =>
+          (pq.1.1 + M - pq.1.2) % M = g ∧ (pq.2.1 + M - pq.2.2) % M = g).card := by
+    intro g _
+    rw [sq, ← Finset.card_product]
+    congr 1
+    ext pq
+    simp only [Finset.mem_product, Finset.mem_filter]
+    tauto
+  rw [Finset.sum_congr rfl hsum, ← Finset.card_biUnion]
+  · congr 1
+    ext pq
+    simp only [Finset.mem_biUnion, Finset.mem_range, Finset.mem_filter]
+    constructor
+    · rintro ⟨g, _, hmem, h1, h2⟩
+      exact ⟨hmem, h1.trans h2.symm⟩
+    · rintro ⟨hmem, heq⟩
+      exact ⟨(pq.1.1 + M - pq.1.2) % M, Nat.mod_lt _ hM, hmem, rfl, heq.symm⟩
+  · intro g₁ _ g₂ _ hne
+    dsimp only [Function.onFun]
+    rw [Finset.disjoint_left]
+    intro pq h1 h2
+    simp only [Finset.mem_filter] at h1 h2
+    exact hne (h1.2.1.symm.trans h2.2.1)
+
+lemma c13_cyclicEnergy2_eq_diffEnergy (B : Finset ℕ) {M : ℕ} (hM : 0 < M)
+    (hB : ∀ x ∈ B, x < M) :
+    c13_cyclicDiffEnergy B M = c6_cyclicEnergy B 2 M := by
+  rw [c13_cyclicDiffEnergy_eq_card_pairs B hM, c13_cyclicEnergy2_eq_card_pairs B hM]
+  refine Finset.card_bij (fun pq _ => ((pq.1.1, pq.2.2), (pq.2.1, pq.1.2))) ?_ ?_ ?_
+  · intro pq hpq
+    simp only [Finset.mem_filter, Finset.mem_product] at hpq ⊢
+    rcases hpq with ⟨⟨⟨ha, hb⟩, ⟨hc, hd⟩⟩, hmod⟩
+    refine ⟨⟨⟨ha, hd⟩, ⟨hc, hb⟩⟩, ?_⟩
+    exact (c13_mod_sub_eq_iff_add_eq (hB _ ha) (hB _ hb) (hB _ hc) (hB _ hd)).mp hmod
+  · intro pq₁ _ pq₂ _ h
+    rcases pq₁ with ⟨⟨a₁, b₁⟩, ⟨c₁, d₁⟩⟩
+    rcases pq₂ with ⟨⟨a₂, b₂⟩, ⟨c₂, d₂⟩⟩
+    simp only [Prod.mk.injEq] at h
+    rcases h with ⟨⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩
+    rfl
+  · intro pq hpq
+    simp only [Finset.mem_filter, Finset.mem_product] at hpq
+    rcases hpq with ⟨⟨⟨ha, hd⟩, ⟨hc, hb⟩⟩, hmod⟩
+    refine ⟨((pq.1.1, pq.2.2), (pq.2.1, pq.1.2)), ?_, rfl⟩
+    simp only [Finset.mem_filter, Finset.mem_product]
+    refine ⟨⟨⟨ha, hb⟩, ⟨hc, hd⟩⟩, ?_⟩
+    exact (c13_mod_sub_eq_iff_add_eq (hB _ ha) (hB _ hb) (hB _ hc) (hB _ hd)).mpr hmod
+
+lemma c13_mod_sub_dvd_iff {M d a b : ℕ} (hd : 0 < d) (hdvd : d ∣ M) (hb : b ≤ M) :
+    ((a + M - b) % M) % d = 0 ↔ a % d = b % d := by
+  rw [Nat.mod_mod_of_dvd _ hdvd]
+  have hM0 : M % d = 0 := Nat.mod_eq_zero_of_dvd hdvd
+  have hsum : ((a + M - b) % d + b % d) % d = a % d := by
+    rw [← Nat.add_mod, Nat.sub_add_cancel (by omega), Nat.add_mod, hM0, add_zero, Nat.mod_mod]
+  have hr1 : (a + M - b) % d < d := Nat.mod_lt _ hd
+  have hr2 : b % d < d := Nat.mod_lt _ hd
+  constructor
+  · intro h0
+    rw [h0, zero_add, Nat.mod_eq_of_lt hr2] at hsum
+    exact hsum.symm
+  · intro heq
+    rw [heq] at hsum
+    by_contra hne
+    have hpos : 0 < (a + M - b) % d := Nat.pos_of_ne_zero hne
+    by_cases hlt : (a + M - b) % d + b % d < d
+    · rw [Nat.mod_eq_of_lt hlt] at hsum
+      omega
+    · rw [Nat.mod_eq_sub_mod (by omega), Nat.mod_eq_of_lt (by omega)] at hsum
+      omega
+
+lemma c13_coset_fiber_sq_sum_le_energy2 (B : Finset ℕ) {M d : ℕ}
+    (hd : 0 < d) (hdvd : d ∣ M) (hB : ∀ x ∈ B, x < M) :
+    (∑ u ∈ Finset.range d, (B.filter fun b => b % d = u).card ^ 2) ^ 2 ≤
+      (M / d) * c6_cyclicEnergy B 2 M := by
+  rcases Nat.eq_zero_or_pos M with rfl | hM
+  · have hBe : B = ∅ := Finset.eq_empty_of_forall_notMem fun x hx => Nat.not_lt_zero x (hB x hx)
+    simp [hBe]
+  · let H : Finset ℕ := (Finset.range (M / d)).image (· * d)
+    have hHcard : H.card = M / d := by
+      dsimp only [H]
+      rw [Finset.card_image_of_injective _ (fun x y hxy => Nat.eq_of_mul_eq_mul_right hd hxy),
+        Finset.card_range]
+    have hHsub : H ⊆ Finset.range M := by
+      intro g hg
+      simp only [H, Finset.mem_image, Finset.mem_range] at hg ⊢
+      rcases hg with ⟨k, hk, rfl⟩
+      calc k * d < (M / d) * d := Nat.mul_lt_mul_of_pos_right hk hd
+        _ = M := Nat.div_mul_cancel hdvd
+    have hHmem : ∀ g < M, g ∈ H ↔ g % d = 0 := by
+      intro g hg
+      simp only [H, Finset.mem_image, Finset.mem_range]
+      constructor
+      · rintro ⟨k, _, rfl⟩
+        exact Nat.mul_mod_left k d
+      · intro h0
+        refine ⟨g / d, ?_, Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero h0)⟩
+        have hmul : (g / d) * d < (M / d) * d := by
+          rw [Nat.div_mul_cancel (Nat.dvd_of_mod_eq_zero h0), Nat.div_mul_cancel hdvd]
+          exact hg
+        exact Nat.lt_of_mul_lt_mul_right hmul
+    have hsum_eq : ∑ u ∈ Finset.range d, (B.filter fun b => b % d = u).card ^ 2 =
+        ∑ g ∈ H, c13_cyclicDiffRep B M g := by
+      have hL : ∑ u ∈ Finset.range d, (B.filter fun b => b % d = u).card ^ 2 =
+          ((B ×ˢ B).filter fun p => p.1 % d = p.2 % d).card := by
+        have hterm : ∀ u ∈ Finset.range d,
+            (B.filter fun b => b % d = u).card ^ 2 =
+              ((B ×ˢ B).filter fun p => p.1 % d = u ∧ p.2 % d = u).card := by
+          intro u _
+          rw [sq, ← Finset.card_product]
+          congr 1
+          ext p
+          simp only [Finset.mem_product, Finset.mem_filter]
+          tauto
+        rw [Finset.sum_congr rfl hterm, ← Finset.card_biUnion]
+        · congr 1
+          ext p
+          simp only [Finset.mem_biUnion, Finset.mem_range, Finset.mem_filter]
+          constructor
+          · rintro ⟨u, _, hmem, h1, h2⟩
+            exact ⟨hmem, h1.trans h2.symm⟩
+          · rintro ⟨hmem, heq⟩
+            exact ⟨p.1 % d, Nat.mod_lt _ hd, hmem, rfl, heq.symm⟩
+        · intro u₁ _ u₂ _ hne
+          dsimp only [Function.onFun]
+          rw [Finset.disjoint_left]
+          intro p h1 h2
+          simp only [Finset.mem_filter] at h1 h2
+          exact hne (h1.2.1.symm.trans h2.2.1)
+      have hR : ∑ g ∈ H, c13_cyclicDiffRep B M g =
+          ((B ×ˢ B).filter fun p => (p.1 + M - p.2) % M ∈ H).card := by
+        unfold c13_cyclicDiffRep
+        rw [← Finset.card_biUnion]
+        · congr 1
+          ext p
+          simp only [Finset.mem_biUnion, Finset.mem_filter]
+          constructor
+          · rintro ⟨g, hgH, hmem, hEq⟩
+            exact ⟨hmem, hEq ▸ hgH⟩
+          · rintro ⟨hmem, hIn⟩
+            exact ⟨(p.1 + M - p.2) % M, hIn, hmem, rfl⟩
+        · intro g₁ _ g₂ _ hne
+          dsimp only [Function.onFun]
+          rw [Finset.disjoint_left]
+          intro p h1 h2
+          simp only [Finset.mem_filter] at h1 h2
+          exact hne (h1.2.symm.trans h2.2)
+      rw [hL, hR]
+      congr 1
+      ext p
+      simp only [Finset.mem_filter, Finset.mem_product]
+      constructor
+      · rintro ⟨⟨ha, hb⟩, hmod⟩
+        refine ⟨⟨ha, hb⟩, ?_⟩
+        rw [hHmem _ (Nat.mod_lt _ hM)]
+        exact (c13_mod_sub_dvd_iff hd hdvd (le_of_lt (hB _ hb))).mpr hmod
+      · rintro ⟨⟨ha, hb⟩, hIn⟩
+        refine ⟨⟨ha, hb⟩, ?_⟩
+        rw [hHmem _ (Nat.mod_lt _ hM)] at hIn
+        exact (c13_mod_sub_dvd_iff hd hdvd (le_of_lt (hB _ hb))).mp hIn
+    rw [hsum_eq]
+    calc
+      (∑ g ∈ H, c13_cyclicDiffRep B M g) ^ 2
+          ≤ H.card * ∑ g ∈ H, (c13_cyclicDiffRep B M g) ^ 2 :=
+            c13_nat_sq_sum_le_card_mul_sum_sq H (c13_cyclicDiffRep B M)
+      _ = (M / d) * ∑ g ∈ H, (c13_cyclicDiffRep B M g) ^ 2 := by rw [hHcard]
+      _ ≤ (M / d) * c13_cyclicDiffEnergy B M := by
+            apply Nat.mul_le_mul_left
+            exact Finset.sum_le_sum_of_subset hHsub
+      _ = (M / d) * c6_cyclicEnergy B 2 M := by
+            rw [c13_cyclicEnergy2_eq_diffEnergy B hM hB]
+
+lemma c13_cover_coset_dispersion (B : Finset ℕ) {r M d C : ℕ}
+    (hM : 0 < M) (hr : 2 ≤ r) (hd : 0 < d) (hdvd : d ∣ M)
+    (hB : ∀ x ∈ B, x < M) (hcov : ∀ m < M, 0 < c6_cyclicRep B r M m)
+    (hE : c6_cyclicEnergy B r M ≤ C * M) :
+    d * B.card ^ 2 ≤ C * M * (B.image (· % d)).card ^ 2 := by
+  have hBpos : 0 < B.card := by
+    have hpow := c12_cyclic_cover_card_pow_ge B r M hM hcov
+    by_contra h0
+    have hcz : B.card = 0 := Nat.eq_zero_of_not_pos h0
+    rw [hcz, zero_pow (by omega)] at hpow
+    omega
+  have hE2 : c6_cyclicEnergy B 2 M ≤ C * B.card ^ 2 :=
+    (c12_cover_suborder_quasi_sidon B hM (by omega) hr hB hcov hE).1
+  let I : Finset ℕ := B.image (· % d)
+  let S : ℕ := ∑ u ∈ Finset.range d, (B.filter fun b => b % d = u).card ^ 2
+  have hIsub : I ⊆ Finset.range d := by
+    intro u hu
+    simp only [I, Finset.mem_image, Finset.mem_range] at hu ⊢
+    rcases hu with ⟨b, _, rfl⟩
+    exact Nat.mod_lt b hd
+  have hSeq : S = ∑ u ∈ I, (B.filter fun b => b % d = u).card ^ 2 := by
+    dsimp only [S]
+    symm
+    refine Finset.sum_subset hIsub ?_
+    intro u _ huI
+    have hemp : B.filter (fun b => b % d = u) = ∅ := by
+      rw [Finset.filter_eq_empty_iff]
+      intro b hb hmod
+      exact huI (Finset.mem_image.mpr ⟨b, hb, hmod⟩)
+    simp [hemp]
+  have hBsum : ∑ u ∈ I, (B.filter fun b => b % d = u).card = B.card := by
+    rw [← Finset.card_biUnion]
+    · congr 1
+      ext b
+      simp only [I, Finset.mem_biUnion, Finset.mem_image, Finset.mem_filter]
+      constructor
+      · rintro ⟨_, _, hb, _⟩
+        exact hb
+      · intro hb
+        exact ⟨b % d, ⟨b, hb, rfl⟩, hb, rfl⟩
+    · intro u₁ _ u₂ _ hne
+      dsimp only [Function.onFun]
+      rw [Finset.disjoint_left]
+      intro b h1 h2
+      simp only [Finset.mem_filter] at h1 h2
+      exact hne (h1.2.symm.trans h2.2)
+  have hCS : B.card ^ 2 ≤ I.card * S := by
+    rw [hSeq, ← hBsum]
+    exact c13_nat_sq_sum_le_card_mul_sum_sq I (fun u => (B.filter fun b => b % d = u).card)
+  have hS2 : S ^ 2 ≤ (M / d) * c6_cyclicEnergy B 2 M :=
+    c13_coset_fiber_sq_sum_le_energy2 B hd hdvd hB
+  have hdS2 : d * S ^ 2 ≤ C * M * B.card ^ 2 := by
+    calc
+      d * S ^ 2 ≤ d * ((M / d) * c6_cyclicEnergy B 2 M) := Nat.mul_le_mul_left d hS2
+      _ = (d * (M / d)) * c6_cyclicEnergy B 2 M := by ring
+      _ = M * c6_cyclicEnergy B 2 M := by rw [Nat.mul_div_cancel' hdvd]
+      _ ≤ M * (C * B.card ^ 2) := Nat.mul_le_mul_left M hE2
+      _ = C * M * B.card ^ 2 := by ring
+  have hmul : (d * B.card ^ 2) * B.card ^ 2 ≤ (C * M * I.card ^ 2) * B.card ^ 2 := by
+    calc
+      (d * B.card ^ 2) * B.card ^ 2 = d * (B.card ^ 2) ^ 2 := by ring
+      _ ≤ d * (I.card * S) ^ 2 := Nat.mul_le_mul_left d (Nat.pow_le_pow_left hCS 2)
+      _ = I.card ^ 2 * (d * S ^ 2) := by ring
+      _ ≤ I.card ^ 2 * (C * M * B.card ^ 2) := Nat.mul_le_mul_left _ hdS2
+      _ = (C * M * I.card ^ 2) * B.card ^ 2 := by ring
+  exact Nat.le_of_mul_le_mul_right hmul (pow_pos hBpos 2)
+
+lemma c13_pair_image_card_mul_energy_ge (B : Finset ℕ) {M : ℕ} (f : ℕ × ℕ → ℕ)
+    (hf : ∀ p ∈ B ×ˢ B, f p < M) :
+    (B.card ^ 2) ^ 2 ≤
+      ((B ×ˢ B).image f).card *
+        ∑ m ∈ Finset.range M, ((B ×ˢ B).filter fun p => f p = m).card ^ 2 := by
+  let S := (B ×ˢ B).image f
+  have hSsub : S ⊆ Finset.range M := by
+    intro m hm
+    simp only [S, Finset.mem_image, Finset.mem_range] at hm ⊢
+    rcases hm with ⟨p, hp, rfl⟩
+    exact hf p hp
+  have hsum : ∑ m ∈ S, ((B ×ˢ B).filter fun p => f p = m).card = B.card ^ 2 := by
+    rw [← Finset.card_biUnion]
+    · have hEq : S.biUnion (fun m => (B ×ˢ B).filter fun p => f p = m) = B ×ˢ B := by
+        ext p
+        simp only [S, Finset.mem_biUnion, Finset.mem_image, Finset.mem_filter]
+        constructor
+        · rintro ⟨_, _, hp, _⟩
+          exact hp
+        · intro hp
+          exact ⟨f p, ⟨p, hp, rfl⟩, hp, rfl⟩
+      rw [hEq, Finset.card_product, sq]
+    · intro m₁ _ m₂ _ hne
+      dsimp only [Function.onFun]
+      rw [Finset.disjoint_left]
+      intro p h1 h2
+      simp only [Finset.mem_filter] at h1 h2
+      exact hne (h1.2.symm.trans h2.2)
+  calc
+    (B.card ^ 2) ^ 2 = (∑ m ∈ S, ((B ×ˢ B).filter fun p => f p = m).card) ^ 2 := by rw [hsum]
+    _ ≤ S.card * ∑ m ∈ S, ((B ×ˢ B).filter fun p => f p = m).card ^ 2 :=
+          c13_nat_sq_sum_le_card_mul_sum_sq S _
+    _ ≤ S.card * ∑ m ∈ Finset.range M, ((B ×ˢ B).filter fun p => f p = m).card ^ 2 :=
+          Nat.mul_le_mul_left _ (Finset.sum_le_sum_of_subset hSsub)
+
+lemma c13_cover_sumset_diffset_expansion (B : Finset ℕ) {r M C : ℕ}
+    (hM : 0 < M) (hr : 2 ≤ r) (hB : ∀ x ∈ B, x < M)
+    (hcov : ∀ m < M, 0 < c6_cyclicRep B r M m)
+    (hE : c6_cyclicEnergy B r M ≤ C * M) :
+    B.card ^ 2 ≤ C * ((B ×ˢ B).image fun p => (p.1 + p.2) % M).card ∧
+    B.card ^ 2 ≤ C * ((B ×ˢ B).image fun p => (p.1 + M - p.2) % M).card := by
+  have hBpos : 0 < B.card := by
+    have hpow := c12_cyclic_cover_card_pow_ge B r M hM hcov
+    by_contra h0
+    have hcz : B.card = 0 := Nat.eq_zero_of_not_pos h0
+    rw [hcz, zero_pow (by omega)] at hpow
+    omega
+  have hE2 : c6_cyclicEnergy B 2 M ≤ C * B.card ^ 2 :=
+    (c12_cover_suborder_quasi_sidon B hM (by omega) hr hB hcov hE).1
+  constructor
+  · have h1 := c13_pair_image_card_mul_energy_ge B (fun p => (p.1 + p.2) % M)
+      (fun p _ => Nat.mod_lt _ hM)
+    have hEq : (∑ m ∈ Finset.range M, ((B ×ˢ B).filter fun p => (p.1 + p.2) % M = m).card ^ 2) =
+        c6_cyclicEnergy B 2 M := by
+      unfold c6_cyclicEnergy
+      refine Finset.sum_congr rfl fun m _ => ?_
+      rw [c13_cyclicRep2_eq_prod_card]
+    rw [hEq] at h1
+    have hmul : B.card ^ 2 * B.card ^ 2 ≤
+        (C * ((B ×ˢ B).image fun p => (p.1 + p.2) % M).card) * B.card ^ 2 := by
+      calc
+        B.card ^ 2 * B.card ^ 2 = (B.card ^ 2) ^ 2 := by ring
+        _ ≤ ((B ×ˢ B).image fun p => (p.1 + p.2) % M).card * c6_cyclicEnergy B 2 M := h1
+        _ ≤ ((B ×ˢ B).image fun p => (p.1 + p.2) % M).card * (C * B.card ^ 2) :=
+              Nat.mul_le_mul_left _ hE2
+        _ = (C * ((B ×ˢ B).image fun p => (p.1 + p.2) % M).card) * B.card ^ 2 := by ring
+    exact Nat.le_of_mul_le_mul_right hmul (pow_pos hBpos 2)
+  · have h2 := c13_pair_image_card_mul_energy_ge B (fun p => (p.1 + M - p.2) % M)
+      (fun p _ => Nat.mod_lt _ hM)
+    have hEq : (∑ m ∈ Finset.range M, ((B ×ˢ B).filter fun p => (p.1 + M - p.2) % M = m).card ^ 2) =
+        c6_cyclicEnergy B 2 M := by
+      rw [← c13_cyclicEnergy2_eq_diffEnergy B hM hB]
+      rfl
+    rw [hEq] at h2
+    have hmul : B.card ^ 2 * B.card ^ 2 ≤
+        (C * ((B ×ˢ B).image fun p => (p.1 + M - p.2) % M).card) * B.card ^ 2 := by
+      calc
+        B.card ^ 2 * B.card ^ 2 = (B.card ^ 2) ^ 2 := by ring
+        _ ≤ ((B ×ˢ B).image fun p => (p.1 + M - p.2) % M).card * c6_cyclicEnergy B 2 M := h2
+        _ ≤ ((B ×ˢ B).image fun p => (p.1 + M - p.2) % M).card * (C * B.card ^ 2) :=
+              Nat.mul_le_mul_left _ hE2
+        _ = (C * ((B ×ˢ B).image fun p => (p.1 + M - p.2) % M).card) * B.card ^ 2 := by ring
+    exact Nat.le_of_mul_le_mul_right hmul (pow_pos hBpos 2)
+
+lemma c13_cyclotomic_prime_pow_eq_sum {p r : ℕ} (hp : Nat.Prime p) (hr : 0 < r) :
+    Polynomial.cyclotomic (p ^ r) ℤ =
+      ∑ j ∈ Finset.range p, (Polynomial.X : Polynomial ℤ) ^ (j * p ^ (r - 1)) := by
+  have h := Polynomial.cyclotomic_prime_pow_eq_geom_sum (R := ℤ) hp (n := r - 1)
+  have hpow : r - 1 + 1 = r := Nat.sub_add_cancel hr
+  rw [hpow] at h
+  rw [h]
+  refine Finset.sum_congr rfl fun j _ => ?_
+  rw [← pow_mul, mul_comm]
+
+lemma c13_cyclotomic_dvd_X_pow_sub_one {p r : ℕ} (hp : Nat.Prime p) (hr : 0 < r) :
+    Polynomial.cyclotomic (p ^ r) ℤ ∣ (Polynomial.X : Polynomial ℤ) ^ (p ^ r) - 1 := by
+  rw [c13_cyclotomic_prime_pow_eq_sum hp hr]
+  refine ⟨(Polynomial.X : Polynomial ℤ) ^ (p ^ (r - 1)) - 1, ?_⟩
+  have hgeom := geom_sum_mul ((Polynomial.X : Polynomial ℤ) ^ (p ^ (r - 1))) p
+  have hsum : ∑ j ∈ Finset.range p, ((Polynomial.X : Polynomial ℤ) ^ (p ^ (r - 1))) ^ j =
+      ∑ j ∈ Finset.range p, (Polynomial.X : Polynomial ℤ) ^ (j * p ^ (r - 1)) := by
+    refine Finset.sum_congr rfl fun j _ => ?_
+    rw [← pow_mul, mul_comm]
+  rw [hsum] at hgeom
+  have hpow : ((Polynomial.X : Polynomial ℤ) ^ (p ^ (r - 1))) ^ p =
+      (Polynomial.X : Polynomial ℤ) ^ (p ^ r) := by
+    rw [← pow_mul, ← pow_succ, Nat.sub_add_cancel hr]
+  rw [hpow] at hgeom
+  exact hgeom.symm
+
+lemma c13_X_pow_sub_one_dvd_X_pow_sub_mod (M n : ℕ) :
+    ((Polynomial.X : Polynomial ℤ) ^ M - 1) ∣
+      ((Polynomial.X : Polynomial ℤ) ^ n - (Polynomial.X : Polynomial ℤ) ^ (n % M)) := by
+  have h1 : (Polynomial.X : Polynomial ℤ) ^ n =
+      (Polynomial.X : Polynomial ℤ) ^ (n % M) * ((Polynomial.X : Polynomial ℤ) ^ M) ^ (n / M) := by
+    have hdiv : n = n % M + M * (n / M) := by
+      have := Nat.div_add_mod n M
+      omega
+    conv_lhs => rw [hdiv]
+    rw [pow_add, pow_mul]
+  rw [h1]
+  have hfac : (Polynomial.X : Polynomial ℤ) ^ (n % M) * ((Polynomial.X : Polynomial ℤ) ^ M) ^ (n / M) -
+      (Polynomial.X : Polynomial ℤ) ^ (n % M) =
+      (Polynomial.X : Polynomial ℤ) ^ (n % M) *
+        (((Polynomial.X : Polynomial ℤ) ^ M) ^ (n / M) - 1) := by ring
+  rw [hfac]
+  have hdvd : (Polynomial.X : Polynomial ℤ) ^ M - 1 ∣
+      ((Polynomial.X : Polynomial ℤ) ^ M) ^ (n / M) - 1 := by
+    simpa only [one_pow] using sub_dvd_pow_sub_pow ((Polynomial.X : Polynomial ℤ) ^ M) 1 (n / M)
+  exact dvd_mul_of_dvd_right hdvd _
+
+lemma c13_cyclotomic_dvd_geom_sum {p r : ℕ} (hp : Nat.Prime p) (hr : 0 < r) :
+    Polynomial.cyclotomic (p ^ r) ℤ ∣
+      ∑ m ∈ Finset.range (p ^ r), (Polynomial.X : Polynomial ℤ) ^ m := by
+  rw [c13_cyclotomic_prime_pow_eq_sum hp hr]
+  set q := p ^ (r - 1)
+  have hq : 0 < q := pow_pos hp.pos (r - 1)
+  have hM : p ^ r = q * p := by
+    dsimp only [q]
+    rw [← pow_succ, Nat.sub_add_cancel hr]
+  refine ⟨∑ u ∈ Finset.range q, (Polynomial.X : Polynomial ℤ) ^ u, ?_⟩
+  rw [mul_comm, Finset.sum_mul]
+  simp_rw [Finset.mul_sum, ← pow_add]
+  rw [← Finset.sum_product']
+  symm
+  refine Finset.sum_nbij (fun x : ℕ × ℕ => x.1 + x.2 * q) ?_ ?_ ?_ ?_
+  · intro x hx
+    simp only [Finset.mem_product, Finset.mem_range] at hx ⊢
+    rw [hM]
+    calc x.1 + x.2 * q < q + x.2 * q := Nat.add_lt_add_right hx.1 _
+      _ = (x.2 + 1) * q := by ring
+      _ ≤ p * q := Nat.mul_le_mul_right q hx.2
+      _ = q * p := by ring
+  · intro x hx y hy hxy
+    simp only [Finset.mem_coe, Finset.mem_product, Finset.mem_range] at hx hy
+    dsimp only at hxy
+    have h1 : x.1 = y.1 := by
+      have hmod := congrArg (· % q) hxy
+      simp only [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hx.1, Nat.mod_eq_of_lt hy.1] at hmod
+      exact hmod
+    have h2 : x.2 = y.2 := by
+      have hmul : x.2 * q = y.2 * q := by omega
+      exact Nat.eq_of_mul_eq_mul_right hq hmul
+    exact Prod.ext h1 h2
+  · intro m hm
+    simp only [Finset.mem_coe, Finset.mem_range] at hm
+    refine ⟨(m % q, m / q), ?_, ?_⟩
+    · simp only [Finset.mem_coe, Finset.mem_product, Finset.mem_range]
+      refine ⟨Nat.mod_lt m hq, ?_⟩
+      have : (m / q) * q < p * q := by
+        calc (m / q) * q ≤ m := Nat.div_mul_le_self m q
+          _ < q * p := hM ▸ hm
+          _ = p * q := by ring
+      exact Nat.lt_of_mul_lt_mul_right this
+    · dsimp only
+      have hdiv := Nat.div_add_mod m q
+      linarith
+  · intro x _
+    rfl
+
+lemma c13_cyclotomic_prime_pow_natDegree {p r : ℕ} (hp : Nat.Prime p) (hr : 0 < r) :
+    (Polynomial.cyclotomic (p ^ r) ℤ).natDegree = (p - 1) * p ^ (r - 1) := by
+  have htot := Polynomial.natDegree_cyclotomic (p ^ r) ℤ
+  rw [htot, Nat.totient_prime_pow hp hr]
+  ring
+
+lemma c13_coeff_mul_cyclotomic_prime_pow {p r : ℕ} (hp : Nat.Prime p) (hr : 0 < r)
+    (Q : Polynomial ℤ) (hQ : Q.natDegree < p ^ (r - 1))
+    {u j : ℕ} (hu : u < p ^ (r - 1)) (hj : j < p) :
+    (Q * Polynomial.cyclotomic (p ^ r) ℤ).coeff (u + j * p ^ (r - 1)) = Q.coeff u := by
+  rw [c13_cyclotomic_prime_pow_eq_sum hp hr, Finset.mul_sum, Polynomial.finsetSum_coeff]
+  set q := p ^ (r - 1)
+  rw [Finset.sum_eq_single j]
+  · rw [Polynomial.coeff_mul_X_pow]
+  · intro t ht htj
+    rw [Finset.mem_range] at ht
+    rw [Polynomial.coeff_mul_X_pow']
+    split_ifs with hle
+    · apply Polynomial.coeff_eq_zero_of_natDegree_lt
+      have htlt : t < j := by
+        by_contra hge
+        have hjlt : j + 1 ≤ t := by omega
+        have : u + j * q < t * q := by
+          calc u + j * q < q + j * q := Nat.add_lt_add_right hu _
+            _ = (j + 1) * q := by ring
+            _ ≤ t * q := Nat.mul_le_mul_right q hjlt
+        omega
+      have hge_q : q ≤ u + j * q - t * q := by
+        have : (t + 1) * q ≤ j * q := Nat.mul_le_mul_right q htlt
+        have : t * q + q ≤ j * q := by linarith
+        omega
+      exact lt_of_lt_of_le hQ hge_q
+    · rfl
+  · intro hj'
+    exact absurd (Finset.mem_range.mpr hj) hj'
+
+lemma c13_prime_pow_factorization_obstruction {p r : ℕ} (hp : Nat.Prime p) (hr : 0 < r)
+    (Bs : Fin r → Finset ℕ) (hBs : ∀ i, ∀ b ∈ Bs i, b < p ^ r)
+    (hfact : ∀ m < p ^ r,
+      ((Fintype.piFinset Bs).filter fun v => (∑ i, v i) % p ^ r = m).card = 1) :
+    p ^ (2 * r - 1) ≤ r * c6_cyclicEnergy (Finset.univ.biUnion Bs) r (p ^ r) := by
+  let M := p ^ r
+  let q := p ^ (r - 1)
+  have hM : 0 < M := pow_pos hp.pos r
+  have hq : 0 < q := pow_pos hp.pos (r - 1)
+  have hMq : M = q * p := by
+    dsimp only [M, q]
+    rw [← pow_succ, Nat.sub_add_cancel hr]
+  let P : Fin r → Polynomial ℤ := fun i => ∑ b ∈ Bs i, (Polynomial.X : Polynomial ℤ) ^ b
+  let Φ : Polynomial ℤ := Polynomial.cyclotomic M ℤ
+  have hΦ_dvd_prod : Φ ∣ ∏ i : Fin r, P i := by
+    have hprod_eq : ∏ i : Fin r, P i =
+        ∑ v ∈ Fintype.piFinset Bs, (Polynomial.X : Polynomial ℤ) ^ (∑ i : Fin r, v i) := by
+      dsimp only [P]
+      rw [Finset.prod_sum]
+      refine Finset.sum_nbij (fun f => fun i => f i (Finset.mem_univ i)) ?_ ?_ ?_ ?_
+      · intro f hf
+        simp only [Finset.mem_pi, Fintype.mem_piFinset] at hf ⊢
+        intro i
+        exact hf i (Finset.mem_univ i)
+      · intro f _ g _ hfg
+        funext i hi
+        exact congrFun hfg i
+      · intro v hv
+        refine ⟨fun i _ => v i, ?_, rfl⟩
+        simp only [Finset.mem_coe, Finset.mem_pi, Fintype.mem_piFinset] at hv ⊢
+        intro i _
+        exact hv i
+      · intro f _
+        rw [Finset.prod_pow_eq_pow_sum]
+        congr 1
+        exact Finset.sum_attach Finset.univ (fun i => f i (Finset.mem_univ i))
+    have hgeom_eq : ∑ m ∈ Finset.range M, (Polynomial.X : Polynomial ℤ) ^ m =
+        ∑ v ∈ Fintype.piFinset Bs, (Polynomial.X : Polynomial ℤ) ^ ((∑ i : Fin r, v i) % M) := by
+      have hpart : ∑ v ∈ Fintype.piFinset Bs,
+            (Polynomial.X : Polynomial ℤ) ^ ((∑ i : Fin r, v i) % M) =
+          ∑ m ∈ Finset.range M,
+            ∑ v ∈ (Fintype.piFinset Bs).filter (fun v => (∑ i : Fin r, v i) % M = m),
+              (Polynomial.X : Polynomial ℤ) ^ ((∑ i : Fin r, v i) % M) := by
+        rw [← Finset.sum_biUnion]
+        · congr 1
+          ext v
+          simp only [Finset.mem_biUnion, Finset.mem_range, Finset.mem_filter]
+          constructor
+          · intro hv
+            exact ⟨(∑ i : Fin r, v i) % M, Nat.mod_lt _ hM, hv, rfl⟩
+          · rintro ⟨_, _, hv, _⟩
+            exact hv
+        · intro m₁ _ m₂ _ hne
+          dsimp only [Function.onFun]
+          rw [Finset.disjoint_left]
+          intro v h1 h2
+          simp only [Finset.mem_filter] at h1 h2
+          exact hne (h1.2.symm.trans h2.2)
+      rw [hpart]
+      refine Finset.sum_congr rfl fun m hm => ?_
+      have hmM : m < M := Finset.mem_range.mp hm
+      have hcongr : ∑ v ∈ (Fintype.piFinset Bs).filter (fun v => (∑ i : Fin r, v i) % M = m),
+            (Polynomial.X : Polynomial ℤ) ^ ((∑ i : Fin r, v i) % M) =
+          ∑ _v ∈ (Fintype.piFinset Bs).filter (fun v => (∑ i : Fin r, v i) % M = m),
+            (Polynomial.X : Polynomial ℤ) ^ m := by
+        refine Finset.sum_congr rfl fun v hv => ?_
+        rw [(Finset.mem_filter.mp hv).2]
+      rw [hcongr, Finset.sum_const, hfact m hmM, one_smul]
+    have hdiff_dvd : Φ ∣ ((∏ i : Fin r, P i) - ∑ m ∈ Finset.range M, (Polynomial.X : Polynomial ℤ) ^ m) := by
+      rw [hprod_eq, hgeom_eq, ← Finset.sum_sub_distrib]
+      refine Finset.dvd_sum fun v _ => ?_
+      exact dvd_trans (c13_cyclotomic_dvd_X_pow_sub_one hp hr)
+        (c13_X_pow_sub_one_dvd_X_pow_sub_mod M (∑ i : Fin r, v i))
+    have hgeom_dvd : Φ ∣ ∑ m ∈ Finset.range M, (Polynomial.X : Polynomial ℤ) ^ m :=
+      c13_cyclotomic_dvd_geom_sum hp hr
+    have hadd := dvd_add hdiff_dvd hgeom_dvd
+    simpa only [sub_add_cancel] using hadd
+  have hΦ_prime : Prime Φ := (Polynomial.cyclotomic.irreducible hM).prime
+  obtain ⟨i₀, _, hΦ_dvd_Pi⟩ := (hΦ_prime.dvd_finsetProd_iff P).mp hΦ_dvd_prod
+  rcases hΦ_dvd_Pi with ⟨Q, hPi_eq⟩
+  rw [mul_comm] at hPi_eq
+  have hpi_ne : (Fintype.piFinset Bs).Nonempty := by
+    have hc1 : ((Fintype.piFinset Bs).filter fun v => (∑ i, v i) % M = 0).card = 1 := hfact 0 hM
+    have hne : ((Fintype.piFinset Bs).filter fun v => (∑ i, v i) % M = 0).Nonempty :=
+      Finset.card_pos.mp (by rw [hc1]; exact Nat.zero_lt_one)
+    exact hne.mono (Finset.filter_subset _ _)
+  obtain ⟨v₀, hv₀⟩ := hpi_ne
+  have hb₀_mem : v₀ i₀ ∈ Bs i₀ := Fintype.mem_piFinset.mp hv₀ i₀
+  have hcoeff_Pi : ∀ k : ℕ, (P i₀).coeff k = if k ∈ Bs i₀ then 1 else 0 := by
+    intro k
+    dsimp only [P]
+    rw [Polynomial.finsetSum_coeff]
+    simp_rw [Polynomial.coeff_X_pow]
+    by_cases hk : k ∈ Bs i₀
+    · simp only [hk, ↓reduceIte]
+      rw [Finset.sum_eq_single k]
+      · simp only [↓reduceIte]
+      · intro b _ hbk
+        simp only [Ne.symm hbk, ↓reduceIte]
+      · intro hk'
+        exact absurd hk hk'
+    · simp only [hk, ↓reduceIte]
+      refine Finset.sum_eq_zero fun b hb => ?_
+      have hne : b ≠ k := fun h => hk (h ▸ hb)
+      simp only [Ne.symm hne, ↓reduceIte]
+  have hPi_ne : P i₀ ≠ 0 := by
+    intro h0
+    have := congrArg (fun f : Polynomial ℤ => f.coeff (v₀ i₀)) h0
+    simp only [hcoeff_Pi, hb₀_mem, ↓reduceIte, Polynomial.coeff_zero] at this
+    exact one_ne_zero this
+  have hQ_ne : Q ≠ 0 := by
+    intro h0
+    rw [h0, zero_mul] at hPi_eq
+    exact hPi_ne hPi_eq
+  have hΦ_ne : Φ ≠ 0 := hΦ_prime.ne_zero
+  have hPi_deg : (P i₀).natDegree < M := by
+    refine (Polynomial.natDegree_sum_le _ _).trans_lt ?_
+    rw [Finset.fold_max_lt]
+    refine ⟨hM, fun b hb => ?_⟩
+    dsimp only [Function.comp_apply]
+    rw [Polynomial.natDegree_X_pow]
+    exact hBs i₀ b hb
+  have hQ_deg : Q.natDegree < q := by
+    have hdeg_mul : (P i₀).natDegree = Q.natDegree + Φ.natDegree := by
+      rw [hPi_eq, Polynomial.natDegree_mul hQ_ne hΦ_ne]
+    have hΦ_deg : Φ.natDegree = (p - 1) * q := c13_cyclotomic_prime_pow_natDegree hp hr
+    have hMq_add : M = q + (p - 1) * q := by
+      have hp1 : 1 ≤ p := hp.one_le
+      calc M = q * p := hMq
+        _ = q * (1 + (p - 1)) := by congr 1; omega
+        _ = q + (p - 1) * q := by ring
+    omega
+  let b₀ := v₀ i₀
+  let u₀ := b₀ % q
+  let j₀ := b₀ / q
+  have hu₀ : u₀ < q := Nat.mod_lt b₀ hq
+  have hj₀ : j₀ < p := by
+    have hb₀lt : b₀ < q * p := hMq ▸ hBs i₀ b₀ hb₀_mem
+    have : j₀ * q < p * q := by
+      calc j₀ * q ≤ b₀ := Nat.div_mul_le_self b₀ q
+        _ < q * p := hb₀lt
+        _ = p * q := by ring
+    exact Nat.lt_of_mul_lt_mul_right this
+  have hb₀_eq : u₀ + j₀ * q = b₀ := by
+    have hdiv := Nat.div_add_mod b₀ q
+    dsimp only [u₀, j₀]
+    linarith
+  have hQu₀ : Q.coeff u₀ = 1 := by
+    have hc : (Q * Φ).coeff (u₀ + j₀ * q) = Q.coeff u₀ :=
+      c13_coeff_mul_cyclotomic_prime_pow hp hr Q hQ_deg hu₀ hj₀
+    rw [← hPi_eq, hb₀_eq, hcoeff_Pi] at hc
+    split_ifs at hc with hmem
+    · exact hc.symm
+    · exact absurd hb₀_mem hmem
+  have hcoset : ∀ j < p, u₀ + j * q ∈ Bs i₀ := by
+    intro j hj
+    have hc : (Q * Φ).coeff (u₀ + j * q) = Q.coeff u₀ :=
+      c13_coeff_mul_cyclotomic_prime_pow hp hr Q hQ_deg hu₀ hj
+    rw [← hPi_eq, hcoeff_Pi, hQu₀] at hc
+    split_ifs at hc with hmem
+    · exact hmem
+    · exact absurd hc zero_ne_one
+  let B : Finset ℕ := Finset.univ.biUnion Bs
+  have hA : ∀ a ∈ ({u₀} : Finset ℕ), a < M := by
+    intro a ha
+    rw [Finset.mem_singleton.mp ha]
+    have hp1 : 1 ≤ p := hp.one_le
+    calc u₀ < q := hu₀
+      _ = q * 1 := by ring
+      _ ≤ q * p := Nat.mul_le_mul_left q hp1
+      _ = M := hMq.symm
+  have hB : ∀ b ∈ B, b < M := by
+    intro b hb
+    rcases Finset.mem_biUnion.mp hb with ⟨i, _, hbi⟩
+    exact hBs i b hbi
+  have hltM : ∀ j < p, u₀ + j * q < M := by
+    intro j hj
+    rw [hMq]
+    calc u₀ + j * q < q + j * q := Nat.add_lt_add_right hu₀ _
+      _ = (j + 1) * q := by ring
+      _ ≤ p * q := Nat.mul_le_mul_right q hj
+      _ = q * p := by ring
+  have hmem : ∀ a ∈ ({u₀} : Finset ℕ), ∀ j < p, (a + j * q) % M ∈ B := by
+    intro a ha j hj
+    rw [Finset.mem_singleton.mp ha, Nat.mod_eq_of_lt (hltM j hj)]
+    exact Finset.mem_biUnion.mpr ⟨i₀, Finset.mem_univ i₀, hcoset j hj⟩
+  have hinj : ∀ a₁ ∈ ({u₀} : Finset ℕ), ∀ j₁ < p, ∀ a₂ ∈ ({u₀} : Finset ℕ), ∀ j₂ < p,
+      (a₁ + j₁ * q) % M = (a₂ + j₂ * q) % M → a₁ = a₂ ∧ j₁ = j₂ := by
+    intro a₁ ha₁ j₁ hj₁ a₂ ha₂ j₂ hj₂ hEq
+    rw [Finset.mem_singleton.mp ha₁, Finset.mem_singleton.mp ha₂] at hEq ⊢
+    rw [Nat.mod_eq_of_lt (hltM j₁ hj₁), Nat.mod_eq_of_lt (hltM j₂ hj₂)] at hEq
+    refine ⟨rfl, ?_⟩
+    have hmul : j₁ * q = j₂ * q := by omega
+    exact Nat.eq_of_mul_eq_mul_right hq hmul
+  have hob := c12_parallel_ap_energy_obstruction_general ({u₀} : Finset ℕ) B hM hr hA hB hmem hinj
+  simpa only [Finset.card_singleton, one_pow, one_mul] using hob
+
+lemma c13_prime_pow_factorization_energy_ratio {p r C : ℕ} (hp : Nat.Prime p) (hr : 0 < r)
+    (Bs : Fin r → Finset ℕ) (hBs : ∀ i, ∀ b ∈ Bs i, b < p ^ r)
+    (hfact : ∀ m < p ^ r,
+      ((Fintype.piFinset Bs).filter fun v => (∑ i, v i) % p ^ r = m).card = 1)
+    (hE : c6_cyclicEnergy (Finset.univ.biUnion Bs) r (p ^ r) ≤ C * p ^ r) :
+    p ^ (r - 1) ≤ r * C := by
+  have hob := c13_prime_pow_factorization_obstruction hp hr Bs hBs hfact
+  have hmul : p ^ (r - 1) * p ^ r ≤ (r * C) * p ^ r := by
+    calc
+      p ^ (r - 1) * p ^ r = p ^ ((r - 1) + r) := (pow_add p (r - 1) r).symm
+      _ = p ^ (2 * r - 1) := by congr 1; omega
+      _ ≤ r * c6_cyclicEnergy (Finset.univ.biUnion Bs) r (p ^ r) := hob
+      _ ≤ r * (C * p ^ r) := Nat.mul_le_mul_left r hE
+      _ = (r * C) * p ^ r := by ring
+  exact Nat.le_of_mul_le_mul_right hmul (pow_pos hp.pos r)
+
+lemma c13_cover_coset_spread_general (B : Finset ℕ) {r M d C : ℕ}
+    (hM : 0 < M) (hr : 2 ≤ r) (hd : 0 < d) (hdvd : d ∣ M)
+    (hB : ∀ x ∈ B, x < M) (hcov : ∀ m < M, 0 < c6_cyclicRep B r M m)
+    (hE : c6_cyclicEnergy B r M ≤ C * M) :
+    d ^ r ≤ C ^ r * M ^ (r - 2) * (B.image (· % d)).card ^ (2 * r) := by
+  have hdisp := c13_cover_coset_dispersion B hM hr hd hdvd hB hcov hE
+  have hpow := c12_cyclic_cover_card_pow_ge B r M hM hcov
+  have hM2 : M ^ 2 ≤ (B.card ^ 2) ^ r := by
+    calc M ^ 2 ≤ (B.card ^ r) ^ 2 := Nat.pow_le_pow_left hpow 2
+      _ = B.card ^ (r * 2) := (pow_mul B.card r 2).symm
+      _ = B.card ^ (2 * r) := by rw [mul_comm]
+      _ = (B.card ^ 2) ^ r := pow_mul B.card 2 r
+  have hmul : d ^ r * M ^ 2 ≤ (C ^ r * M ^ (r - 2) * (B.image (· % d)).card ^ (2 * r)) * M ^ 2 := by
+    calc
+      d ^ r * M ^ 2 ≤ d ^ r * (B.card ^ 2) ^ r := Nat.mul_le_mul_left _ hM2
+      _ = (d * B.card ^ 2) ^ r := (mul_pow d (B.card ^ 2) r).symm
+      _ ≤ (C * M * (B.image (· % d)).card ^ 2) ^ r := Nat.pow_le_pow_left hdisp r
+      _ = C ^ r * M ^ r * ((B.image (· % d)).card ^ 2) ^ r := by rw [mul_pow, mul_pow]
+      _ = C ^ r * (M ^ (r - 2) * M ^ 2) * (B.image (· % d)).card ^ (2 * r) := by
+            rw [← pow_add, Nat.sub_add_cancel hr, ← pow_mul]
+      _ = (C ^ r * M ^ (r - 2) * (B.image (· % d)).card ^ (2 * r)) * M ^ 2 := by ring
+  exact Nat.le_of_mul_le_mul_right hmul (pow_pos hM 2)
+
+lemma c13_prime_pow_cover_coset_spread {p r C : ℕ} (hp : 0 < p) (hr : 2 ≤ r)
+    (B : Finset ℕ) (hB : ∀ x ∈ B, x < p ^ r)
+    (hcov : ∀ m < p ^ r, 0 < c6_cyclicRep B r (p ^ r) m)
+    (hE : c6_cyclicEnergy B r (p ^ r) ≤ C * p ^ r) :
+    p ^ r ≤ C ^ r * (B.image (· % p ^ (r - 1))).card ^ (2 * r) := by
+  have hM : 0 < p ^ r := pow_pos hp r
+  have hd : 0 < p ^ (r - 1) := pow_pos hp (r - 1)
+  have hdvd : p ^ (r - 1) ∣ p ^ r := pow_dvd_pow p (Nat.sub_le r 1)
+  have hgen := c13_cover_coset_spread_general B hM hr hd hdvd hB hcov hE
+  have hpow1 : (p ^ (r - 1)) ^ r = p ^ r * (p ^ r) ^ (r - 2) := by
+    rw [← pow_mul, ← pow_mul, ← pow_add]
+    congr 1
+    rcases Nat.exists_eq_add_of_le hr with ⟨k, rfl⟩
+    have h1 : 2 + k - 1 = k + 1 := by omega
+    have h2 : 2 + k - 2 = k := by omega
+    rw [h1, h2]
+    ring
+  rw [hpow1] at hgen
+  have hmul : p ^ r * (p ^ r) ^ (r - 2) ≤
+      (C ^ r * (B.image (· % p ^ (r - 1))).card ^ (2 * r)) * (p ^ r) ^ (r - 2) := by
+    calc p ^ r * (p ^ r) ^ (r - 2)
+        ≤ C ^ r * (p ^ r) ^ (r - 2) * (B.image (· % p ^ (r - 1))).card ^ (2 * r) := hgen
+      _ = (C ^ r * (B.image (· % p ^ (r - 1))).card ^ (2 * r)) * (p ^ r) ^ (r - 2) := by ring
+  exact Nat.le_of_mul_le_mul_right hmul (pow_pos hM (r - 2))
+
+lemma c13_cover_sumset_diffset_size_ge (B : Finset ℕ) {r M C : ℕ}
+    (hM : 0 < M) (hr : 2 ≤ r) (hB : ∀ x ∈ B, x < M)
+    (hcov : ∀ m < M, 0 < c6_cyclicRep B r M m)
+    (hE : c6_cyclicEnergy B r M ≤ C * M) :
+    M ^ 2 ≤ C ^ r * ((B ×ˢ B).image fun p => (p.1 + p.2) % M).card ^ r ∧
+    M ^ 2 ≤ C ^ r * ((B ×ˢ B).image fun p => (p.1 + M - p.2) % M).card ^ r := by
+  have hexp := c13_cover_sumset_diffset_expansion B hM hr hB hcov hE
+  have hpow := c12_cyclic_cover_card_pow_ge B r M hM hcov
+  have hM2 : M ^ 2 ≤ (B.card ^ 2) ^ r := by
+    calc M ^ 2 ≤ (B.card ^ r) ^ 2 := Nat.pow_le_pow_left hpow 2
+      _ = B.card ^ (r * 2) := (pow_mul B.card r 2).symm
+      _ = B.card ^ (2 * r) := by rw [mul_comm]
+      _ = (B.card ^ 2) ^ r := pow_mul B.card 2 r
+  constructor
+  · calc M ^ 2 ≤ (B.card ^ 2) ^ r := hM2
+      _ ≤ (C * ((B ×ˢ B).image fun p => (p.1 + p.2) % M).card) ^ r := Nat.pow_le_pow_left hexp.1 r
+      _ = C ^ r * ((B ×ˢ B).image fun p => (p.1 + p.2) % M).card ^ r := mul_pow _ _ _
+  · calc M ^ 2 ≤ (B.card ^ 2) ^ r := hM2
+      _ ≤ (C * ((B ×ˢ B).image fun p => (p.1 + M - p.2) % M).card) ^ r := Nat.pow_le_pow_left hexp.2 r
+      _ = C ^ r * ((B ×ˢ B).image fun p => (p.1 + M - p.2) % M).card ^ r := mul_pow _ _ _
+
+lemma c13_sq_sum_le_card_mul_sum_sq_nat {α : Type*} (s : Finset α) (f : α → ℕ) :
+    (∑ i ∈ s, f i) ^ 2 ≤ s.card * ∑ i ∈ s, (f i) ^ 2 := by
+  have h : (∑ i ∈ s, (f i : ℤ)) ^ 2 ≤ (s.card : ℤ) * ∑ i ∈ s, (f i : ℤ) ^ 2 :=
+    sq_sum_le_card_mul_sum_sq
+  exact_mod_cast h
+
+noncomputable def c14_dftPhase (M : ℕ) (k : ℤ) : ℂ :=
+  Complex.exp ((k : ℂ) / (M : ℂ) * (2 * Real.pi * Complex.I))
+
+lemma c14_dftPhase_add (M : ℕ) (a b : ℤ) :
+    c14_dftPhase M (a + b) = c14_dftPhase M a * c14_dftPhase M b := by
+  unfold c14_dftPhase
+  rw [← Complex.exp_add]
+  congr 1
+  push_cast
+  ring
+
+lemma c14_dftPhase_neg (M : ℕ) (a : ℤ) :
+    c14_dftPhase M (-a) = starRingEnd ℂ (c14_dftPhase M a) := by
+  unfold c14_dftPhase
+  rw [← Complex.exp_conj]
+  congr 1
+  simp only [map_mul, map_div₀, map_ofNat, Complex.conj_ofReal, Complex.conj_I,
+    map_intCast, map_natCast, Int.cast_neg]
+  ring
+
+lemma c14_dftPhase_pow (M : ℕ) (a : ℤ) (n : ℕ) :
+    (c14_dftPhase M a) ^ n = c14_dftPhase M ((n : ℤ) * a) := by
+  unfold c14_dftPhase
+  rw [← Complex.exp_nat_mul]
+  congr 1
+  push_cast
+  ring
+
+lemma c14_dftPhase_eq_one_iff {M : ℕ} (hM : 0 < M) (k : ℤ) :
+    c14_dftPhase M k = 1 ↔ (M : ℤ) ∣ k := by
+  unfold c14_dftPhase
+  rw [Complex.exp_eq_one_iff]
+  have hM0 : (M : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt hM)
+  have hpi : (2 * (Real.pi : ℂ) * Complex.I) ≠ 0 := by
+    simp only [ne_eq, mul_eq_zero, OfNat.ofNat_ne_zero, Complex.ofReal_eq_zero,
+      Real.pi_ne_zero, Complex.I_ne_zero, or_self, not_false_eq_true]
+  constructor
+  · rintro ⟨n, hn⟩
+    have h1 : (k : ℂ) / (M : ℂ) = (n : ℂ) := mul_right_cancel₀ hpi hn
+    have h2 : (k : ℂ) = (M : ℂ) * (n : ℂ) := by
+      rw [div_eq_iff hM0] at h1
+      rw [h1, mul_comm]
+    have h3 : k = (M : ℤ) * n := by
+      exact_mod_cast h2
+    exact ⟨n, h3⟩
+  · rintro ⟨n, rfl⟩
+    refine ⟨n, ?_⟩
+    push_cast
+    field_simp [hM0]
+
+lemma c14_dftPhase_sum_range {M : ℕ} (hM : 0 < M) (k : ℤ) :
+    ∑ ξ ∈ Finset.range M, c14_dftPhase M (k * (ξ : ℤ)) =
+      if (M : ℤ) ∣ k then (M : ℂ) else 0 := by
+  split_ifs with hdvd
+  · have hterm : ∀ ξ ∈ Finset.range M, c14_dftPhase M (k * (ξ : ℤ)) = 1 := fun ξ _ =>
+      (c14_dftPhase_eq_one_iff hM _).mpr (dvd_mul_of_dvd_left hdvd _)
+    rw [Finset.sum_congr rfl hterm, Finset.sum_const, Finset.card_range, nsmul_eq_mul, mul_one]
+  · have hne : c14_dftPhase M k ≠ 1 := by
+      rwa [ne_eq, c14_dftPhase_eq_one_iff hM]
+    have hterm : ∀ ξ ∈ Finset.range M, c14_dftPhase M (k * (ξ : ℤ)) = (c14_dftPhase M k) ^ ξ := by
+      intro ξ _
+      rw [c14_dftPhase_pow, mul_comm]
+    rw [Finset.sum_congr rfl hterm, geom_sum_eq hne, c14_dftPhase_pow]
+    have h1 : c14_dftPhase M ((M : ℤ) * k) = 1 :=
+      (c14_dftPhase_eq_one_iff hM _).mpr (dvd_mul_right _ _)
+    rw [h1, sub_self, zero_div]
+
+noncomputable def c14_dft (B : Finset ℕ) (M ξ : ℕ) : ℂ :=
+  ∑ b ∈ B, c14_dftPhase M ((b : ℤ) * (ξ : ℤ))
+
+lemma c14_dftPhase_prod {ι : Type*} (s : Finset ι) (M : ℕ) (f : ι → ℤ) :
+    ∏ i ∈ s, c14_dftPhase M (f i) = c14_dftPhase M (∑ i ∈ s, f i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    simp only [Finset.prod_empty, Finset.sum_empty, c14_dftPhase, Int.cast_zero, zero_div, zero_mul,
+      Complex.exp_zero]
+  | insert a s ha ih =>
+    rw [Finset.prod_insert ha, Finset.sum_insert ha, c14_dftPhase_add, ih]
+
+lemma c14_dftPhase_mul_cancel {p d : ℕ} (hp : 0 < p) (k : ℤ) :
+    c14_dftPhase (p * d) ((p : ℤ) * k) = c14_dftPhase d k := by
+  unfold c14_dftPhase
+  congr 1
+  have hp0 : (p : ℂ) ≠ 0 := Nat.cast_ne_zero.mpr (Nat.ne_of_gt hp)
+  push_cast
+  rw [mul_div_mul_left _ _ hp0]
+
+lemma c14_dftPhase_mod {d : ℕ} (hd : 0 < d) (a : ℕ) (η : ℤ) :
+    c14_dftPhase d ((a : ℤ) * η) = c14_dftPhase d (((a % d : ℕ) : ℤ) * η) := by
+  have h : ((a % d : ℕ) : ℤ) + (d : ℤ) * ((a / d : ℕ) : ℤ) = (a : ℤ) := by
+    exact_mod_cast Nat.mod_add_div a d
+  have hdiv : (a : ℤ) * η = ((a % d : ℕ) : ℤ) * η + (d : ℤ) * (((a / d : ℕ) : ℤ) * η) := by
+    rw [← h]
+    ring
+  rw [hdiv, c14_dftPhase_add]
+  have h1 : c14_dftPhase d ((d : ℤ) * (((a / d : ℕ) : ℤ) * η)) = 1 :=
+    (c14_dftPhase_eq_one_iff hd _).mpr (dvd_mul_right _ _)
+  rw [h1, mul_one]
+
+lemma c14_int_dvd_sub_iff_mod_eq {M a b : ℕ} :
+    (M : ℤ) ∣ ((a : ℤ) - (b : ℤ)) ↔ a % M = b % M := by
+  constructor
+  · intro hd
+    have h1 : (a : ℤ) % (M : ℤ) = (b : ℤ) % (M : ℤ) :=
+      Int.emod_eq_emod_iff_emod_sub_eq_zero.mpr (Int.emod_eq_zero_of_dvd hd)
+    exact_mod_cast h1
+  · intro hmod
+    have h1 : (a : ℤ) % (M : ℤ) = (b : ℤ) % (M : ℤ) := by exact_mod_cast hmod
+    exact Int.dvd_of_emod_eq_zero (Int.emod_eq_emod_iff_emod_sub_eq_zero.mp h1)
+
+lemma c14_dft_pow (B : Finset ℕ) (r M ξ : ℕ) :
+    (c14_dft B M ξ) ^ r =
+      ∑ v ∈ Fintype.piFinset (fun _ : Fin r => B),
+        c14_dftPhase M (((∑ i, v i : ℕ) : ℤ) * (ξ : ℤ)) := by
+  unfold c14_dft
+  rw [Finset.sum_pow']
+  refine Finset.sum_congr rfl fun v _ => ?_
+  rw [c14_dftPhase_prod]
+  congr 1
+  rw [← Finset.sum_mul, Nat.cast_sum]
+
+lemma c14_dft_conj_pow (B : Finset ℕ) (r M ξ : ℕ) :
+    (starRingEnd ℂ (c14_dft B M ξ)) ^ r =
+      ∑ w ∈ Fintype.piFinset (fun _ : Fin r => B),
+        c14_dftPhase M (-(((∑ i, w i : ℕ) : ℤ) * (ξ : ℤ))) := by
+  have hconj : starRingEnd ℂ (c14_dft B M ξ) =
+      ∑ b ∈ B, c14_dftPhase M (-((b : ℤ) * (ξ : ℤ))) := by
+    unfold c14_dft
+    rw [map_sum]
+    refine Finset.sum_congr rfl fun b _ => ?_
+    exact (c14_dftPhase_neg M _).symm
+  rw [hconj, Finset.sum_pow']
+  refine Finset.sum_congr rfl fun w _ => ?_
+  rw [c14_dftPhase_prod]
+  congr 1
+  simp only [Finset.sum_neg_distrib, ← Finset.sum_mul, Nat.cast_sum]
+
+lemma c14_sum_pow_le_card_pow_mul_sum_pow {α : Type*} (s : Finset α) (f : α → ℝ)
+    (hf : ∀ x ∈ s, 0 ≤ f x) {r : ℕ} (hr : 1 ≤ r) :
+    (∑ x ∈ s, f x) ^ r ≤ (s.card : ℝ) ^ (r - 1) * ∑ x ∈ s, (f x) ^ r := by
+  by_cases hs : s.Nonempty
+  · have hcpos : (0 : ℝ) < (s.card : ℝ) := Nat.cast_pos.mpr hs.card_pos
+    have hconv := (convexOn_pow (𝕜 := ℝ) r).map_sum_le
+      (t := s) (w := fun _ => (s.card : ℝ)⁻¹) (p := f)
+      (fun _ _ => inv_nonneg.mpr (le_of_lt hcpos))
+      (by
+        rw [Finset.sum_const, nsmul_eq_mul, mul_inv_cancel₀ (ne_of_gt hcpos)])
+      (fun x hx => hf x hx)
+    simp only [smul_eq_mul] at hconv
+    rw [← Finset.mul_sum, ← Finset.mul_sum, mul_pow] at hconv
+    have hmul := mul_le_mul_of_nonneg_left hconv (pow_nonneg (le_of_lt hcpos) r)
+    have hlhs : (s.card : ℝ) ^ r * (((s.card : ℝ)⁻¹) ^ r * (∑ x ∈ s, f x) ^ r) =
+        (∑ x ∈ s, f x) ^ r := by
+      rw [← mul_assoc, ← mul_pow, mul_inv_cancel₀ (ne_of_gt hcpos), one_pow, one_mul]
+    have hrhs : (s.card : ℝ) ^ r * ((s.card : ℝ)⁻¹ * ∑ x ∈ s, (f x) ^ r) =
+        (s.card : ℝ) ^ (r - 1) * ∑ x ∈ s, (f x) ^ r := by
+      rw [← mul_assoc]
+      congr 1
+      cases r with
+      | zero => omega
+      | succ k =>
+        rw [Nat.succ_sub_one, pow_succ, mul_assoc, mul_inv_cancel₀ (ne_of_gt hcpos), mul_one]
+    rw [hlhs, hrhs] at hmul
+    exact hmul
+  · rw [Finset.not_nonempty_iff_eq_empty] at hs
+    subst hs
+    simp only [Finset.sum_empty, Finset.card_empty, Nat.cast_zero, mul_zero]
+    rw [zero_pow (by omega)]
+
+lemma c14_range_mul_filter_dvd {p d : ℕ} (hp : 0 < p) :
+    (Finset.range (p * d)).filter (fun ξ => p ∣ ξ) = (Finset.range d).image (fun η => p * η) := by
+  ext ξ
+  simp only [Finset.mem_filter, Finset.mem_range, Finset.mem_image]
+  constructor
+  · rintro ⟨hξ, ⟨η, rfl⟩⟩
+    exact ⟨η, Nat.lt_of_mul_lt_mul_left hξ, rfl⟩
+  · rintro ⟨η, hη, rfl⟩
+    exact ⟨Nat.mul_lt_mul_of_pos_left hη hp, dvd_mul_right p η⟩
+
+lemma c14_dft_mul_inj {p d : ℕ} (hp : 0 < p) (hd : 0 < d) (B : Finset ℕ)
+    (hinj : ∀ x ∈ B, ∀ y ∈ B, x % d = y % d → x = y) (η : ℕ) :
+    c14_dft B (p * d) (p * η) = c14_dft (B.image (· % d)) d η := by
+  unfold c14_dft
+  rw [Finset.sum_image (fun x hx y hy hxy => hinj x hx y hy hxy)]
+  refine Finset.sum_congr rfl fun b _ => ?_
+  have h1 : (b : ℤ) * ((p * η : ℕ) : ℤ) = (p : ℤ) * ((b : ℤ) * (η : ℤ)) := by
+    push_cast
+    ring
+  rw [h1, c14_dftPhase_mul_cancel hp, c14_dftPhase_mod hd]
+
+lemma c14_periodic_dft_eq {p d : ℕ} (hp : 0 < p) (hd : 0 < d) (B B0 : Finset ℕ)
+    (hB0 : ∀ u ∈ B0, u < d)
+    (hper : B = B0.biUnion fun u => (Finset.range p).image fun j => u + j * d) (ξ : ℕ) :
+    c14_dft B (p * d) ξ =
+      if p ∣ ξ then (p : ℂ) * c14_dft B0 d (ξ / p) else 0 := by
+  have hdisj : Set.PairwiseDisjoint (B0 : Set ℕ)
+      (fun u => (Finset.range p).image fun j => u + j * d) := by
+    intro u₁ hu₁ u₂ hu₂ hne
+    dsimp only [Function.onFun]
+    rw [Finset.disjoint_left]
+    intro x hx₁ hx₂
+    rcases Finset.mem_image.mp hx₁ with ⟨j₁, _, rfl⟩
+    rcases Finset.mem_image.mp hx₂ with ⟨j₂, _, hEq⟩
+    have hm1 : (u₁ + j₁ * d) % d = u₁ := by
+      rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (hB0 u₁ (Finset.mem_coe.mp hu₁))]
+    have hm2 : (u₂ + j₂ * d) % d = u₂ := by
+      rw [Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (hB0 u₂ (Finset.mem_coe.mp hu₂))]
+    have : u₁ = u₂ := by rw [← hm1, ← hEq, hm2]
+    exact hne this
+  have hinj_j : ∀ u, Function.Injective (fun j => u + j * d) := by
+    intro u j₁ j₂ hEq
+    have h1 : j₁ * d = j₂ * d := Nat.add_left_cancel hEq
+    exact Nat.eq_of_mul_eq_mul_right hd h1
+  unfold c14_dft
+  rw [hper, Finset.sum_biUnion hdisj]
+  have hinner : ∀ u ∈ B0,
+      ∑ b ∈ (Finset.range p).image (fun j => u + j * d),
+        c14_dftPhase (p * d) ((b : ℤ) * (ξ : ℤ)) =
+      c14_dftPhase (p * d) ((u : ℤ) * (ξ : ℤ)) *
+        ∑ j ∈ Finset.range p, c14_dftPhase p ((ξ : ℤ) * (j : ℤ)) := by
+    intro u _
+    rw [Finset.sum_image (fun j₁ _ j₂ _ h => hinj_j u h), Finset.mul_sum]
+    refine Finset.sum_congr rfl fun j _ => ?_
+    have hadd : ((u + j * d : ℕ) : ℤ) * (ξ : ℤ) =
+        (u : ℤ) * (ξ : ℤ) + (d : ℤ) * ((ξ : ℤ) * (j : ℤ)) := by
+      push_cast
+      ring
+    rw [hadd, c14_dftPhase_add]
+    congr 1
+    have hswap : c14_dftPhase (p * d) ((d : ℤ) * ((ξ : ℤ) * (j : ℤ))) =
+        c14_dftPhase (d * p) ((d : ℤ) * ((ξ : ℤ) * (j : ℤ))) := by
+      rw [mul_comm p d]
+    rw [hswap, c14_dftPhase_mul_cancel hd]
+  rw [Finset.sum_congr rfl hinner, ← Finset.sum_mul, c14_dftPhase_sum_range hp (ξ : ℤ)]
+  by_cases hdvd : p ∣ ξ
+  · have hdvd_int : (p : ℤ) ∣ (ξ : ℤ) := Int.ofNat_dvd.mpr hdvd
+    simp only [hdvd, hdvd_int, ite_true]
+    rcases hdvd with ⟨η, rfl⟩
+    rw [Nat.mul_div_cancel_left _ hp, mul_comm]
+    congr 1
+    refine Finset.sum_congr rfl fun u _ => ?_
+    have h1 : (u : ℤ) * ((p * η : ℕ) : ℤ) = (p : ℤ) * ((u : ℤ) * (η : ℤ)) := by
+      push_cast
+      ring
+    rw [h1, c14_dftPhase_mul_cancel hp]
+  · have hndvd_int : ¬ (p : ℤ) ∣ (ξ : ℤ) := fun h => hdvd (Int.ofNat_dvd.mp h)
+    simp only [hdvd, hndvd_int, ite_false, mul_zero]
+
+def c15_cyclicRep3 (A B C : Finset ℕ) (M m : ℕ) : ℕ :=
+  (((A ×ˢ B) ×ˢ C).filter fun t => (t.1.1 + t.1.2 + t.2) % M = m).card
+
+def c15_cyclicCrossEnergy3 (A B C : Finset ℕ) (M : ℕ) : ℕ :=
+  ∑ m ∈ Finset.range M, (c15_cyclicRep3 A B C M m) ^ 2
+
+lemma c15_cyclicRep3_eq_sum (A B C : Finset ℕ) (M m : ℕ) :
+    c15_cyclicRep3 A B C M m =
+      ∑ a ∈ A, ∑ b ∈ B, ∑ c ∈ C, if (a + b + c) % M = m then 1 else 0 := by
+  unfold c15_cyclicRep3
+  rw [Finset.card_filter, Finset.sum_product, Finset.sum_product]
+
+lemma c15_cyclicRep3_self (B : Finset ℕ) (M m : ℕ) :
+    c15_cyclicRep3 B B B M m = c6_cyclicRep B 3 M m := by
+  rw [c15_cyclicRep3_eq_sum, c6_cyclicRep_three_eq_sum]
+
+lemma c15_cyclicCrossEnergy3_self (B : Finset ℕ) (M : ℕ) :
+    c15_cyclicCrossEnergy3 B B B M = c6_cyclicEnergy B 3 M := by
+  unfold c15_cyclicCrossEnergy3 c6_cyclicEnergy
+  refine Finset.sum_congr rfl fun m _ => ?_
+  rw [c15_cyclicRep3_self]
+
+lemma c15_cyclicRep3_comm_12 (A B C : Finset ℕ) (M m : ℕ) :
+    c15_cyclicRep3 A B C M m = c15_cyclicRep3 B A C M m := by
+  rw [c15_cyclicRep3_eq_sum, c15_cyclicRep3_eq_sum, Finset.sum_comm]
+  refine Finset.sum_congr rfl fun b _ => Finset.sum_congr rfl fun a _ =>
+    Finset.sum_congr rfl fun c _ => ?_
+  rw [Nat.add_comm a b]
+
+lemma c15_cyclicRep3_comm_23 (A B C : Finset ℕ) (M m : ℕ) :
+    c15_cyclicRep3 A B C M m = c15_cyclicRep3 A C B M m := by
+  rw [c15_cyclicRep3_eq_sum, c15_cyclicRep3_eq_sum]
+  refine Finset.sum_congr rfl fun a _ => ?_
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun c _ => Finset.sum_congr rfl fun b _ => ?_
+  rw [Nat.add_right_comm]
+
+lemma c15_cyclicRep3_union_left (A1 A2 B C : Finset ℕ) (M m : ℕ) :
+    c15_cyclicRep3 (A1 ∪ A2) B C M m ≤
+      c15_cyclicRep3 A1 B C M m + c15_cyclicRep3 A2 B C M m := by
+  rw [c15_cyclicRep3_eq_sum, c15_cyclicRep3_eq_sum, c15_cyclicRep3_eq_sum]
+  have h := Finset.sum_union_inter (s₁ := A1) (s₂ := A2)
+    (f := fun a => ∑ b ∈ B, ∑ c ∈ C, if (a + b + c) % M = m then 1 else 0)
+  omega
+
+lemma c15_cyclicRep3_union_mid (A B1 B2 C : Finset ℕ) (M m : ℕ) :
+    c15_cyclicRep3 A (B1 ∪ B2) C M m ≤
+      c15_cyclicRep3 A B1 C M m + c15_cyclicRep3 A B2 C M m := by
+  rw [c15_cyclicRep3_comm_12 A (B1 ∪ B2) C, c15_cyclicRep3_comm_12 A B1 C,
+      c15_cyclicRep3_comm_12 A B2 C]
+  exact c15_cyclicRep3_union_left B1 B2 A C M m
+
+lemma c15_cyclicRep3_union_right (A B C1 C2 : Finset ℕ) (M m : ℕ) :
+    c15_cyclicRep3 A B (C1 ∪ C2) M m ≤
+      c15_cyclicRep3 A B C1 M m + c15_cyclicRep3 A B C2 M m := by
+  rw [c15_cyclicRep3_comm_23 A B (C1 ∪ C2), c15_cyclicRep3_comm_23 A B C1,
+      c15_cyclicRep3_comm_23 A B C2]
+  exact c15_cyclicRep3_union_mid A C1 C2 B M m
+
+lemma c15_cyclicRep3_union_le (B0 P : Finset ℕ) (M m : ℕ) :
+    c6_cyclicRep (B0 ∪ P) 3 M m ≤
+      c6_cyclicRep B0 3 M m
+      + 3 * c15_cyclicRep3 B0 B0 P M m
+      + 3 * c15_cyclicRep3 B0 P P M m
+      + c6_cyclicRep P 3 M m := by
+  rw [← c15_cyclicRep3_self, ← c15_cyclicRep3_self B0, ← c15_cyclicRep3_self P]
+  have h1 := c15_cyclicRep3_union_left B0 P (B0 ∪ P) (B0 ∪ P) M m
+  have h2 := c15_cyclicRep3_union_mid B0 B0 P (B0 ∪ P) M m
+  have h3 := c15_cyclicRep3_union_mid P B0 P (B0 ∪ P) M m
+  have h4 := c15_cyclicRep3_union_right B0 B0 B0 P M m
+  have h5 := c15_cyclicRep3_union_right B0 P B0 P M m
+  have h6 := c15_cyclicRep3_union_right P B0 B0 P M m
+  have h7 := c15_cyclicRep3_union_right P P B0 P M m
+  have s1 : c15_cyclicRep3 B0 P B0 M m = c15_cyclicRep3 B0 B0 P M m :=
+    c15_cyclicRep3_comm_23 B0 P B0 M m
+  have s2 : c15_cyclicRep3 P B0 B0 M m = c15_cyclicRep3 B0 B0 P M m := by
+    rw [c15_cyclicRep3_comm_12, c15_cyclicRep3_comm_23]
+  have s3 : c15_cyclicRep3 P B0 P M m = c15_cyclicRep3 B0 P P M m :=
+    c15_cyclicRep3_comm_12 P B0 P M m
+  have s4 : c15_cyclicRep3 P P B0 M m = c15_cyclicRep3 B0 P P M m := by
+    rw [c15_cyclicRep3_comm_23, c15_cyclicRep3_comm_12]
+  omega
+
+lemma c15_cyclicEnergy3_union_le (B0 P : Finset ℕ) (M : ℕ) :
+    c6_cyclicEnergy (B0 ∪ P) 3 M ≤
+      8 * c6_cyclicEnergy B0 3 M
+      + 24 * c15_cyclicCrossEnergy3 B0 B0 P M
+      + 24 * c15_cyclicCrossEnergy3 B0 P P M
+      + 8 * c6_cyclicEnergy P 3 M := by
+  unfold c6_cyclicEnergy c15_cyclicCrossEnergy3
+  simp only [Finset.mul_sum, ← Finset.sum_add_distrib]
+  refine Finset.sum_le_sum fun m _ => ?_
+  have h := c15_cyclicRep3_union_le B0 P M m
+  set a := c6_cyclicRep B0 3 M m
+  set b := c15_cyclicRep3 B0 B0 P M m
+  set c := c15_cyclicRep3 B0 P P M m
+  set d := c6_cyclicRep P 3 M m
+  have hsq : (a + 3 * b + 3 * c + d) ^ 2 ≤ 8 * a ^ 2 + 24 * b ^ 2 + 24 * c ^ 2 + 8 * d ^ 2 := by
+    zify
+    nlinarith [sq_nonneg ((a : ℤ) - b), sq_nonneg ((a : ℤ) - c), sq_nonneg ((a : ℤ) - d),
+      sq_nonneg ((b : ℤ) - c), sq_nonneg ((b : ℤ) - d), sq_nonneg ((c : ℤ) - d)]
+  exact le_trans (Nat.pow_le_pow_left h 2) hsq
+
+lemma c15_add_mod_eq_iff {M x c m : ℕ} (hM : 0 < M) (hm : m < M) :
+    (x + c) % M = m ↔ x % M = (m + M - c % M) % M := by
+  have hx : x % M < M := Nat.mod_lt x hM
+  have hc : c % M < M := Nat.mod_lt c hM
+  rw [Nat.add_mod]
+  by_cases hlt : x % M + c % M < M
+  · rw [Nat.mod_eq_of_lt hlt]
+    by_cases hcm : c % M ≤ m
+    · have hsub : (m + M - c % M) % M = m - c % M := by
+        rw [Nat.mod_eq_sub_mod (by omega : M ≤ m + M - c % M), Nat.mod_eq_of_lt (by omega)]
+        omega
+      rw [hsub]; omega
+    · have hsub : (m + M - c % M) % M = m + M - c % M := Nat.mod_eq_of_lt (by omega)
+      rw [hsub]; omega
+  · have hmod : (x % M + c % M) % M = x % M + c % M - M := by
+      rw [Nat.mod_eq_sub_mod (by omega : M ≤ x % M + c % M), Nat.mod_eq_of_lt (by omega)]
+    rw [hmod]
+    by_cases hcm : c % M ≤ m
+    · have hsub : (m + M - c % M) % M = m - c % M := by
+        rw [Nat.mod_eq_sub_mod (by omega : M ≤ m + M - c % M), Nat.mod_eq_of_lt (by omega)]
+        omega
+      rw [hsub]; omega
+    · have hsub : (m + M - c % M) % M = m + M - c % M := Nat.mod_eq_of_lt (by omega)
+      rw [hsub]; omega
+
+lemma c15_sum_range_shift_sub {M : ℕ} (hM : 0 < M) (c : ℕ) (f : ℕ → ℕ) :
+    ∑ m ∈ Finset.range M, f ((m + M - c % M) % M) = ∑ s ∈ Finset.range M, f s := by
+  refine Finset.sum_bij (fun m _ => (m + M - c % M) % M) ?_ ?_ ?_ ?_
+  · intro m _
+    exact Finset.mem_range.mpr (Nat.mod_lt _ hM)
+  · intro m1 hm1 m2 hm2 heq
+    have hm1' : m1 < M := Finset.mem_range.mp hm1
+    have hm2' : m2 < M := Finset.mem_range.mp hm2
+    have h1 := (c15_add_mod_eq_iff hM hm1' (x := (m1 + M - c % M) % M) (c := c)).mpr
+      (Nat.mod_eq_of_lt (Nat.mod_lt _ hM))
+    have h2 := (c15_add_mod_eq_iff hM hm2' (x := (m2 + M - c % M) % M) (c := c)).mpr
+      (Nat.mod_eq_of_lt (Nat.mod_lt _ hM))
+    rw [heq] at h1
+    exact h1.symm.trans h2
+  · intro s hs
+    have hs' : s < M := Finset.mem_range.mp hs
+    refine ⟨(s + c) % M, Finset.mem_range.mpr (Nat.mod_lt _ hM), ?_⟩
+    have h := (c15_add_mod_eq_iff hM (Nat.mod_lt (s + c) hM) (x := s) (c := c)).mp rfl
+    rw [Nat.mod_eq_of_lt hs'] at h
+    exact h.symm
+  · intro _ _
+    rfl
+
+lemma c15_cyclicRep3_eq_sum_pair (A B C : Finset ℕ) {M m : ℕ} (hM : 0 < M) (hm : m < M) :
+    c15_cyclicRep3 A B C M m =
+      ∑ c ∈ C, ((A ×ˢ B).filter fun p => (p.1 + p.2) % M = (m + M - c % M) % M).card := by
+  rw [c15_cyclicRep3_eq_sum]
+  have h1 : (∑ a ∈ A, ∑ b ∈ B, ∑ c ∈ C, if (a + b + c) % M = m then 1 else 0) =
+      ∑ a ∈ A, ∑ c ∈ C, ∑ b ∈ B, if (a + b + c) % M = m then 1 else 0 :=
+    Finset.sum_congr rfl fun a _ => Finset.sum_comm
+  rw [h1, Finset.sum_comm]
+  refine Finset.sum_congr rfl fun c _ => ?_
+  rw [Finset.card_filter, Finset.sum_product]
+  refine Finset.sum_congr rfl fun a _ => Finset.sum_congr rfl fun b _ => ?_
+  simp only [c15_add_mod_eq_iff hM hm]
+
+lemma c15_dft_mul_three (A B C : Finset ℕ) (M ξ : ℕ) :
+    c14_dft A M ξ * c14_dft B M ξ * c14_dft C M ξ =
+      ∑ t ∈ (A ×ˢ B) ×ˢ C,
+        c14_dftPhase M (((t.1.1 + t.1.2 + t.2 : ℕ) : ℤ) * (ξ : ℤ)) := by
+  unfold c14_dft
+  rw [Finset.sum_product, Finset.sum_product, Finset.sum_mul, Finset.sum_mul]
+  refine Finset.sum_congr rfl fun a _ => ?_
+  rw [mul_assoc, Finset.sum_mul, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun b _ => ?_
+  rw [Finset.mul_sum, Finset.mul_sum]
+  refine Finset.sum_congr rfl fun c _ => ?_
+  push_cast
+  rw [add_mul, add_mul, c14_dftPhase_add, c14_dftPhase_add, mul_assoc]
+
+lemma c15_dft_conj_mul_three (A B C : Finset ℕ) (M ξ : ℕ) :
+    starRingEnd ℂ (c14_dft A M ξ * c14_dft B M ξ * c14_dft C M ξ) =
+      ∑ u ∈ (A ×ˢ B) ×ˢ C,
+        c14_dftPhase M (-(((u.1.1 + u.1.2 + u.2 : ℕ) : ℤ) * (ξ : ℤ))) := by
+  rw [c15_dft_mul_three, map_sum]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  exact (c14_dftPhase_neg M _).symm
+
+lemma c15_cyclicCrossEnergy3_eq_sum_pairs (A B C : Finset ℕ) {M : ℕ} (hM : 0 < M) :
+    c15_cyclicCrossEnergy3 A B C M =
+      ∑ t ∈ (A ×ˢ B) ×ˢ C, ∑ u ∈ (A ×ˢ B) ×ˢ C,
+        if (t.1.1 + t.1.2 + t.2) % M = (u.1.1 + u.1.2 + u.2) % M then 1 else 0 := by
+  unfold c15_cyclicCrossEnergy3 c15_cyclicRep3
+  have hsq : ∀ m : ℕ,
+      ((((A ×ˢ B) ×ˢ C).filter fun t => (t.1.1 + t.1.2 + t.2) % M = m).card) ^ 2 =
+        ∑ t ∈ (A ×ˢ B) ×ˢ C, ∑ u ∈ (A ×ˢ B) ×ˢ C,
+          if (t.1.1 + t.1.2 + t.2) % M = m ∧ (u.1.1 + u.1.2 + u.2) % M = m then 1 else 0 := by
+    intro m
+    rw [sq, Finset.card_filter, Finset.sum_mul]
+    refine Finset.sum_congr rfl fun t _ => ?_
+    rw [Finset.mul_sum]
+    refine Finset.sum_congr rfl fun u _ => ?_
+    by_cases ht : (t.1.1 + t.1.2 + t.2) % M = m <;>
+    by_cases hu : (u.1.1 + u.1.2 + u.2) % M = m <;>
+    simp only [ht, hu, and_self, and_true, and_false, ite_true, ite_false, mul_one, mul_zero,
+      zero_mul]
+  simp only [hsq]
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun t _ => ?_
+  rw [Finset.sum_comm]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  by_cases heq : (t.1.1 + t.1.2 + t.2) % M = (u.1.1 + u.1.2 + u.2) % M
+  · simp only [heq, and_self, ite_true]
+    rw [Finset.sum_ite_eq (Finset.range M) ((u.1.1 + u.1.2 + u.2) % M)]
+    simp only [Finset.mem_range, Nat.mod_lt _ hM, ite_true]
+  · simp only [heq, ite_false]
+    refine Finset.sum_eq_zero fun m _ => ?_
+    have hnot : ¬((t.1.1 + t.1.2 + t.2) % M = m ∧ (u.1.1 + u.1.2 + u.2) % M = m) := by
+      rintro ⟨h1, h2⟩
+      exact heq (h1.trans h2.symm)
+    simp only [hnot, ite_false]
+
+lemma c15_cyclicCrossEnergy3_le_card_sq_mul_energy2 (A B C : Finset ℕ) {M : ℕ} (hM : 0 < M) :
+    c15_cyclicCrossEnergy3 A B C M ≤
+      C.card ^ 2 * ∑ s ∈ Finset.range M,
+        ((A ×ˢ B).filter fun p => (p.1 + p.2) % M = s).card ^ 2 := by
+  unfold c15_cyclicCrossEnergy3
+  let g : ℕ → ℕ := fun s => ((A ×ˢ B).filter fun p => (p.1 + p.2) % M = s).card
+  change ∑ m ∈ Finset.range M, (c15_cyclicRep3 A B C M m) ^ 2 ≤
+    C.card ^ 2 * ∑ s ∈ Finset.range M, (g s) ^ 2
+  have h1 : ∑ m ∈ Finset.range M, (c15_cyclicRep3 A B C M m) ^ 2 ≤
+      ∑ m ∈ Finset.range M, C.card * ∑ c ∈ C, (g ((m + M - c % M) % M)) ^ 2 := by
+    refine Finset.sum_le_sum fun m hm => ?_
+    rw [c15_cyclicRep3_eq_sum_pair A B C hM (Finset.mem_range.mp hm)]
+    exact c13_sq_sum_le_card_mul_sum_sq_nat C (fun c => g ((m + M - c % M) % M))
+  have h2 : ∑ m ∈ Finset.range M, C.card * ∑ c ∈ C, (g ((m + M - c % M) % M)) ^ 2 =
+      C.card * ∑ c ∈ C, ∑ m ∈ Finset.range M, (g ((m + M - c % M) % M)) ^ 2 := by
+    rw [← Finset.mul_sum, Finset.sum_comm]
+  have h3 : (∑ c ∈ C, ∑ m ∈ Finset.range M, (g ((m + M - c % M) % M)) ^ 2) =
+      ∑ _c ∈ C, ∑ s ∈ Finset.range M, (g s) ^ 2 :=
+    Finset.sum_congr rfl fun c _ => c15_sum_range_shift_sub hM c (fun s => (g s) ^ 2)
+  rw [h2, h3, Finset.sum_const, smul_eq_mul] at h1
+  calc
+    ∑ m ∈ Finset.range M, (c15_cyclicRep3 A B C M m) ^ 2
+        ≤ C.card * (C.card * ∑ s ∈ Finset.range M, (g s) ^ 2) := h1
+    _ = C.card ^ 2 * ∑ s ∈ Finset.range M, (g s) ^ 2 := by ring
+
+lemma c15_sum_cyclicRep3 (A B C : Finset ℕ) {M : ℕ} (hM : 0 < M) :
+    ∑ m ∈ Finset.range M, c15_cyclicRep3 A B C M m = A.card * B.card * C.card := by
+  simp only [c15_cyclicRep3_eq_sum]
+  rw [Finset.sum_comm]
+  trans ∑ a ∈ A, ∑ b ∈ B, ∑ c ∈ C, ∑ m ∈ Finset.range M, if (a + b + c) % M = m then 1 else 0
+  · refine Finset.sum_congr rfl fun a _ => ?_
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl fun b _ => ?_
+    rw [Finset.sum_comm]
+  · have hinner : ∀ a b c : ℕ,
+        (∑ m ∈ Finset.range M, if (a + b + c) % M = m then 1 else 0) = 1 := fun a b c => by
+      rw [Finset.sum_ite_eq (Finset.range M) ((a + b + c) % M)]
+      simp only [Finset.mem_range, Nat.mod_lt _ hM, ite_true]
+    simp only [hinner, Finset.sum_const, smul_eq_mul, mul_one]
+    ring
+
+lemma c15_cyclicRep3_mono {A1 A2 B1 B2 C1 C2 : Finset ℕ} (hA : A1 ⊆ A2) (hB : B1 ⊆ B2)
+    (hC : C1 ⊆ C2) (M m : ℕ) :
+    c15_cyclicRep3 A1 B1 C1 M m ≤ c15_cyclicRep3 A2 B2 C2 M m := by
+  unfold c15_cyclicRep3
+  refine Finset.card_le_card (Finset.filter_subset_filter _ ?_)
+  exact Finset.product_subset_product (Finset.product_subset_product hA hB) hC
+
+lemma c15_dft_at_zero (A : Finset ℕ) {M : ℕ} (hM : 0 < M) :
+    c14_dft A M 0 = (A.card : ℂ) := by
+  unfold c14_dft
+  have h0 : c14_dftPhase M 0 = 1 := (c14_dftPhase_eq_one_iff hM 0).mpr (dvd_zero _)
+  simp only [Nat.cast_zero, mul_zero, h0, Finset.sum_const, nsmul_eq_mul, mul_one]
+
+lemma c15_dft_singleton_zero {M : ℕ} (hM : 0 < M) (ξ : ℕ) :
+    c14_dft {0} M ξ = 1 := by
+  unfold c14_dft
+  have h0 : c14_dftPhase M 0 = 1 := (c14_dftPhase_eq_one_iff hM 0).mpr (dvd_zero _)
+  simp only [Finset.sum_singleton, Nat.cast_zero, zero_mul, h0]
