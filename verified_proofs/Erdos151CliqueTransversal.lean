@@ -1,26 +1,17 @@
 import Mathlib
 
 /-!
-# Erdős Problem #151 — Clique Transversal Bounds Beyond `√(2n)` & Witness-Partition Edge-Clearing
+# Erdős Problem #151 — Clique Transversal Bounds Beyond `√(2n)`, Pure-`ℕ` Shearer 1995 `H(n) = Ω(√(n log₂ n))`, `K₄`-Free `ω(√n)` & Exact Ramsey Closures (`n ≤ 22`, `26`, `27`, `H(35) ≤ 8`)
 
-Standalone, Mathlib-only Lean 4 formalization of **138 kernel-verified declarations**
+Standalone, Mathlib-only Lean 4 formalization of **420 kernel-verified declarations**
 (`0 sorry`, `0 native_decide`, standard axioms `[propext, Classical.choice, Quot.sound]` only)
-proved during the 2-tranche (`10`-cycle) autonomous `proof_harness` campaign on **Erdős Problem #151**
-(Erdős–Gallai–Tuza 1992).
+proved across `26` autonomous proving cycles on **Erdős Problem #151** (Erdős–Gallai–Tuza 1992).
 
-## Headline Verified Theorems Included
-- **Exact Triangle-Free Closure:** `c2_cliqueTransversal_triangleFree_le` (`τ_C(G) ≤ n - H(n)` for every triangle-free graph `G`).
-- **Erdős–Gallai–Tuza (1992) `√(2n)` + Parity Refinement:** `c2_egt_sqrt_bound` and `c2_egt_parity_bound`.
-- **Beyond the Classical `√(2n)` Ceiling:** `c9_complement_set_beats_sqrt` and
-  `c9_complement_set_beats_sqrt_real` (`τ_C(G) ≤ n - (√2 + 10⁻⁴)√n` for all `n ≥ 10⁶`),
-  powered by rational Shearer bounds (`c7_ratShearer_*`) and max-codegree independence (`c8_indep_ge_of_maxCodegree`).
-- **Witness-Partition Edge-Clearing Primitive:** `c6_witnessPartition_noBigMaxClique` (strictly subsuming independent sets, neighborhoods, and `SafeRest`).
-- **Exact Small-`n` Closures & Clebsch Graph:** `c2_target_of_n_le_thirteen` (all graphs on `n ≤ 13`),
-  `c10_toy_n18_cliqueTransversal_le_sub_H` (`n = 18`, first non-EGT size), and `c10_clebschGraph_triangleFree`.
-
-> **Honest Status:** The full Erdős #151 conjecture `τ_C(G) ≤ n - H(n)` remains open — on `K₄`-free
-> graphs it unconditionally implies the open Erdős–Rogers lower bound `f_{3,4}(n) ≥ H(n) = Ω(√(n ln n))`.
-> All 138 partial theorems below are unconditionally proved in Lean 4 against Mathlib only.
+## Headline Verified Theorems Included (100% Mathlib-Only, `0 sorry`)
+- **Exact Triangle-Free Closure & EGT `√(2n)` + Parity:** `c2_cliqueTransversal_triangleFree_le`, `c2_egt_sqrt_bound`, `c2_egt_parity_bound`.
+- **Universal Beyond-`√(2n)` & Witness-Partition Edge-Clearing:** `c6_witnessPartition_noBigMaxClique`, `c9_complement_set_beats_sqrt`, `c9_complement_set_beats_sqrt_real`, `c23_complement_set_beats_sqrt_eventually`.
+- **Pure-`ℕ` Shearer (1995) & `ω(√n)` Capstone:** `c18_H_ge_sqrt_log` (`H(n) = Ω(√(n log₂ n))`), `c17_c4Free_cliqueTransversal_beats_sqrt_classical`, `c17_k4Free_exists_noBigMaxClique_triFree_beats_sqrt` (`K₄`-free `ω(√n)`), and `c18_omega_sqrt_capstone`.
+- **Kernel-Verified Bitmask Ramsey Engine & Exact Small-`n` Closures:** `c20_target_of_n_le_twentytwo` (complete closure for all `n ≤ 22`), `c21_target_of_n_26_27` (via `R(3,8) > 27`), `c21_target_of_n_le_27`, `c26_H_thirtyseven_le_nine`, `c26_H_seventy_le_sixteen`, and `c26_target_of_open_gap_ecc2_clean`.
 -/
 
 set_option linter.unusedVariables false
@@ -43,8 +34,10 @@ noncomputable def cliqueTransversalNumber {V : Type*} (G : SimpleGraph V) : ℕ 
 noncomputable def H (n : ℕ) : ℕ :=
   sSup {k | ∀ (G : SimpleGraph (Fin n)), G.CliqueFree 3 → ∃ s, G.IsNIndepSet k s}
 
-end Erdos151
+abbrev Target : Prop :=
+  ∀ (n : ℕ) (G : SimpleGraph (Fin n)), cliqueTransversalNumber G ≤ n - H n
 
+end Erdos151
 
 lemma c1_H_zero_mem (n : ℕ) :
     0 ∈ {k | ∀ (G : SimpleGraph (Fin n)), G.CliqueFree 3 → ∃ s, G.IsNIndepSet k s} := by
@@ -2978,3 +2971,4014 @@ lemma c9_logShearer_ode {t : ℝ} (ht : 0 ≤ t) :
   have hmul : (3 * t + 1) * Real.log (t + 1) ≤ (3 * t + 1) * t :=
     mul_le_mul_of_nonneg_left hlog_le (by linarith)
   nlinarith [sq_nonneg t]
+
+lemma c11_edgeless_identities {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (Y : Finset (Fin n)) (hY : ∀ x ∈ Y, ∀ y ∈ Y, ¬ G.Adj x y) :
+    c10_Z G Y = 2 ^ Y.card ∧ 2 * c10_sumCard G Y = Y.card * 2 ^ Y.card := by
+  have hEq : c10_indepSets G Y = Y.powerset := by
+    ext I
+    rw [c10_mem_indepSets, Finset.mem_powerset]
+    constructor
+    · exact fun h => h.1
+    · intro hsub
+      refine ⟨hsub, fun x hx y hy _ => hY x (hsub hx) y (hsub hy)⟩
+  have hZ : c10_Z G Y = 2 ^ Y.card := by
+    change (c10_indepSets G Y).card = 2 ^ Y.card
+    rw [hEq, Finset.card_powerset]
+  have hbij : ∑ I ∈ Y.powerset, I.card = ∑ I ∈ Y.powerset, (Y \ I).card := by
+    refine Finset.sum_bij (fun I _ => Y \ I) ?_ ?_ ?_ ?_
+    · intro I _
+      exact Finset.mem_powerset.mpr Finset.sdiff_subset
+    · intro I1 hI1 I2 hI2 h
+      have h1 := Finset.sdiff_sdiff_eq_self (Finset.mem_powerset.mp hI1)
+      have h2 := Finset.sdiff_sdiff_eq_self (Finset.mem_powerset.mp hI2)
+      rw [← h1, ← h2, h]
+    · intro I hI
+      refine ⟨Y \ I, Finset.mem_powerset.mpr Finset.sdiff_subset, ?_⟩
+      exact Finset.sdiff_sdiff_eq_self (Finset.mem_powerset.mp hI)
+    · intro I hI
+      rw [Finset.sdiff_sdiff_eq_self (Finset.mem_powerset.mp hI)]
+  have hpair : ∑ I ∈ Y.powerset, I.card + ∑ I ∈ Y.powerset, (Y \ I).card = Y.card * 2 ^ Y.card := by
+    rw [← Finset.sum_add_distrib]
+    have hpt : ∀ I ∈ Y.powerset, I.card + (Y \ I).card = Y.card := by
+      intro I hI
+      rw [Nat.add_comm]
+      exact Finset.card_sdiff_add_card_eq_card (Finset.mem_powerset.mp hI)
+    rw [Finset.sum_congr rfl hpt, Finset.sum_const, Finset.card_powerset, smul_eq_mul, Nat.mul_comm]
+  have hsum : 2 * c10_sumCard G Y = Y.card * 2 ^ Y.card := by
+    change 2 * ∑ I ∈ c10_indepSets G Y, I.card = Y.card * 2 ^ Y.card
+    rw [hEq]
+    omega
+  exact ⟨hZ, hsum⟩
+
+lemma c11_clebsch_adj_iff (x y : Fin 16) :
+    c9_clebschGraph.Adj x y ↔ c9_clebschGen (x.val ^^^ y.val) = true := by
+  rfl
+
+lemma c11_clebsch_P3_nonadj_one (a : Fin 16) (ha : a ∈ c9_clebschP3) :
+    (c9_clebschP2.filter (fun y => !(c9_clebschGen (a.val ^^^ y.val)))).card ≤ 3 := by
+  revert a ha
+  decide
+
+lemma c11_clebsch_P3_nonadj_two (a b : Fin 16) (ha : a ∈ c9_clebschP3) (hb : b ∈ c9_clebschP3)
+    (hab : a ≠ b) :
+    (c9_clebschP2.filter (fun y => !(c9_clebschGen (a.val ^^^ y.val)) && !(c9_clebschGen (b.val ^^^ y.val)))).card ≤ 1 := by
+  revert a b ha hb hab
+  decide
+
+lemma c11_clebsch_P3_nonadj_three (a b c : Fin 16)
+    (ha : a ∈ c9_clebschP3) (hb : b ∈ c9_clebschP3) (hc : c ∈ c9_clebschP3)
+    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c) :
+    ∀ y ∈ c9_clebschP2,
+      c9_clebschGen (a.val ^^^ y.val) = true ∨
+      c9_clebschGen (b.val ^^^ y.val) = true ∨
+      c9_clebschGen (c.val ^^^ y.val) = true := by
+  revert a b c ha hb hc hab hac hbc
+  decide
+
+lemma c11_clebsch_P2_indep_le_three (S : Finset (Fin 16)) (hsub : S ⊆ c9_clebschP2)
+    (hind : c9_clebschGraph.IsIndepSet (S : Set (Fin 16))) : S.card ≤ 3 := by
+  have hpair : ∀ (x y : Fin 16), c9_clebschGen (x.val ^^^ y.val) = true → x ∈ S → y ∈ S → False := by
+    intro x y hxy hx hy
+    have hadj : c9_clebschGraph.Adj x y := (c11_clebsch_adj_iff x y).mpr hxy
+    exact hind hx hy (c9_clebschGraph.ne_of_adj hadj) hadj
+  have hpair_card : ∀ (a b : Fin 16), c9_clebschGen (a.val ^^^ b.val) = true →
+      (S ∩ ({a, b} : Finset (Fin 16))).card ≤ 1 := by
+    intro a b hab
+    by_contra h
+    have hne : a ≠ b := c9_clebschGraph.ne_of_adj ((c11_clebsch_adj_iff a b).mpr hab)
+    have h2 : (S ∩ ({a, b} : Finset (Fin 16))).card = 2 := by
+      have hle : (S ∩ ({a, b} : Finset (Fin 16))).card ≤ ({a, b} : Finset (Fin 16)).card :=
+        Finset.card_le_card Finset.inter_subset_right
+      rw [Finset.card_pair hne] at hle
+      omega
+    have heq : S ∩ ({a, b} : Finset (Fin 16)) = {a, b} :=
+      Finset.eq_of_subset_of_card_le Finset.inter_subset_right (by rw [h2, Finset.card_pair hne])
+    have ha : a ∈ S := (Finset.mem_inter.mp (by rw [heq]; exact Finset.mem_insert_self a {b})).1
+    have hb : b ∈ S := (Finset.mem_inter.mp (by rw [heq]; exact Finset.mem_insert_of_mem (Finset.mem_singleton_self b))).1
+    exact hpair a b hab ha hb
+  have h1 : (S ∩ ({3, 12} : Finset (Fin 16))).card ≤ 1 := hpair_card 3 12 (by decide)
+  have h2 : (S ∩ ({5, 10} : Finset (Fin 16))).card ≤ 1 := hpair_card 5 10 (by decide)
+  have h3 : (S ∩ ({6, 9} : Finset (Fin 16))).card ≤ 1 := hpair_card 6 9 (by decide)
+  have hcov : c9_clebschP2 ⊆ ({3, 12} : Finset (Fin 16)) ∪ ({5, 10} : Finset (Fin 16)) ∪ ({6, 9} : Finset (Fin 16)) := by
+    decide
+  have hSsub : S ⊆ (S ∩ {3, 12}) ∪ (S ∩ {5, 10}) ∪ (S ∩ {6, 9}) := by
+    intro x hx
+    have hx2 := hcov (hsub hx)
+    simp only [Finset.mem_union, Finset.mem_inter] at hx2 ⊢
+    rcases hx2 with (h | h) | h
+    · exact Or.inl (Or.inl ⟨hx, h⟩)
+    · exact Or.inl (Or.inr ⟨hx, h⟩)
+    · exact Or.inr ⟨hx, h⟩
+  calc S.card
+      ≤ ((S ∩ {3, 12}) ∪ (S ∩ {5, 10}) ∪ (S ∩ {6, 9})).card := Finset.card_le_card hSsub
+    _ ≤ ((S ∩ {3, 12}) ∪ (S ∩ {5, 10})).card + (S ∩ {6, 9}).card := Finset.card_union_le _ _
+    _ ≤ (S ∩ {3, 12}).card + (S ∩ {5, 10}).card + (S ∩ {6, 9}).card :=
+        Nat.add_le_add_right (Finset.card_union_le _ _) _
+    _ ≤ 3 := by omega
+
+lemma c11_clebschShift_self (u : Fin 16) : c10_clebschShift u u = 0 := by
+  revert u
+  decide
+
+lemma c12_clebsch_indep_le_five_of_zero (I : Finset (Fin 16))
+    (hI : c9_clebschGraph.IsIndepSet (I : Set (Fin 16)))
+    (h0 : (0 : Fin 16) ∈ I) : I.card ≤ 5 := by
+  let J : Finset (Fin 16) := I.erase 0
+  have hJcard : J.card + 1 = I.card := Finset.card_erase_add_one h0
+  let J2 : Finset (Fin 16) := J ∩ c9_clebschP2
+  let J3 : Finset (Fin 16) := J ∩ c9_clebschP3
+  have hJsub : J ⊆ J2 ∪ J3 := by
+    intro x hx
+    have hx0 : x ≠ 0 := (Finset.mem_erase.mp hx).1
+    have hxI : x ∈ I := (Finset.mem_erase.mp hx).2
+    have hnadj : ¬ c9_clebschGraph.Adj 0 x := hI h0 hxI hx0.symm
+    have hmem : x ∈ c9_clebschP2 ∪ c9_clebschP3 := c10_clebsch_nonadj_zero x hx0 hnadj
+    rcases Finset.mem_union.mp hmem with h2 | h3
+    · exact Finset.mem_union_left _ (Finset.mem_inter.mpr ⟨hx, h2⟩)
+    · exact Finset.mem_union_right _ (Finset.mem_inter.mpr ⟨hx, h3⟩)
+  have hJ_le : J.card ≤ J2.card + J3.card :=
+    (Finset.card_le_card hJsub).trans (Finset.card_union_le J2 J3)
+  have hJ2_subI : J2 ⊆ I :=
+    (Finset.inter_subset_left.trans (Finset.erase_subset 0 I))
+  have hJ3_subI : J3 ⊆ I :=
+    (Finset.inter_subset_left.trans (Finset.erase_subset 0 I))
+  have hJ2_ind : c9_clebschGraph.IsIndepSet (J2 : Set (Fin 16)) := by
+    intro x hx y hy hxy
+    exact hI (hJ2_subI hx) (hJ2_subI hy) hxy
+  have hJ2_le3 : J2.card ≤ 3 :=
+    c11_clebsch_P2_indep_le_three J2 Finset.inter_subset_right hJ2_ind
+  have hP3_card : c9_clebschP3.card ≤ 4 := by decide
+  have hJ3_le4 : J3.card ≤ 4 :=
+    (Finset.card_le_card Finset.inter_subset_right).trans hP3_card
+  have hdisj : Disjoint c9_clebschP2 c9_clebschP3 := by decide
+  by_cases h3_le1 : J3.card ≤ 1
+  · omega
+  · by_cases h3_eq2 : J3.card = 2
+    · rcases Finset.card_eq_two.mp h3_eq2 with ⟨a, b, hab, hJ3eq⟩
+      have ha3 : a ∈ J3 := by rw [hJ3eq]; simp
+      have hb3 : b ∈ J3 := by rw [hJ3eq]; simp
+      have haP3 : a ∈ c9_clebschP3 := (Finset.mem_inter.mp ha3).2
+      have hbP3 : b ∈ c9_clebschP3 := (Finset.mem_inter.mp hb3).2
+      have hJ2_subF : J2 ⊆ c9_clebschP2.filter
+          (fun y => !(c9_clebschGen (a.val ^^^ y.val)) && !(c9_clebschGen (b.val ^^^ y.val))) := by
+        intro y hy
+        have hyP2 : y ∈ c9_clebschP2 := (Finset.mem_inter.mp hy).2
+        have hay : a ≠ y := fun h => Finset.disjoint_left.mp hdisj hyP2 (h ▸ haP3)
+        have hby : b ≠ y := fun h => Finset.disjoint_left.mp hdisj hyP2 (h ▸ hbP3)
+        have hna : ¬ c9_clebschGraph.Adj a y := hI (hJ3_subI ha3) (hJ2_subI hy) hay
+        have hnb : ¬ c9_clebschGraph.Adj b y := hI (hJ3_subI hb3) (hJ2_subI hy) hby
+        have hga : c9_clebschGen (a.val ^^^ y.val) = false :=
+          Bool.eq_false_iff.mpr (fun h => hna ((c11_clebsch_adj_iff a y).mpr h))
+        have hgb : c9_clebschGen (b.val ^^^ y.val) = false :=
+          Bool.eq_false_iff.mpr (fun h => hnb ((c11_clebsch_adj_iff b y).mpr h))
+        exact Finset.mem_filter.mpr ⟨hyP2, by simp only [hga, hgb]; rfl⟩
+      have hJ2_le2 : J2.card ≤ 2 :=
+        (Finset.card_le_card hJ2_subF).trans (by
+          have h := c11_clebsch_P3_nonadj_two a b haP3 hbP3 hab
+          omega)
+      omega
+    · have h2lt : 2 < J3.card := by omega
+      rcases Finset.two_lt_card.mp h2lt with ⟨a, ha3, b, hb3, c, hc3, hab, hac, hbc⟩
+      have haP3 : a ∈ c9_clebschP3 := (Finset.mem_inter.mp ha3).2
+      have hbP3 : b ∈ c9_clebschP3 := (Finset.mem_inter.mp hb3).2
+      have hcP3 : c ∈ c9_clebschP3 := (Finset.mem_inter.mp hc3).2
+      have hJ2_empty : J2 = ∅ := by
+        rw [Finset.eq_empty_iff_forall_notMem]
+        intro y hy
+        have hyP2 : y ∈ c9_clebschP2 := (Finset.mem_inter.mp hy).2
+        have hay : a ≠ y := fun h => Finset.disjoint_left.mp hdisj hyP2 (h ▸ haP3)
+        have hby : b ≠ y := fun h => Finset.disjoint_left.mp hdisj hyP2 (h ▸ hbP3)
+        have hcy : c ≠ y := fun h => Finset.disjoint_left.mp hdisj hyP2 (h ▸ hcP3)
+        have hna : ¬ c9_clebschGraph.Adj a y := hI (hJ3_subI ha3) (hJ2_subI hy) hay
+        have hnb : ¬ c9_clebschGraph.Adj b y := hI (hJ3_subI hb3) (hJ2_subI hy) hby
+        have hnc : ¬ c9_clebschGraph.Adj c y := hI (hJ3_subI hc3) (hJ2_subI hy) hcy
+        rcases c11_clebsch_P3_nonadj_three a b c haP3 hbP3 hcP3 hab hac hbc y hyP2 with h | h | h
+        · exact hna ((c11_clebsch_adj_iff a y).mpr h)
+        · exact hnb ((c11_clebsch_adj_iff b y).mpr h)
+        · exact hnc ((c11_clebsch_adj_iff c y).mpr h)
+      have hJ2_zero : J2.card = 0 := by rw [hJ2_empty]; rfl
+      omega
+
+lemma c12_clebschGraph_indep_le_five (I : Finset (Fin 16))
+    (hI : c9_clebschGraph.IsIndepSet (I : Set (Fin 16))) : I.card ≤ 5 := by
+  rcases I.eq_empty_or_nonempty with rfl | ⟨u, hu⟩
+  · simp
+  · let f : Fin 16 → Fin 16 := c10_clebschShift u
+    have hfinj : Function.Injective f := by
+      intro x y hxy
+      have := congrArg f hxy
+      simpa only [f, c10_clebschShift_invol] using this
+    let I' : Finset (Fin 16) := I.image f
+    have hcard : I'.card = I.card := Finset.card_image_of_injective I hfinj
+    have h0 : (0 : Fin 16) ∈ I' := by
+      rw [← c11_clebschShift_self u]
+      exact Finset.mem_image_of_mem f hu
+    have hI' : c9_clebschGraph.IsIndepSet (I' : Set (Fin 16)) := by
+      intro x hx y hy hxy
+      rcases Finset.mem_image.mp (Finset.mem_coe.mp hx) with ⟨a, ha, rfl⟩
+      rcases Finset.mem_image.mp (Finset.mem_coe.mp hy) with ⟨b, hb, rfl⟩
+      have hab : a ≠ b := fun h => hxy (congrArg f h)
+      rw [c10_clebschShift_adj]
+      exact hI ha hb hab
+    rw [← hcard]
+    exact c12_clebsch_indep_le_five_of_zero I' hI' h0
+
+lemma c12_sum_choose_le_pow (m t : ℕ) :
+    (∑ j ∈ Finset.range (t + 1), m.choose j) ≤ (m + 1) ^ t := by
+  rw [add_pow]
+  apply Finset.sum_le_sum
+  intro j hj
+  have hjt : j ≤ t := Nat.lt_succ_iff.mp (Finset.mem_range.mp hj)
+  have h1 : m.choose j ≤ m ^ j := by
+    have hfac : 1 ≤ j.factorial := Nat.factorial_pos j
+    have hmul : m.choose j ≤ j.factorial * m.choose j := Nat.le_mul_of_pos_left _ hfac
+    rw [← Nat.descFactorial_eq_factorial_mul_choose] at hmul
+    exact hmul.trans (Nat.descFactorial_le_pow m j)
+  have h2 : 1 ≤ t.choose j := Nat.choose_pos hjt
+  calc m.choose j ≤ m ^ j := h1
+    _ = m ^ j * 1 ^ (t - j) * 1 := by simp
+    _ ≤ m ^ j * 1 ^ (t - j) * t.choose j := Nat.mul_le_mul_left _ h2
+
+lemma c12_H_sixteen_le : Erdos151.H 16 ≤ 5 := by
+  unfold Erdos151.H
+  apply csSup_le'
+  intro k hk
+  rcases hk c9_clebschGraph c10_clebschGraph_triangleFree with ⟨s, hs⟩
+  have hle : s.card ≤ 5 := c12_clebschGraph_indep_le_five s hs.isIndepSet
+  have hcard : s.card = k := hs.card_eq
+  omega
+
+lemma c12_target_of_n_le_sixteen (n : ℕ) (hn : n ≤ 16) (G : SimpleGraph (Fin n)) :
+    Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  by_cases h13 : n ≤ 13
+  · exact c2_target_of_n_le_thirteen n h13 G
+  · have hHn5 : Erdos151.H n ≤ 5 := (c4_H_mono hn).trans c12_H_sixteen_le
+    have hEGT : Erdos151.cliqueTransversalNumber G ≤ n - 5 :=
+      c2_egt_parity_bound (n := n) (k := 5) (by omega) (by omega) G
+    omega
+
+def c12_OpenCoreProp : Prop :=
+  ∀ (n : ℕ) (G : SimpleGraph (Fin n)), 17 ≤ n → n ≠ 18 → ¬ G.CliqueFree 3 →
+    (∀ (v : Fin n) (S : Finset (Fin n)), (∀ u ∈ S, G.Adj v u) → S.card < Erdos151.H n) →
+    ∃ S : Finset (Fin n), Erdos151.H n ≤ S.card ∧ c1_NoBigMaxClique G S
+
+lemma c12_target_of_open_gap (h_gap : c12_OpenCoreProp) :
+    ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+      Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  classical
+  intro n G
+  by_cases h16 : n ≤ 16
+  · exact c12_target_of_n_le_sixteen n h16 G
+  · by_cases h18 : n = 18
+    · subst h18
+      exact c10_toy_n18_cliqueTransversal_le_sub_H G
+    · by_cases htf : G.CliqueFree 3
+      · exact c2_cliqueTransversal_triangleFree_le n G htf
+      · by_cases hdeg : ∃ (v : Fin n) (S : Finset (Fin n)),
+            (∀ u ∈ S, G.Adj v u) ∧ Erdos151.H n ≤ S.card
+        · rcases hdeg with ⟨v, S, hSadj, hScard⟩
+          exact c5_target_of_complement_set_ge_H G
+            ⟨S, c5_noBigMaxClique_subset_nhd G v S hSadj, hScard⟩
+        · have hlow : ∀ (v : Fin n) (S : Finset (Fin n)),
+              (∀ u ∈ S, G.Adj v u) → S.card < Erdos151.H n := by
+            intro v S hSadj
+            by_contra hge
+            exact hdeg ⟨v, S, hSadj, Nat.le_of_not_lt hge⟩
+          rcases h_gap n G (by omega) h18 htf hlow with ⟨S, hScard, hSno⟩
+          exact c5_target_of_complement_set_ge_H G ⟨S, hSno, hScard⟩
+
+lemma c12_bernoulli_step (M t : ℕ) (hM : 2 * (t * t) < M) :
+    (M + t) ^ t < 2 * M ^ t := by
+  have haux : ∀ k : ℕ, k * t ≤ M → (M + t) ^ k * (M - k * t) ≤ M ^ k * M := by
+    intro k
+    induction k with
+    | zero =>
+      intro _
+      simp
+    | succ k ih =>
+      intro hk
+      have hk' : k * t ≤ M := by
+        have : k * t ≤ (k + 1) * t := Nat.mul_le_mul_right t (Nat.le_succ k)
+        omega
+      have hsub : M - k * t = (M - (k + 1) * t) + t := by
+        have : (k + 1) * t = k * t + t := Nat.succ_mul k t
+        omega
+      have ha : M - (k + 1) * t ≤ M := Nat.sub_le M _
+      have hstep : (M + t) * (M - (k + 1) * t) ≤ M * (M - k * t) := by
+        rw [hsub, Nat.add_mul, Nat.mul_add]
+        have hta : t * (M - (k + 1) * t) ≤ M * t := by
+          rw [Nat.mul_comm M t]
+          exact Nat.mul_le_mul_left t ha
+        omega
+      calc (M + t) ^ (k + 1) * (M - (k + 1) * t)
+          = (M + t) ^ k * ((M + t) * (M - (k + 1) * t)) := by rw [pow_succ, mul_assoc]
+        _ ≤ (M + t) ^ k * (M * (M - k * t)) := Nat.mul_le_mul_left _ hstep
+        _ = M * ((M + t) ^ k * (M - k * t)) := by rw [← mul_assoc, mul_comm ((M + t) ^ k) M, mul_assoc]
+        _ ≤ M * (M ^ k * M) := Nat.mul_le_mul_left M (ih hk')
+        _ = M ^ (k + 1) * M := by rw [pow_succ, ← mul_assoc, mul_comm M (M ^ k), mul_assoc]
+  have htt : t * t ≤ M := by omega
+  have hmain := haux t htt
+  have hMpos : 0 < M := by omega
+  have hMlt : M < 2 * (M - t * t) := by omega
+  have hpow_pos : 0 < (M + t) ^ t := Nat.pos_of_ne_zero (by positivity)
+  have hlt : (M + t) ^ t * M < 2 * M ^ t * M := by
+    calc (M + t) ^ t * M
+        < (M + t) ^ t * (2 * (M - t * t)) := Nat.mul_lt_mul_of_pos_left hMlt hpow_pos
+      _ = 2 * ((M + t) ^ t * (M - t * t)) := by rw [← mul_assoc, mul_comm ((M + t) ^ t) 2, mul_assoc]
+      _ ≤ 2 * (M ^ t * M) := Nat.mul_le_mul_left 2 hmain
+      _ = 2 * M ^ t * M := by rw [mul_assoc]
+  exact Nat.lt_of_mul_lt_mul_right hlt
+
+lemma c12_pow_two_gt_shearer (t r L : ℕ) (hr : 5 ≤ r) (ht1 : 1 ≤ t)
+    (htr : t ≤ 2 ^ r) (hL : 4 * t * r ≤ L) :
+    2 * ((2 + L) * t + 1) ^ t < 2 ^ L := by
+  induction L, hL using Nat.le_induction with
+  | base =>
+    have h1 : (2 + 4 * t * r) * t + 1 ≤ 8 * r * t * t := by
+      have hrt : 5 * t ≤ r * t := Nat.mul_le_mul_right t hr
+      have hrtt : r * t ≤ r * t * t := Nat.le_mul_of_pos_right _ ht1
+      have heq1 : (2 + 4 * t * r) * t + 1 = 2 * t + 1 + 4 * (r * t * t) := by ring
+      have heq2 : 8 * r * t * t = 4 * (r * t * t) + 4 * (r * t * t) := by ring
+      omega
+    have hr2 : r ≤ 2 ^ r := Nat.lt_two_pow_self.le
+    have h2 : 8 * r * t * t ≤ 2 ^ (3 * r + 3) := by
+      have h8 : (8 : ℕ) = 2 ^ 3 := by decide
+      have hprod : 2 ^ 3 * r * t * t ≤ 2 ^ 3 * 2 ^ r * 2 ^ r * 2 ^ r := by
+        have ha : 2 ^ 3 * r ≤ 2 ^ 3 * 2 ^ r := Nat.mul_le_mul_left _ hr2
+        have hb : 2 ^ 3 * r * t ≤ 2 ^ 3 * 2 ^ r * 2 ^ r := Nat.mul_le_mul ha htr
+        exact Nat.mul_le_mul hb htr
+      have hexp : 2 ^ 3 * 2 ^ r * 2 ^ r * 2 ^ r = 2 ^ (3 * r + 3) := by
+        rw [← pow_add, ← pow_add, ← pow_add]
+        congr 1
+        omega
+      rw [h8]
+      exact hprod.trans_eq hexp
+    have h3 : ((2 + 4 * t * r) * t + 1) ^ t ≤ (2 ^ (3 * r + 3)) ^ t :=
+      Nat.pow_le_pow_left (h1.trans h2) t
+    have h4 : 2 * ((2 + 4 * t * r) * t + 1) ^ t ≤ 2 ^ (1 + (3 * r + 3) * t) := by
+      calc 2 * ((2 + 4 * t * r) * t + 1) ^ t
+          ≤ 2 * (2 ^ (3 * r + 3)) ^ t := Nat.mul_le_mul_left 2 h3
+        _ = 2 ^ 1 * 2 ^ ((3 * r + 3) * t) := by rw [pow_one, ← pow_mul]
+        _ = 2 ^ (1 + (3 * r + 3) * t) := by rw [← pow_add]
+    have hexp_lt : 1 + (3 * r + 3) * t < 4 * t * r := by
+      have hrt : 5 * t ≤ r * t := Nat.mul_le_mul_right t hr
+      have heq1 : (3 * r + 3) * t = 3 * (r * t) + 3 * t := by ring
+      have heq2 : 4 * t * r = 4 * (r * t) := by ring
+      omega
+    exact h4.trans_lt (Nat.pow_lt_pow_right (by omega) hexp_lt)
+  | succ k hk ih =>
+    have h2tk : 2 * t ≤ k := by
+      have h5 : 4 * t * 5 ≤ 4 * t * r := Nat.mul_le_mul_left (4 * t) hr
+      omega
+    have hM : 2 * (t * t) < (2 + k) * t + 1 := by
+      have hkt : (2 * t) * t ≤ k * t := Nat.mul_le_mul_right t h2tk
+      have heq : (2 + k) * t + 1 = 2 * t + k * t + 1 := by ring
+      have hmul : 2 * (t * t) = (2 * t) * t := (Nat.mul_assoc 2 t t).symm
+      omega
+    have hstep : ((2 + k) * t + 1 + t) ^ t < 2 * ((2 + k) * t + 1) ^ t :=
+      c12_bernoulli_step ((2 + k) * t + 1) t hM
+    have heq : (2 + (k + 1)) * t + 1 = (2 + k) * t + 1 + t := by ring
+    rw [heq, pow_succ']
+    calc 2 * ((2 + k) * t + 1 + t) ^ t
+        < 2 * (2 * ((2 + k) * t + 1) ^ t) := Nat.mul_lt_mul_of_pos_left hstep (by omega)
+      _ < 2 * 2 ^ k := Nat.mul_lt_mul_of_pos_left ih (by omega)
+
+def c12_nonNbrs {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (A : Finset (Fin n)) (x : Fin n) : Finset (Fin n) :=
+  A.filter (fun u => u ≠ x ∧ ¬ G.Adj x u)
+
+def c12_availNbrs {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (A : Finset (Fin n)) (x : Fin n) (R : Finset (Fin n)) : Finset (Fin n) :=
+  A.filter (fun y => G.Adj x y ∧ ∀ r ∈ R, ¬ G.Adj r y)
+
+lemma c12_sumCard_double_count {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (A : Finset (Fin n)) (Δ : ℕ)
+    (hΔ : ∀ y ∈ A, (A.filter (G.Adj y)).card ≤ Δ) :
+    (∑ x ∈ A, ((c10_indepSets G A).filter (fun I => x ∈ I)).card) = c10_sumCard G A ∧
+    (∑ x ∈ A, ∑ I ∈ c10_indepSets G A, (I.filter (G.Adj x)).card) ≤ Δ * c10_sumCard G A := by
+  constructor
+  · calc (∑ x ∈ A, ((c10_indepSets G A).filter (fun I => x ∈ I)).card)
+        = ∑ x ∈ A, ∑ I ∈ c10_indepSets G A, if x ∈ I then 1 else 0 := by
+          apply Finset.sum_congr rfl
+          intro x _
+          rw [Finset.card_filter]
+      _ = ∑ I ∈ c10_indepSets G A, ∑ x ∈ A, if x ∈ I then 1 else 0 := Finset.sum_comm
+      _ = c10_sumCard G A := by
+          unfold c10_sumCard
+          apply Finset.sum_congr rfl
+          intro I hI
+          have hIA : I ⊆ A := ((c10_mem_indepSets G).mp hI).1
+          rw [← Finset.card_filter]
+          have hfeq : A.filter (fun x => x ∈ I) = I := by
+            ext x
+            simp only [Finset.mem_filter]
+            exact ⟨fun h => h.2, fun h => ⟨hIA h, h⟩⟩
+          rw [hfeq]
+  · calc (∑ x ∈ A, ∑ I ∈ c10_indepSets G A, (I.filter (G.Adj x)).card)
+        = ∑ I ∈ c10_indepSets G A, ∑ x ∈ A, (I.filter (G.Adj x)).card := Finset.sum_comm
+      _ = ∑ I ∈ c10_indepSets G A, ∑ y ∈ I, (A.filter (G.Adj y)).card := by
+          apply Finset.sum_congr rfl
+          intro I _
+          calc (∑ x ∈ A, (I.filter (G.Adj x)).card)
+              = ∑ x ∈ A, ∑ y ∈ I, if G.Adj x y then 1 else 0 := by
+                apply Finset.sum_congr rfl
+                intro x _
+                rw [Finset.card_filter]
+            _ = ∑ y ∈ I, ∑ x ∈ A, if G.Adj x y then 1 else 0 := Finset.sum_comm
+            _ = ∑ y ∈ I, (A.filter (G.Adj y)).card := by
+                apply Finset.sum_congr rfl
+                intro y _
+                rw [Finset.card_filter]
+                apply Finset.sum_congr rfl
+                intro x _
+                by_cases h : G.Adj x y
+                · simp only [h, h.symm, ite_true]
+                · have h' : ¬ G.Adj y x := fun h1 => h h1.symm
+                  simp only [h, h', ite_false]
+      _ ≤ ∑ I ∈ c10_indepSets G A, ∑ _y ∈ I, Δ := by
+          apply Finset.sum_le_sum
+          intro I hI
+          have hIA : I ⊆ A := ((c10_mem_indepSets G).mp hI).1
+          apply Finset.sum_le_sum
+          intro y hy
+          exact hΔ y (hIA hy)
+      _ = Δ * c10_sumCard G A := by
+          unfold c10_sumCard
+          rw [Finset.mul_sum]
+          apply Finset.sum_congr rfl
+          intro I _
+          rw [Finset.sum_const, smul_eq_mul, Nat.mul_comm]
+
+lemma c13_L_mul_one_add_pow_le (L k : ℕ) (hL : 1 ≤ L) :
+    L * (1 + 2 ^ k) ≤ L * 2 ^ L + k * 2 ^ k := by
+  by_cases hk : k < L
+  · have h1 : 1 + 2 ^ k ≤ 2 ^ (k + 1) := by
+      have hpos : 1 ≤ 2 ^ k := Nat.one_le_two_pow
+      rw [Nat.pow_succ]
+      omega
+    have h2 : 2 ^ (k + 1) ≤ 2 ^ L := Nat.pow_le_pow_right (by omega) hk
+    have h3 : L * (1 + 2 ^ k) ≤ L * 2 ^ L := Nat.mul_le_mul_left L (le_trans h1 h2)
+    omega
+  · have h1 : 1 ≤ 2 ^ L := Nat.one_le_two_pow
+    have h2 : L * 1 ≤ L * 2 ^ L := Nat.mul_le_mul_left L h1
+    have h3 : L * 2 ^ k ≤ k * 2 ^ k := Nat.mul_le_mul_right (2 ^ k) (by omega)
+    rw [Nat.mul_add]
+    omega
+
+lemma c13_two_mul_one_add_pow_le (k : ℕ) : 2 * (1 + 2 ^ k) ≤ 4 + k * 2 ^ k := by
+  by_cases hk : k < 2
+  · interval_cases k <;> norm_num
+  · have h : 2 * 2 ^ k ≤ k * 2 ^ k := Nat.mul_le_mul_right (2 ^ k) (by omega)
+    omega
+
+lemma c14_sixteen_mul_add_four_le_two_pow (r : ℕ) (hr : 7 ≤ r) : 16 * r + 4 ≤ 2 ^ r := by
+  induction r with
+  | zero => omega
+  | succ k ih =>
+    by_cases hk : 7 ≤ k
+    · have h1 := ih hk
+      have h2 : 16 ≤ 2 ^ k := by
+        have : 2 ^ 4 ≤ 2 ^ k := Nat.pow_le_pow_right (by omega) (by omega)
+        omega
+      rw [pow_succ]
+      omega
+    · have hk6 : k = 6 := by omega
+      subst hk6
+      norm_num
+
+lemma c14_step3B_params {n : ℕ} (hn : 2 ^ 128 ≤ n) :
+    let m := Nat.log 2 n
+    let r := Nat.log 2 m
+    let L := (m - 4) / 4
+    let t := L / (4 * r)
+    let Δ := Nat.sqrt (t * n / 8)
+    5 ≤ r ∧ 1 ≤ t ∧ t ≤ 2 ^ r ∧ 4 * t * r ≤ L ∧
+    t * 2 ^ L ≤ Δ ∧ 8 * Δ ^ 2 ≤ t * n ∧ m * n ≤ 4096 * r * Δ ^ 2 := by
+  intro m r L t Δ
+  have hm128 : 128 ≤ m := Nat.le_log_of_pow_le (by omega) hn
+  have hm_pow : 2 ^ m ≤ n := Nat.pow_log_le_self 2 (by omega)
+  have hr7 : 7 ≤ r := Nat.le_log_of_pow_le (by omega) (by omega : 2 ^ 7 ≤ m)
+  have hr_pow : 2 ^ r ≤ m := Nat.pow_log_le_self 2 (by omega)
+  have hm_lt : m < 2 ^ (r + 1) := Nat.lt_pow_succ_log_self (by omega) m
+  have h16r : 16 * r + 4 ≤ 2 ^ r := c14_sixteen_mul_add_four_le_two_pow r hr7
+  have hL_ge : 4 * r ≤ L := by
+    have : 16 * r ≤ m - 4 := by omega
+    exact (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
+  have ht1 : 1 ≤ t := (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
+  have h4tr : 4 * t * r ≤ L := by
+    have h : 4 * r * t ≤ L := Nat.mul_div_le L (4 * r)
+    have hcomm : 4 * t * r = 4 * r * t := by ring
+    omega
+  have htr : t ≤ 2 ^ r := by
+    have h1 : 4 * r * t ≤ m := by
+      have hcomm : 4 * r * t = 4 * t * r := by ring
+      omega
+    have h2 : 2 * t ≤ 4 * r * t := Nat.mul_le_mul_right t (by omega : 2 ≤ 4 * r)
+    rw [pow_succ] at hm_lt
+    omega
+  have ht_le_L : t ≤ L := Nat.div_le_self L (4 * r)
+  have hL_le_pow : L ≤ 2 ^ L := Nat.le_of_lt Nat.lt_two_pow_self
+  have h3L : 3 * L + 3 ≤ m := by omega
+  have hpow_le_n : 2 ^ (3 * L + 3) ≤ n := le_trans (Nat.pow_le_pow_right (by omega) h3L) hm_pow
+  have h_sq_le : 8 * t * 2 ^ L * 2 ^ L ≤ n := by
+    have htl : t ≤ 2 ^ L := le_trans ht_le_L hL_le_pow
+    have h0 : 8 * t ≤ 2 ^ 3 * 2 ^ L := by
+      have : 2 ^ 3 = 8 := by norm_num
+      omega
+    have h1 : 8 * t * 2 ^ L * 2 ^ L ≤ 2 ^ 3 * 2 ^ L * 2 ^ L * 2 ^ L :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ h0)
+    have h2 : 2 ^ 3 * 2 ^ L * 2 ^ L * 2 ^ L = 2 ^ (3 * L + 3) := by
+      rw [← pow_add, ← pow_add, ← pow_add]
+      congr 1; omega
+    exact le_trans h1 (h2 ▸ hpow_le_n)
+  have ht2L_le_Δ : t * 2 ^ L ≤ Δ := by
+    apply Nat.le_sqrt.2
+    have hmul : 8 * ((t * 2 ^ L) * (t * 2 ^ L)) ≤ t * n := by
+      have : 8 * ((t * 2 ^ L) * (t * 2 ^ L)) = t * (8 * t * 2 ^ L * 2 ^ L) := by ring
+      rw [this]
+      exact Nat.mul_le_mul_left t h_sq_le
+    exact (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
+  have hΔ1 : 1 ≤ Δ :=
+    le_trans (Nat.mul_le_mul ht1 (Nat.one_le_pow L 2 (by omega))) ht2L_le_Δ
+  have h8Δ2 : 8 * Δ ^ 2 ≤ t * n := by
+    have hsq : Δ * Δ ≤ t * n / 8 := Nat.sqrt_le (t * n / 8)
+    have hdiv : 8 * (t * n / 8) ≤ t * n := Nat.mul_div_le (t * n) 8
+    have : Δ ^ 2 = Δ * Δ := by ring
+    omega
+  have htn_le : t * n ≤ 64 * Δ ^ 2 := by
+    have hlt : t * n / 8 < (Δ + 1) * (Δ + 1) := Nat.lt_succ_sqrt (t * n / 8)
+    have h1 : t * n < 8 * ((Δ + 1) * (Δ + 1)) := by omega
+    have h2 : (Δ + 1) * (Δ + 1) ≤ 4 * Δ ^ 2 := by nlinarith
+    omega
+  have hm_le : m ≤ 64 * r * t := by
+    have hL_lt : L < 4 * r * (t + 1) := Nat.lt_mul_div_succ L (by omega : 0 < 4 * r)
+    have hL_le : L ≤ 4 * r * (2 * t) :=
+      le_trans (le_of_lt hL_lt) (Nat.mul_le_mul_left (4 * r) (by omega))
+    have hm_L : m ≤ 5 * L := by omega
+    calc m ≤ 5 * L := hm_L
+      _ ≤ 5 * (4 * r * (2 * t)) := Nat.mul_le_mul_left 5 hL_le
+      _ = 40 * (r * t) := by ring
+      _ ≤ 64 * (r * t) := by omega
+      _ = 64 * r * t := by ring
+  have hmn : m * n ≤ 4096 * r * Δ ^ 2 := by
+    have h1 : m * n ≤ (64 * r * t) * n := Nat.mul_le_mul_right n hm_le
+    have h2 : (64 * r * t) * n = 64 * r * (t * n) := by ring
+    have h3 : 64 * r * (t * n) ≤ 64 * r * (64 * Δ ^ 2) := Nat.mul_le_mul_left (64 * r) htn_le
+    have h4 : 64 * r * (64 * Δ ^ 2) = 4096 * r * Δ ^ 2 := by ring
+    omega
+  exact ⟨by omega, ht1, htr, h4tr, ht2L_le_Δ, h8Δ2, hmn⟩
+
+lemma c14_indepSets_fiber_mem {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (A : Finset (Fin n)) (x : Fin n) (hx : x ∈ A) :
+    ((c10_indepSets G A).filter (fun I => x ∈ I)).card =
+      c10_Z G (c12_nonNbrs G A x) := by
+  have heq : (c10_indepSets G A).filter (fun I => x ∈ I) =
+      (c10_indepSets G (c12_nonNbrs G A x)).image (fun R => insert x R) := by
+    ext I
+    simp only [Finset.mem_filter, Finset.mem_image, c10_mem_indepSets]
+    constructor
+    · rintro ⟨⟨hIA, hIind⟩, hxI⟩
+      refine ⟨I.erase x, ⟨?_, ?_⟩, Finset.insert_erase hxI⟩
+      · intro y hy
+        rw [Finset.mem_erase] at hy
+        exact Finset.mem_filter.mpr ⟨hIA hy.2, hy.1, fun hadj => hIind hxI hy.2 hy.1.symm hadj⟩
+      · intro u hu v hv huv hadj
+        exact hIind (Finset.mem_of_mem_erase (Finset.mem_coe.mp hu))
+          (Finset.mem_of_mem_erase (Finset.mem_coe.mp hv)) huv hadj
+    · rintro ⟨R, ⟨hRsub, hRind⟩, rfl⟩
+      refine ⟨⟨?_, ?_⟩, Finset.mem_insert_self x R⟩
+      · intro y hy
+        rw [Finset.mem_insert] at hy
+        rcases hy with rfl | hyR
+        · exact hx
+        · exact (Finset.mem_filter.mp (hRsub hyR)).1
+      · intro u hu v hv huv hadj
+        rw [Finset.mem_coe, Finset.mem_insert] at hu hv
+        rcases hu with rfl | huR <;> rcases hv with rfl | hvR
+        · exact huv rfl
+        · exact (Finset.mem_filter.mp (hRsub hvR)).2.2 hadj
+        · exact (Finset.mem_filter.mp (hRsub huR)).2.2 hadj.symm
+        · exact hRind huR hvR huv hadj
+  rw [heq, Finset.card_image_of_injOn]
+  · rfl
+  · intro R1 hR1 R2 hR2 hins
+    have hx1 : x ∉ R1 := fun h =>
+      (Finset.mem_filter.mp (((c10_mem_indepSets G).mp (Finset.mem_coe.mp hR1)).1 h)).2.1 rfl
+    have hx2 : x ∉ R2 := fun h =>
+      (Finset.mem_filter.mp (((c10_mem_indepSets G).mp (Finset.mem_coe.mp hR2)).1 h)).2.1 rfl
+    have := congrArg (fun S => S.erase x) hins
+    simpa only [Finset.erase_insert hx1, Finset.erase_insert hx2] using this
+
+lemma c14_union_filter_adj {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (A : Finset (Fin n)) (x : Fin n) (R J : Finset (Fin n))
+    (hR : R ⊆ c12_nonNbrs G A x) (hJ : J ⊆ c12_availNbrs G A x R) :
+    (R ∪ J).filter (G.Adj x) = J := by
+  ext y
+  simp only [Finset.mem_filter, Finset.mem_union]
+  constructor
+  · rintro ⟨hyR | hyJ, hadj⟩
+    · exact False.elim ((Finset.mem_filter.mp (hR hyR)).2.2 hadj)
+    · exact hyJ
+  · intro hyJ
+    exact ⟨Or.inr hyJ, (Finset.mem_filter.mp (hJ hyJ)).2.1⟩
+
+lemma c14_sqrtLog_params {n : ℕ} (hn : 2 ^ 16 ≤ n) :
+    let m := Nat.log 2 n
+    let L := (m - 4) / 4
+    let Δ := Nat.sqrt (L * n / 8)
+    1 ≤ L ∧ L * 2 ^ L ≤ Δ ∧ 1 ≤ Δ ∧ 8 * Δ ^ 2 ≤ L * n ∧ m * n ≤ 256 * Δ ^ 2 := by
+  intro m L Δ
+  have hm16 : 16 ≤ m := Nat.le_log_of_pow_le (by omega) hn
+  have hm_pow : 2 ^ m ≤ n := Nat.pow_log_le_self 2 (by omega)
+  have hL3 : 3 ≤ L := by omega
+  have hL_le_pow : L ≤ 2 ^ L := Nat.le_of_lt Nat.lt_two_pow_self
+  have h3L : 3 * L + 3 ≤ m := by omega
+  have hpow_le_n : 2 ^ (3 * L + 3) ≤ n := le_trans (Nat.pow_le_pow_right (by omega) h3L) hm_pow
+  have h_sq_le : 8 * L * 2 ^ L * 2 ^ L ≤ n := by
+    have h1 : 8 * L ≤ 2 ^ 3 * 2 ^ L := by
+      have : 2 ^ 3 = 8 := by norm_num
+      omega
+    have h2 : 8 * L * 2 ^ L * 2 ^ L ≤ 2 ^ 3 * 2 ^ L * 2 ^ L * 2 ^ L :=
+      Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ h1)
+    have h3 : 2 ^ 3 * 2 ^ L * 2 ^ L * 2 ^ L = 2 ^ (3 * L + 3) := by
+      rw [← pow_add, ← pow_add, ← pow_add]
+      congr 1; omega
+    exact le_trans h2 (h3 ▸ hpow_le_n)
+  have hL2L_le_Δ : L * 2 ^ L ≤ Δ := by
+    apply Nat.le_sqrt.2
+    have hmul : 8 * ((L * 2 ^ L) * (L * 2 ^ L)) ≤ L * n := by
+      have : 8 * ((L * 2 ^ L) * (L * 2 ^ L)) = L * (8 * L * 2 ^ L * 2 ^ L) := by ring
+      rw [this]
+      exact Nat.mul_le_mul_left L h_sq_le
+    exact (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
+  have hΔ1 : 1 ≤ Δ :=
+    le_trans (Nat.mul_le_mul (by omega : 1 ≤ L) (Nat.one_le_pow L 2 (by omega))) hL2L_le_Δ
+  have h8Δ2 : 8 * Δ ^ 2 ≤ L * n := by
+    have hsq : Δ * Δ ≤ L * n / 8 := Nat.sqrt_le (L * n / 8)
+    have hdiv : 8 * (L * n / 8) ≤ L * n := Nat.mul_div_le (L * n) 8
+    have : Δ ^ 2 = Δ * Δ := by ring
+    omega
+  have hLn_le : L * n ≤ 32 * Δ ^ 2 := by
+    have hlt : L * n / 8 < (Δ + 1) * (Δ + 1) := Nat.lt_succ_sqrt (L * n / 8)
+    have h1 : L * n < 8 * ((Δ + 1) * (Δ + 1)) := by omega
+    have h2 : (Δ + 1) * (Δ + 1) ≤ 4 * Δ ^ 2 := by nlinarith
+    omega
+  have hm_le : m ≤ 7 * L := by omega
+  have hmn : m * n ≤ 256 * Δ ^ 2 := by
+    calc m * n ≤ (7 * L) * n := Nat.mul_le_mul_right n hm_le
+      _ = 7 * (L * n) := by ring
+      _ ≤ 7 * (32 * Δ ^ 2) := Nat.mul_le_mul_left 7 hLn_le
+      _ ≤ 256 * Δ ^ 2 := by omega
+  exact ⟨by omega, hL2L_le_Δ, hΔ1, h8Δ2, hmn⟩
+
+lemma c14_exists_indep_ge_of_avg {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (A : Finset (Fin n)) (Δ : ℕ) (havg : Δ * c10_Z G A ≤ c10_sumCard G A) :
+    ∃ I ∈ c10_indepSets G A, Δ ≤ I.card := by
+  by_contra hall
+  push Not at hall
+  have hlt_sum : c10_sumCard G A + c10_Z G A ≤ Δ * c10_Z G A := by
+    have h1 : c10_sumCard G A + c10_Z G A = ∑ I ∈ c10_indepSets G A, (I.card + 1) := by
+      rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, mul_one]; rfl
+    have h2 : Δ * c10_Z G A = ∑ _I ∈ c10_indepSets G A, Δ := by
+      simp only [Finset.sum_const, smul_eq_mul, mul_comm]; rfl
+    rw [h1, h2]
+    exact Finset.sum_le_sum fun I hI => hall I hI
+  have hZ_pos : 1 ≤ c10_Z G A := c10_Z_pos G A
+  omega
+
+lemma c15_maxDeg_Z_vs_sumCard {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (A : Finset (Fin n)) (c : ℕ) (hdeg : ∀ y ∈ A, (A.filter (G.Adj y)).card ≤ c) :
+    A.card * c10_Z G A ≤ (2 + c) * c10_sumCard G A := by
+  have hpoint : ∀ x ∈ A,
+      c10_Z G A ≤
+        2 * ((c10_indepSets G A).filter (fun I => x ∈ I)).card +
+        ∑ I ∈ c10_indepSets G A, (I.filter (G.Adj x)).card := by
+    intro x hx
+    set S_in := (c10_indepSets G A).filter (fun I => x ∈ I)
+    set S_out := (c10_indepSets G A).filter (fun I => x ∉ I)
+    set S_zero := S_out.filter (fun I => (I.filter (G.Adj x)).card = 0)
+    set S_pos := S_out.filter (fun I => ¬ ((I.filter (G.Adj x)).card = 0))
+    have h1 : c10_Z G A = S_in.card + S_out.card := by
+      rw [c10_Z, Finset.card_eq_sum_ones, Finset.card_eq_sum_ones, Finset.card_eq_sum_ones]
+      exact (Finset.sum_filter_add_sum_filter_not (c10_indepSets G A) (fun I => x ∈ I) (fun _ => 1)).symm
+    have h2 : S_out.card = S_zero.card + S_pos.card := by
+      rw [Finset.card_eq_sum_ones, Finset.card_eq_sum_ones, Finset.card_eq_sum_ones]
+      exact (Finset.sum_filter_add_sum_filter_not S_out (fun I => (I.filter (G.Adj x)).card = 0) (fun _ => 1)).symm
+    have hzero_le : S_zero.card ≤ S_in.card := by
+      refine Finset.card_le_card_of_injOn (fun I => insert x I) ?_ ?_
+      · intro I hI
+        simp only [Finset.mem_coe, S_zero, S_out, S_in, Finset.mem_filter] at hI ⊢
+        rcases hI with ⟨⟨hI_ind, _hxI⟩, hcard0⟩
+        have hI_prop := (c10_mem_indepSets G).mp hI_ind
+        have hno_adj : ∀ y ∈ I, ¬ G.Adj x y := by
+          intro y hy hxy
+          have hmem : y ∈ I.filter (G.Adj x) := Finset.mem_filter.mpr ⟨hy, hxy⟩
+          exact Finset.card_ne_zero.mpr ⟨y, hmem⟩ hcard0
+        refine ⟨?_, Finset.mem_insert_self x I⟩
+        rw [c10_mem_indepSets]
+        refine ⟨Finset.insert_subset hx hI_prop.1, ?_⟩
+        intro y hy z hz hyz
+        simp only [Finset.mem_coe, Finset.mem_insert] at hy hz
+        rcases hy with rfl | hyI <;> rcases hz with rfl | hzI
+        · exact (hyz rfl).elim
+        · exact hno_adj z hzI
+        · intro hadj
+          exact hno_adj y hyI hadj.symm
+        · exact hI_prop.2 hyI hzI hyz
+      · intro I₁ hI₁ I₂ hI₂ hEq
+        simp only [Finset.mem_coe, S_zero, S_out, Finset.mem_filter] at hI₁ hI₂
+        dsimp only at hEq
+        have h1' : (insert x I₁).erase x = I₁ := Finset.erase_insert hI₁.1.2
+        have h2' : (insert x I₂).erase x = I₂ := Finset.erase_insert hI₂.1.2
+        rw [← h1', ← h2', hEq]
+    have hpos_le : S_pos.card ≤ ∑ I ∈ c10_indepSets G A, (I.filter (G.Adj x)).card := by
+      calc S_pos.card
+          = ∑ _I ∈ S_pos, 1 := by rw [Finset.sum_const, smul_eq_mul, mul_one]
+        _ ≤ ∑ I ∈ S_pos, (I.filter (G.Adj x)).card := by
+            refine Finset.sum_le_sum fun I hI => ?_
+            simp only [S_pos, Finset.mem_filter] at hI
+            omega
+        _ ≤ ∑ I ∈ c10_indepSets G A, (I.filter (G.Adj x)).card := by
+            refine Finset.sum_le_sum_of_subset ?_
+            intro I hI
+            simp only [S_pos, S_out, Finset.mem_filter] at hI
+            exact hI.1.1
+    omega
+  have hsum := Finset.sum_le_sum hpoint
+  have hdc := c12_sumCard_double_count G A c hdeg
+  rw [Finset.sum_const, smul_eq_mul, Finset.sum_add_distrib, ← Finset.mul_sum, hdc.1] at hsum
+  have h2 := hdc.2
+  have hmul : (2 + c) * c10_sumCard G A = 2 * c10_sumCard G A + c * c10_sumCard G A := by ring
+  omega
+
+lemma c15_fiber_out_eq_image {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (A : Finset (Fin n)) (x : Fin n)
+    (R : Finset (Fin n)) (hR : R ∈ c10_indepSets G (c12_nonNbrs G A x)) :
+    ((c10_indepSets G A).filter (fun I => x ∉ I)).filter
+      (fun I => I \ A.filter (G.Adj x) = R) =
+    (c10_indepSets G (c12_availNbrs G A x R)).image (fun J => R ∪ J) := by
+  have hR_prop := (c10_mem_indepSets G).mp hR
+  apply Finset.Subset.antisymm
+  · intro I hI
+    simp only [Finset.mem_filter] at hI
+    rcases hI with ⟨⟨hI_ind, _hxI⟩, hI_sdiff⟩
+    have hI_prop := (c10_mem_indepSets G).mp hI_ind
+    refine Finset.mem_image.mpr ⟨I.filter (G.Adj x), ?_, ?_⟩
+    · rw [c10_mem_indepSets]
+      refine ⟨?_, ?_⟩
+      · intro y hy
+        simp only [Finset.mem_filter] at hy
+        simp only [c12_availNbrs, Finset.mem_filter]
+        refine ⟨hI_prop.1 hy.1, hy.2, fun r hr => ?_⟩
+        have hrI : r ∈ I := by
+          rw [← hI_sdiff] at hr
+          exact (Finset.mem_sdiff.mp hr).1
+        intro hradj
+        exact hI_prop.2 hrI hy.1 (G.ne_of_adj hradj) hradj
+      · intro y hy z hz hyz
+        simp only [Finset.mem_coe, Finset.mem_filter] at hy hz
+        exact hI_prop.2 hy.1 hz.1 hyz
+    · ext y
+      simp only [Finset.mem_union, Finset.mem_filter]
+      constructor
+      · rintro (hyR | ⟨hyI, _⟩)
+        · rw [← hI_sdiff] at hyR
+          exact (Finset.mem_sdiff.mp hyR).1
+        · exact hyI
+      · intro hyI
+        by_cases hxy : G.Adj x y
+        · exact Or.inr ⟨hyI, hxy⟩
+        · left
+          rw [← hI_sdiff, Finset.mem_sdiff]
+          refine ⟨hyI, ?_⟩
+          simp only [Finset.mem_filter, not_and]
+          intro _
+          exact hxy
+  · intro I hI
+    rcases Finset.mem_image.mp hI with ⟨J, hJ, rfl⟩
+    have hJ_prop := (c10_mem_indepSets G).mp hJ
+    simp only [Finset.mem_filter]
+    refine ⟨⟨?_, ?_⟩, ?_⟩
+    · rw [c10_mem_indepSets]
+      refine ⟨?_, ?_⟩
+      · intro y hy
+        rcases Finset.mem_union.mp hy with hyR | hyJ
+        · exact (Finset.mem_filter.mp (hR_prop.1 hyR)).1
+        · exact (Finset.mem_filter.mp (hJ_prop.1 hyJ)).1
+      · intro y hy z hz hyz
+        simp only [Finset.mem_coe, Finset.mem_union] at hy hz
+        rcases hy with hyR | hyJ <;> rcases hz with hzR | hzJ
+        · exact hR_prop.2 hyR hzR hyz
+        · exact (Finset.mem_filter.mp (hJ_prop.1 hzJ)).2.2 y hyR
+        · intro hadj
+          exact (Finset.mem_filter.mp (hJ_prop.1 hyJ)).2.2 z hzR hadj.symm
+        · exact hJ_prop.2 hyJ hzJ hyz
+    · intro hxRJ
+      rcases Finset.mem_union.mp hxRJ with hxR | hxJ
+      · exact (Finset.mem_filter.mp (hR_prop.1 hxR)).2.1 rfl
+      · exact G.ne_of_adj (Finset.mem_filter.mp (hJ_prop.1 hxJ)).2.1 rfl
+    · ext y
+      simp only [Finset.mem_sdiff, Finset.mem_union, Finset.mem_filter]
+      constructor
+      · rintro ⟨hyR | hyJ, hnot⟩
+        · exact hyR
+        · exfalso
+          have hyA := Finset.mem_filter.mp (hJ_prop.1 hyJ)
+          exact hnot ⟨hyA.1, hyA.2.1⟩
+      · intro hyR
+        have hyA := Finset.mem_filter.mp (hR_prop.1 hyR)
+        exact ⟨Or.inl hyR, fun h => hyA.2.2 h.2⟩
+
+lemma c15_indepSets_fiber_Z {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (A : Finset (Fin n)) (x : Fin n) (hx : x ∈ A) :
+    c10_Z G A =
+      ∑ R ∈ c10_indepSets G (c12_nonNbrs G A x),
+        (1 + c10_Z G (c12_availNbrs G A x R)) := by
+  have hsplit :
+      c10_Z G A =
+        ((c10_indepSets G A).filter (fun I => x ∈ I)).card +
+        ((c10_indepSets G A).filter (fun I => x ∉ I)).card := by
+    rw [c10_Z, Finset.card_eq_sum_ones, Finset.card_eq_sum_ones, Finset.card_eq_sum_ones]
+    exact (Finset.sum_filter_add_sum_filter_not (c10_indepSets G A) (fun I => x ∈ I) (fun _ => 1)).symm
+  have hmem :
+      ((c10_indepSets G A).filter (fun I => x ∈ I)).card =
+        ∑ _R ∈ c10_indepSets G (c12_nonNbrs G A x), 1 := by
+    rw [c14_indepSets_fiber_mem G A x hx, c10_Z, Finset.sum_const, smul_eq_mul, mul_one]
+  have hout :
+      ((c10_indepSets G A).filter (fun I => x ∉ I)).card =
+        ∑ R ∈ c10_indepSets G (c12_nonNbrs G A x), c10_Z G (c12_availNbrs G A x R) := by
+    rw [Finset.card_eq_sum_ones]
+    have hmaps : ∀ I ∈ (c10_indepSets G A).filter (fun I => x ∉ I),
+        I \ A.filter (G.Adj x) ∈ c10_indepSets G (c12_nonNbrs G A x) := by
+      intro I hI
+      simp only [Finset.mem_filter] at hI
+      have hI_prop := (c10_mem_indepSets G).mp hI.1
+      rw [c10_mem_indepSets]
+      refine ⟨?_, ?_⟩
+      · intro y hy
+        have hy' := Finset.mem_sdiff.mp hy
+        simp only [c12_nonNbrs, Finset.mem_filter]
+        refine ⟨hI_prop.1 hy'.1, fun h => hI.2 (h ▸ hy'.1), fun hxy => hy'.2 ?_⟩
+        exact Finset.mem_filter.mpr ⟨hI_prop.1 hy'.1, hxy⟩
+      · intro y hy z hz hyz
+        simp only [Finset.mem_coe, Finset.mem_sdiff] at hy hz
+        exact hI_prop.2 hy.1 hz.1 hyz
+    rw [← Finset.sum_fiberwise_of_maps_to hmaps]
+    refine Finset.sum_congr rfl fun R hR => ?_
+    rw [c15_fiber_out_eq_image G A x R hR, ← Finset.card_eq_sum_ones, Finset.card_image_of_injOn]
+    · rfl
+    · intro J₁ hJ₁ J₂ hJ₂ hEq
+      simp only [Finset.mem_coe] at hJ₁ hJ₂
+      dsimp only at hEq
+      have hR_sub := ((c10_mem_indepSets G).mp hR).1
+      have hJ₁_sub := ((c10_mem_indepSets G).mp hJ₁).1
+      have hJ₂_sub := ((c10_mem_indepSets G).mp hJ₂).1
+      have h1 := c14_union_filter_adj G A x R J₁ hR_sub hJ₁_sub
+      have h2 := c14_union_filter_adj G A x R J₂ hR_sub hJ₂_sub
+      rw [← h1, ← h2, hEq]
+  rw [hsplit, hmem, hout, ← Finset.sum_add_distrib]
+
+lemma c15_indepSets_fiber_adjSum {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (A : Finset (Fin n)) (x : Fin n) :
+    ∑ I ∈ c10_indepSets G A, (I.filter (G.Adj x)).card =
+      ∑ R ∈ c10_indepSets G (c12_nonNbrs G A x),
+        c10_sumCard G (c12_availNbrs G A x R) := by
+  have hsplit :=
+    (Finset.sum_filter_add_sum_filter_not (c10_indepSets G A) (fun I => x ∈ I)
+      (fun I => (I.filter (G.Adj x)).card)).symm
+  have hmem_zero :
+      ∑ I ∈ (c10_indepSets G A).filter (fun I => x ∈ I), (I.filter (G.Adj x)).card = 0 := by
+    refine Finset.sum_eq_zero fun I hI => ?_
+    simp only [Finset.mem_filter] at hI
+    have hI_prop := (c10_mem_indepSets G).mp hI.1
+    rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+    intro y hy hxy
+    exact hI_prop.2 hI.2 hy (G.ne_of_adj hxy) hxy
+  have hmaps : ∀ I ∈ (c10_indepSets G A).filter (fun I => x ∉ I),
+      I \ A.filter (G.Adj x) ∈ c10_indepSets G (c12_nonNbrs G A x) := by
+    intro I hI
+    simp only [Finset.mem_filter] at hI
+    have hI_prop := (c10_mem_indepSets G).mp hI.1
+    rw [c10_mem_indepSets]
+    refine ⟨?_, ?_⟩
+    · intro y hy
+      have hy' := Finset.mem_sdiff.mp hy
+      simp only [c12_nonNbrs, Finset.mem_filter]
+      refine ⟨hI_prop.1 hy'.1, fun h => hI.2 (h ▸ hy'.1), fun hxy => hy'.2 ?_⟩
+      exact Finset.mem_filter.mpr ⟨hI_prop.1 hy'.1, hxy⟩
+    · intro y hy z hz hyz
+      simp only [Finset.mem_coe, Finset.mem_sdiff] at hy hz
+      exact hI_prop.2 hy.1 hz.1 hyz
+  rw [hsplit, hmem_zero, zero_add, ← Finset.sum_fiberwise_of_maps_to hmaps]
+  refine Finset.sum_congr rfl fun R hR => ?_
+  rw [c15_fiber_out_eq_image G A x R hR, Finset.sum_image]
+  · refine Finset.sum_congr rfl fun J hJ => ?_
+    have hR_sub := ((c10_mem_indepSets G).mp hR).1
+    have hJ_sub := ((c10_mem_indepSets G).mp hJ).1
+    rw [c14_union_filter_adj G A x R J hR_sub hJ_sub]
+  · intro J₁ hJ₁ J₂ hJ₂ hEq
+    simp only [Finset.mem_coe] at hJ₁ hJ₂
+    dsimp only at hEq
+    have hR_sub := ((c10_mem_indepSets G).mp hR).1
+    have hJ₁_sub := ((c10_mem_indepSets G).mp hJ₁).1
+    have hJ₂_sub := ((c10_mem_indepSets G).mp hJ₂).1
+    have h1 := c14_union_filter_adj G A x R J₁ hR_sub hJ₁_sub
+    have h2 := c14_union_filter_adj G A x R J₂ hR_sub hJ₂_sub
+    rw [← h1, ← h2, hEq]
+
+lemma c15_maxCodegree_L_Z_vs_sumCard {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (A : Finset (Fin n)) (Δ c L : ℕ) (hL : 1 ≤ L)
+    (hΔ : ∀ y ∈ A, (A.filter (G.Adj y)).card ≤ Δ)
+    (hcodeg : ∀ x ∈ A, ∀ y ∈ A, G.Adj x y →
+      ((A.filter (G.Adj x)).filter (G.Adj y)).card ≤ c) :
+    L * (A.card * c10_Z G A) ≤ (L * 2 ^ L + 2 * (2 + c) * Δ) * c10_sumCard G A := by
+  have hpoint : ∀ x ∈ A,
+      L * c10_Z G A ≤
+        L * 2 ^ L * ((c10_indepSets G A).filter (fun I => x ∈ I)).card +
+        2 * (2 + c) * ∑ I ∈ c10_indepSets G A, (I.filter (G.Adj x)).card := by
+    intro x hx
+    rw [c15_indepSets_fiber_Z G A x hx, c14_indepSets_fiber_mem G A x hx,
+      c15_indepSets_fiber_adjSum G A x, c10_Z, Finset.mul_sum, Finset.mul_sum]
+    have hconst :
+        L * 2 ^ L * (c10_indepSets G (c12_nonNbrs G A x)).card =
+          ∑ _R ∈ c10_indepSets G (c12_nonNbrs G A x), L * 2 ^ L := by
+      rw [Finset.sum_const, smul_eq_mul, Nat.mul_comm]
+    rw [hconst, ← Finset.sum_add_distrib]
+    refine Finset.sum_le_sum fun R _hR => ?_
+    set Y := c12_availNbrs G A x R
+    by_cases hY : Y.card < L
+    · have hZle : c10_Z G Y ≤ 2 ^ Y.card := c10_Z_le_two_pow G Y
+      have hpow : 2 ^ Y.card ≤ 2 ^ (L - 1) := Nat.pow_le_pow_right (by omega) (by omega)
+      have h2pow : 2 * 2 ^ (L - 1) = 2 ^ L := by
+        have hsub : L - 1 + 1 = L := by omega
+        calc 2 * 2 ^ (L - 1) = 2 ^ (L - 1 + 1) := by rw [Nat.pow_succ, Nat.mul_comm]
+          _ = 2 ^ L := by rw [hsub]
+      have h1 : 1 + c10_Z G Y ≤ 2 ^ L := by
+        have hpos : 1 ≤ 2 ^ (L - 1) := Nat.one_le_pow _ _ (by omega)
+        omega
+      have h2 : L * (1 + c10_Z G Y) ≤ L * 2 ^ L := Nat.mul_le_mul_left L h1
+      omega
+    · have hYge : L ≤ Y.card := by omega
+      have hYdeg : ∀ y ∈ Y, (Y.filter (G.Adj y)).card ≤ c := by
+        intro y hy
+        have hy' := Finset.mem_filter.mp hy
+        have hsub : Y.filter (G.Adj y) ⊆ (A.filter (G.Adj x)).filter (G.Adj y) := by
+          intro z hz
+          simp only [Finset.mem_filter] at hz ⊢
+          have hz' := Finset.mem_filter.mp hz.1
+          exact ⟨⟨hz'.1, hz'.2.1⟩, hz.2⟩
+        exact le_trans (Finset.card_le_card hsub) (hcodeg x hx y hy'.1 hy'.2.1)
+      have hdeg_bound : Y.card * c10_Z G Y ≤ (2 + c) * c10_sumCard G Y :=
+        c15_maxDeg_Z_vs_sumCard G Y c hYdeg
+      have hLZ : L * c10_Z G Y ≤ Y.card * c10_Z G Y := Nat.mul_le_mul_right _ hYge
+      have hZpos : 1 ≤ c10_Z G Y := c10_Z_pos G Y
+      have h1 : L * (1 + c10_Z G Y) ≤ 2 * (L * c10_Z G Y) := by
+        rw [Nat.mul_add, Nat.mul_one]
+        have : L ≤ L * c10_Z G Y := Nat.le_mul_of_pos_right L hZpos
+        omega
+      have h2 : 2 * (L * c10_Z G Y) ≤ 2 * ((2 + c) * c10_sumCard G Y) :=
+        Nat.mul_le_mul_left 2 (le_trans hLZ hdeg_bound)
+      have hassoc : 2 * ((2 + c) * c10_sumCard G Y) = 2 * (2 + c) * c10_sumCard G Y := by ring
+      omega
+  have hsum := Finset.sum_le_sum hpoint
+  have hdc := c12_sumCard_double_count G A Δ hΔ
+  rw [Finset.sum_const, smul_eq_mul, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, hdc.1] at hsum
+  have hmul_dc :
+      2 * (2 + c) * ∑ x ∈ A, ∑ I ∈ c10_indepSets G A, (I.filter (G.Adj x)).card ≤
+        2 * (2 + c) * (Δ * c10_sumCard G A) :=
+    Nat.mul_le_mul_left _ hdc.2
+  have hLHS : L * (A.card * c10_Z G A) = A.card * (L * c10_Z G A) := by ring
+  have hRHS :
+      L * 2 ^ L * c10_sumCard G A + 2 * (2 + c) * (Δ * c10_sumCard G A) =
+        (L * 2 ^ L + 2 * (2 + c) * Δ) * c10_sumCard G A := by ring
+  omega
+
+lemma c15_triFree_L_Z_vs_sumCard {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (A : Finset (Fin n)) (Δ L : ℕ) (hL : 1 ≤ L)
+    (htri : ∀ x ∈ A, ∀ y ∈ A, G.Adj x y → ∀ z ∈ A, G.Adj x z → ¬ G.Adj y z)
+    (hΔ : ∀ y ∈ A, (A.filter (G.Adj y)).card ≤ Δ) :
+    L * (A.card * c10_Z G A) ≤ (L * 2 ^ L + 2 * Δ) * c10_sumCard G A := by
+  have hpoint : ∀ x ∈ A,
+      L * c10_Z G A ≤
+        L * 2 ^ L * ((c10_indepSets G A).filter (fun I => x ∈ I)).card +
+        2 * ∑ I ∈ c10_indepSets G A, (I.filter (G.Adj x)).card := by
+    intro x hx
+    rw [c15_indepSets_fiber_Z G A x hx, c14_indepSets_fiber_mem G A x hx,
+      c15_indepSets_fiber_adjSum G A x, c10_Z, Finset.mul_sum, Finset.mul_sum]
+    have hconst :
+        L * 2 ^ L * (c10_indepSets G (c12_nonNbrs G A x)).card =
+          ∑ _R ∈ c10_indepSets G (c12_nonNbrs G A x), L * 2 ^ L := by
+      rw [Finset.sum_const, smul_eq_mul, Nat.mul_comm]
+    rw [hconst, ← Finset.sum_add_distrib]
+    refine Finset.sum_le_sum fun R _hR => ?_
+    set Y := c12_availNbrs G A x R
+    have hedgeless : ∀ y ∈ Y, ∀ z ∈ Y, ¬ G.Adj y z := by
+      intro y hy z hz
+      have hy' := Finset.mem_filter.mp hy
+      have hz' := Finset.mem_filter.mp hz
+      exact htri x hx y hy'.1 hy'.2.1 z hz'.1 hz'.2.1
+    have hid := c11_edgeless_identities G Y hedgeless
+    rw [hid.1, hid.2]
+    exact c13_L_mul_one_add_pow_le L Y.card hL
+  have hsum := Finset.sum_le_sum hpoint
+  have hdc := c12_sumCard_double_count G A Δ hΔ
+  rw [Finset.sum_const, smul_eq_mul, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum, hdc.1] at hsum
+  have hmul_dc :
+      2 * ∑ x ∈ A, ∑ I ∈ c10_indepSets G A, (I.filter (G.Adj x)).card ≤
+        2 * (Δ * c10_sumCard G A) :=
+    Nat.mul_le_mul_left 2 hdc.2
+  have hLHS : L * (A.card * c10_Z G A) = A.card * (L * c10_Z G A) := by ring
+  have hRHS :
+      L * 2 ^ L * c10_sumCard G A + 2 * (Δ * c10_sumCard G A) =
+        (L * 2 ^ L + 2 * Δ) * c10_sumCard G A := by ring
+  omega
+
+lemma c15_H_ge_sqrt_log {n : ℕ} (hn : 2 ^ 16 ≤ n) :
+    n * Nat.log 2 n ≤ 256 * (Erdos151.H n) ^ 2 := by
+  have hp := c14_sqrtLog_params hn
+  dsimp only at hp
+  set m := Nat.log 2 n
+  set L := (m - 4) / 4
+  set Δ := (L * n / 8).sqrt
+  rcases hp with ⟨hL1, hLpow, hΔ1, h8Δ, hmn⟩
+  have hΔ_le_H : Δ ≤ Erdos151.H n := by
+    rw [Erdos151.H]
+    refine le_csSup ?_ ?_
+    · refine ⟨n, ?_⟩
+      intro k hk
+      have hbot : (⊥ : SimpleGraph (Fin n)).CliqueFree 3 := by
+        intro s hs
+        have hcard : s.card = 3 := hs.2
+        have hpos : 1 < s.card := by omega
+        rcases Finset.one_lt_card.mp hpos with ⟨a, ha, b, hb, hab⟩
+        exact hs.1 ha hb hab
+      rcases hk ⊥ hbot with ⟨s, hs⟩
+      calc k = s.card := hs.2.symm
+        _ ≤ (Finset.univ : Finset (Fin n)).card := Finset.card_le_univ s
+        _ = n := Finset.card_fin n
+    · intro G hG
+      letI : DecidableRel G.Adj := Classical.decRel G.Adj
+      have htri : ∀ x ∈ (Finset.univ : Finset (Fin n)), ∀ y ∈ (Finset.univ : Finset (Fin n)),
+          G.Adj x y → ∀ z ∈ (Finset.univ : Finset (Fin n)), G.Adj x z → ¬ G.Adj y z := by
+        intro x _ y _ hxy z _ hxz hyz
+        have hcl : G.IsNClique 3 {x, y, z} := by
+          refine ⟨?_, ?_⟩
+          · intro a ha b hb hab
+            simp only [Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
+              Set.mem_singleton_iff] at ha hb
+            rcases ha with rfl | rfl | rfl <;> rcases hb with rfl | rfl | rfl
+            · exact (hab rfl).elim
+            · exact hxy
+            · exact hxz
+            · exact hxy.symm
+            · exact (hab rfl).elim
+            · exact hyz
+            · exact hxz.symm
+            · exact hyz.symm
+            · exact (hab rfl).elim
+          · have hxy_ne : x ≠ y := G.ne_of_adj hxy
+            have hxz_ne : x ≠ z := G.ne_of_adj hxz
+            have hyz_ne : y ≠ z := G.ne_of_adj hyz
+            rw [Finset.card_insert_of_notMem, Finset.card_insert_of_notMem, Finset.card_singleton]
+            · simp only [Finset.mem_singleton]
+              exact hyz_ne
+            · simp only [Finset.mem_insert, Finset.mem_singleton, not_or]
+              exact ⟨hxy_ne, hxz_ne⟩
+        exact hG {x, y, z} hcl
+      have hex_indep : ∃ I : Finset (Fin n), G.IsIndepSet (I : Set (Fin n)) ∧ Δ ≤ I.card := by
+        by_cases hdeg : ∃ v : Fin n, Δ ≤ ((Finset.univ : Finset (Fin n)).filter (G.Adj v)).card
+        · rcases hdeg with ⟨v, hv⟩
+          refine ⟨(Finset.univ : Finset (Fin n)).filter (G.Adj v), ?_, hv⟩
+          intro y hy z hz _hyz
+          simp only [Finset.mem_coe, Finset.mem_filter] at hy hz
+          exact htri v (Finset.mem_univ v) y (Finset.mem_univ y) hy.2 z (Finset.mem_univ z) hz.2
+        · push_neg at hdeg
+          have hΔ' : ∀ y ∈ (Finset.univ : Finset (Fin n)),
+              ((Finset.univ : Finset (Fin n)).filter (G.Adj y)).card ≤ Δ := fun y _ => le_of_lt (hdeg y)
+          have hbound := c15_triFree_L_Z_vs_sumCard G Finset.univ Δ L hL1 htri hΔ'
+          rw [Finset.card_univ, Fintype.card_fin] at hbound
+          have hcoef : L * 2 ^ L + 2 * Δ ≤ 8 * Δ := by omega
+          have h1 : (8 * Δ) * (Δ * c10_Z G Finset.univ) ≤ (8 * Δ) * c10_sumCard G Finset.univ := by
+            calc (8 * Δ) * (Δ * c10_Z G Finset.univ)
+                = (8 * Δ ^ 2) * c10_Z G Finset.univ := by ring
+              _ ≤ (L * n) * c10_Z G Finset.univ := Nat.mul_le_mul_right _ h8Δ
+              _ = L * (n * c10_Z G Finset.univ) := by ring
+              _ ≤ (L * 2 ^ L + 2 * Δ) * c10_sumCard G Finset.univ := hbound
+              _ ≤ (8 * Δ) * c10_sumCard G Finset.univ := Nat.mul_le_mul_right _ hcoef
+          have havg : Δ * c10_Z G Finset.univ ≤ c10_sumCard G Finset.univ :=
+            Nat.le_of_mul_le_mul_left h1 (by omega)
+          rcases c14_exists_indep_ge_of_avg G Finset.univ Δ havg with ⟨I, hI_mem, hI_card⟩
+          exact ⟨I, ((c10_mem_indepSets G).mp hI_mem).2, hI_card⟩
+      rcases hex_indep with ⟨I, hI_ind, hI_card⟩
+      rcases Finset.exists_subset_card_eq hI_card with ⟨s, hs_sub, hs_card⟩
+      refine ⟨s, ?_, hs_card⟩
+      intro a ha b hb hab
+      exact hI_ind (hs_sub ha) (hs_sub hb) hab
+  have hsq : Δ ^ 2 ≤ (Erdos151.H n) ^ 2 := Nat.pow_le_pow_left hΔ_le_H 2
+  have hmul : 256 * Δ ^ 2 ≤ 256 * (Erdos151.H n) ^ 2 := Nat.mul_le_mul_left 256 hsq
+  have hcomm : n * m = m * n := Nat.mul_comm n m
+  omega
+
+lemma c17_noBigMaxClique_of_indep {n : ℕ} (G : SimpleGraph (Fin n)) (I : Finset (Fin n))
+    (hI : G.IsIndepSet (I : Set (Fin n))) : c1_NoBigMaxClique G I :=
+  c1_noBigMaxClique_of_isIndepSet G I hI
+
+lemma c17_card_powerset_le {n : ℕ} (Y : Finset (Fin n)) (t : ℕ) :
+    (Y.powerset.filter (fun I => I.card ≤ t)).card ≤ (Y.card + 1) ^ t := by
+  induction t with
+  | zero =>
+    have hsub : Y.powerset.filter (fun I => I.card ≤ 0) ⊆ {∅} := by
+      intro I hI
+      rw [Finset.mem_filter] at hI
+      rw [Finset.mem_singleton]
+      exact Finset.card_eq_zero.mp (Nat.eq_zero_of_le_zero hI.2)
+    calc (Y.powerset.filter (fun I => I.card ≤ 0)).card
+        ≤ ({∅} : Finset (Finset (Fin n))).card := Finset.card_le_card hsub
+      _ = 1 := Finset.card_singleton ∅
+      _ = (Y.card + 1) ^ 0 := by simp only [pow_zero]
+  | succ t ih =>
+    let opts : Finset (Option (Fin n)) := insert none (Y.image some)
+    let f : Option (Fin n) × Finset (Fin n) → Finset (Fin n) := fun p =>
+      match p.1 with
+      | none => p.2
+      | some y => insert y p.2
+    have hsub : Y.powerset.filter (fun I => I.card ≤ t + 1) ⊆
+        (opts ×ˢ (Y.powerset.filter (fun I => I.card ≤ t))).image f := by
+      intro I hI
+      rw [Finset.mem_filter, Finset.mem_powerset] at hI
+      rw [Finset.mem_image]
+      by_cases hne : I.Nonempty
+      · obtain ⟨y, hy⟩ := hne
+        refine ⟨(some y, I.erase y), ?_, ?_⟩
+        · rw [Finset.mem_product]
+          refine ⟨?_, ?_⟩
+          · exact Finset.mem_insert_of_mem (Finset.mem_image_of_mem some (hI.1 hy))
+          · rw [Finset.mem_filter, Finset.mem_powerset]
+            refine ⟨(Finset.erase_subset y I).trans hI.1, ?_⟩
+            dsimp only
+            have hcard := Finset.card_erase_of_mem hy
+            omega
+        · exact Finset.insert_erase hy
+      · rw [Finset.not_nonempty_iff_eq_empty] at hne
+        subst hne
+        refine ⟨(none, ∅), ?_, rfl⟩
+        rw [Finset.mem_product]
+        refine ⟨Finset.mem_insert_self none _, ?_⟩
+        rw [Finset.mem_filter, Finset.mem_powerset]
+        exact ⟨Finset.empty_subset Y, Nat.zero_le t⟩
+    have hopts : opts.card ≤ Y.card + 1 := by
+      calc opts.card ≤ (Y.image some).card + 1 := Finset.card_insert_le _ _
+        _ ≤ Y.card + 1 := Nat.add_le_add_right Finset.card_image_le 1
+    calc (Y.powerset.filter (fun I => I.card ≤ t + 1)).card
+        ≤ ((opts ×ˢ (Y.powerset.filter (fun I => I.card ≤ t))).image f).card :=
+          Finset.card_le_card hsub
+      _ ≤ (opts ×ˢ (Y.powerset.filter (fun I => I.card ≤ t))).card := Finset.card_image_le
+      _ = opts.card * (Y.powerset.filter (fun I => I.card ≤ t)).card := Finset.card_product _ _
+      _ ≤ (Y.card + 1) * (Y.card + 1) ^ t := Nat.mul_le_mul hopts ih
+      _ = (Y.card + 1) ^ (t + 1) := by rw [pow_succ']
+
+lemma c17_triFree_Z_vs_sumCard_step3B {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (Y : Finset (Fin n)) (L t : ℕ) (hL : 1 ≤ L) (_ht : 1 ≤ t)
+    (htri : ∀ a ∈ Y, ∀ b ∈ Y, G.Adj a b → ∀ c ∈ Y, G.Adj a c → ¬ G.Adj b c)
+    (hpow : ∀ D : ℕ, L ≤ D → 2 * ((2 + D) * t + 1) ^ t < 2 ^ D) :
+    t * (1 + c10_Z G Y) ≤ t * (1 + 2 ^ L) + 2 * c10_sumCard G Y := by
+  by_cases hsum : t * c10_Z G Y ≤ 2 * c10_sumCard G Y
+  · have h1 : t * (1 + c10_Z G Y) = t + t * c10_Z G Y := by ring
+    have h2 : t * (1 + 2 ^ L) = t + t * 2 ^ L := by ring
+    omega
+  · push Not at hsum
+    suffices hZ : c10_Z G Y ≤ 2 ^ L by
+      have h1 : t * (1 + c10_Z G Y) ≤ t * (1 + 2 ^ L) :=
+        Nat.mul_le_mul_left t (Nat.add_le_add_left hZ 1)
+      omega
+    by_cases hY : Y.Nonempty
+    · obtain ⟨v, hvY, hv_max⟩ := Finset.exists_max_image Y (fun u => (Y.filter (G.Adj u)).card) hY
+      set D : ℕ := (Y.filter (G.Adj v)).card with hD_def
+      have hY_card : Y.card ≤ (2 + D) * t := by
+        have hdeg := c15_maxDeg_Z_vs_sumCard G Y D (fun u hu => hv_max u hu)
+        have hZpos : 0 < c10_Z G Y := c10_Z_pos G Y
+        have hmul : Y.card * c10_Z G Y ≤ ((2 + D) * t) * c10_Z G Y := by
+          calc Y.card * c10_Z G Y
+              ≤ (2 + D) * c10_sumCard G Y := hdeg
+            _ ≤ (2 + D) * (t * c10_Z G Y) := by
+                apply Nat.mul_le_mul_left
+                omega
+            _ = ((2 + D) * t) * c10_Z G Y := by ring
+        exact Nat.le_of_mul_le_mul_right hmul hZpos
+      have hZ_upper : c10_Z G Y ≤ 2 * ((2 + D) * t + 1) ^ t := by
+        let small := (c10_indepSets G Y).filter (fun I => I.card ≤ t)
+        let big := (c10_indepSets G Y).filter (fun I => ¬ I.card ≤ t)
+        have hpart : small.card + big.card = c10_Z G Y :=
+          Finset.card_filter_add_card_filter_not (s := c10_indepSets G Y) (p := fun I => I.card ≤ t)
+        have hbig_sum : t * big.card ≤ c10_sumCard G Y := by
+          have h1 : t * big.card = ∑ _I ∈ big, t := by
+            rw [Finset.sum_const, smul_eq_mul, mul_comm]
+          have h2 : ∑ _I ∈ big, t ≤ ∑ I ∈ big, I.card := by
+            apply Finset.sum_le_sum
+            intro I hI
+            rw [Finset.mem_filter] at hI
+            omega
+          have h3 : ∑ I ∈ big, I.card ≤ ∑ I ∈ c10_indepSets G Y, I.card :=
+            Finset.sum_le_sum_of_subset (Finset.filter_subset _ _)
+          exact h1 ▸ h2.trans h3
+        have hZ_le_2small : c10_Z G Y ≤ 2 * small.card := by
+          have h2big : 2 * (t * big.card) < t * (small.card + big.card) := by
+            calc 2 * (t * big.card) ≤ 2 * c10_sumCard G Y := Nat.mul_le_mul_left 2 hbig_sum
+              _ < t * c10_Z G Y := hsum
+              _ = t * (small.card + big.card) := by rw [hpart]
+          have hlt : big.card < small.card := by nlinarith
+          omega
+        have hsmall_sub : small ⊆ Y.powerset.filter (fun I => I.card ≤ t) := by
+          intro I hI
+          rw [Finset.mem_filter] at hI ⊢
+          rw [Finset.mem_powerset]
+          exact ⟨(c10_mem_indepSets G).mp hI.1 |>.1, hI.2⟩
+        have hsmall_le : small.card ≤ ((2 + D) * t + 1) ^ t := by
+          calc small.card
+              ≤ (Y.powerset.filter (fun I => I.card ≤ t)).card := Finset.card_le_card hsmall_sub
+            _ ≤ (Y.card + 1) ^ t := c17_card_powerset_le Y t
+            _ ≤ ((2 + D) * t + 1) ^ t := Nat.pow_le_pow_left (Nat.add_le_add_right hY_card 1) t
+        omega
+      have hZ_lower : 2 ^ D ≤ c10_Z G Y := by
+        let S := Y.filter (G.Adj v)
+        have hS_sub : S.powerset ⊆ c10_indepSets G Y := by
+          intro J hJ
+          rw [Finset.mem_powerset] at hJ
+          rw [c10_mem_indepSets G]
+          refine ⟨hJ.trans (Finset.filter_subset _ _), ?_⟩
+          intro a ha b hb _hab
+          have haS : a ∈ S := hJ ha
+          have hbS : b ∈ S := hJ hb
+          rw [Finset.mem_filter] at haS hbS
+          exact htri v hvY a haS.1 haS.2 b hbS.1 hbS.2
+        calc 2 ^ D = S.powerset.card := by rw [Finset.card_powerset, hD_def]
+          _ ≤ (c10_indepSets G Y).card := Finset.card_le_card hS_sub
+      have hD_lt : D < L := by
+        by_contra hDL
+        push Not at hDL
+        have hlt := hpow D hDL
+        omega
+      have hZ_lt : c10_Z G Y < 2 ^ L := by
+        have hmono : ((2 + D) * t + 1) ^ t ≤ ((2 + L) * t + 1) ^ t := by
+          apply Nat.pow_le_pow_left
+          have h1 : (2 + D) * t ≤ (2 + L) * t := Nat.mul_le_mul_right t (by omega)
+          omega
+        have hpowL := hpow L (le_refl L)
+        omega
+      omega
+    · rw [Finset.not_nonempty_iff_eq_empty] at hY
+      subst hY
+      have hsub : c10_indepSets G ∅ ⊆ {∅} := by
+        intro I hI
+        rw [Finset.mem_singleton]
+        exact Finset.subset_empty.mp ((c10_mem_indepSets G).mp hI).1
+      have hZ1 : c10_Z G ∅ ≤ 1 := by
+        calc (c10_indepSets G ∅).card ≤ ({∅} : Finset (Finset (Fin n))).card := Finset.card_le_card hsub
+          _ = 1 := Finset.card_singleton ∅
+      have h2L : 1 ≤ 2 ^ L := le_trans hL (Nat.lt_two_pow_self (n := L)).le
+      omega
+
+lemma c17_c4Free_cliqueTransversal_beats_sqrt {n : ℕ} (hn : 2 ^ 16 ≤ n)
+    (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (hC4 : ∀ u v : Fin n, u ≠ v →
+      ((Finset.univ : Finset (Fin n)).filter (fun w => G.Adj u w ∧ G.Adj v w)).card ≤ 1) :
+    ∃ k : ℕ, n * Nat.log 2 n ≤ 1024 * k ^ 2 ∧ Erdos151.cliqueTransversalNumber G ≤ n - k := by
+  have hparams := c14_sqrtLog_params hn
+  dsimp only at hparams
+  obtain ⟨hL1, hLpow, hΔ1, hΔsq, hmn⟩ := hparams
+  set m : ℕ := Nat.log 2 n
+  set L : ℕ := (m - 4) / 4
+  set Δ : ℕ := (L * n / 8).sqrt
+  refine ⟨Δ, ?_, ?_⟩
+  · have hcomm : n * m = m * n := mul_comm n m
+    omega
+  · by_cases hdeg : ∃ v : Fin n, Δ ≤ (Finset.univ.filter (fun u => G.Adj v u)).card
+    · obtain ⟨v, hv⟩ := hdeg
+      have htr := c1_cliqueTransversalNumber_le_sub_deg G v
+      omega
+    · push Not at hdeg
+      have hΔ_deg : ∀ y ∈ (Finset.univ : Finset (Fin n)),
+          ((Finset.univ : Finset (Fin n)).filter (G.Adj y)).card ≤ Δ := by
+        intro y _hy
+        exact Nat.le_of_lt (hdeg y)
+      have hcodeg : ∀ x ∈ (Finset.univ : Finset (Fin n)), ∀ y ∈ (Finset.univ : Finset (Fin n)),
+          G.Adj x y →
+          (((Finset.univ : Finset (Fin n)).filter (G.Adj x)).filter (G.Adj y)).card ≤ 1 := by
+        intro x _hx y _hy hxy
+        rw [Finset.filter_filter]
+        exact hC4 x y (G.ne_of_adj hxy)
+      have hshear := c15_maxCodegree_L_Z_vs_sumCard G Finset.univ Δ 1 L hL1 hΔ_deg hcodeg
+      rw [Finset.card_fin n] at hshear
+      have havg : Δ * c10_Z G Finset.univ ≤ c10_sumCard G Finset.univ := by
+        have h1 : 7 * Δ * (Δ * c10_Z G Finset.univ) ≤ L * (n * c10_Z G Finset.univ) := by
+          have h7 : 7 * Δ ^ 2 ≤ L * n := by omega
+          calc 7 * Δ * (Δ * c10_Z G Finset.univ)
+              = (7 * Δ ^ 2) * c10_Z G Finset.univ := by ring
+            _ ≤ (L * n) * c10_Z G Finset.univ := Nat.mul_le_mul_right _ h7
+            _ = L * (n * c10_Z G Finset.univ) := by ring
+        have h2 : (L * 2 ^ L + 2 * (2 + 1) * Δ) * c10_sumCard G Finset.univ ≤
+            7 * Δ * c10_sumCard G Finset.univ :=
+          Nat.mul_le_mul_right _ (by omega)
+        have h3 : 7 * Δ * (Δ * c10_Z G Finset.univ) ≤ 7 * Δ * c10_sumCard G Finset.univ :=
+          h1.trans (hshear.trans h2)
+        exact Nat.le_of_mul_le_mul_left h3 (by omega)
+      obtain ⟨I, hI_mem, hI_card⟩ := c14_exists_indep_ge_of_avg G Finset.univ Δ havg
+      have hI_indep : G.IsIndepSet (I : Set (Fin n)) := ((c10_mem_indepSets G).mp hI_mem).2
+      exact c1_cliqueTransversalNumber_le_sub_of_noBigMaxClique_card G I
+        (c17_noBigMaxClique_of_indep G I hI_indep) hI_card
+
+lemma c17_k4Free_exists_noBigMaxClique_triFree_beats_sqrt {n : ℕ} (hn : 2 ^ 128 ≤ n)
+    (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (hK4 : ∀ s : Finset (Fin n), ¬ G.IsNClique 4 s) :
+    ∃ S : Finset (Fin n),
+      n * Nat.log 2 n ≤ 4096 * S.card ^ 2 * Nat.log 2 (Nat.log 2 n) ∧
+      (∀ s : Finset (Fin n), s ⊆ S → ¬ G.IsNClique 3 s) ∧
+      c1_NoBigMaxClique G S := by
+  have hparams := c14_step3B_params hn
+  dsimp only at hparams
+  obtain ⟨hr5, ht1, htr, h4trL, ht2L, h8Δ2, hmn⟩ := hparams
+  set m : ℕ := Nat.log 2 n
+  set r : ℕ := Nat.log 2 m
+  set L : ℕ := (m - 4) / 4
+  set t : ℕ := L / (4 * r)
+  set Δ : ℕ := (t * n / 8).sqrt
+  have hL1 : 1 ≤ L := by nlinarith
+  have hΔ1 : 1 ≤ Δ := by
+    have h2L : 1 ≤ 2 ^ L := Nat.one_le_pow L 2 (by omega)
+    nlinarith
+  have hbound_of_ge : ∀ k : ℕ, Δ ≤ k → n * m ≤ 4096 * k ^ 2 * r := by
+    intro k hk
+    have hsq : Δ ^ 2 ≤ k ^ 2 := Nat.pow_le_pow_left hk 2
+    have h1 : n * m ≤ 4096 * Δ ^ 2 * r := by
+      have hcomm : n * m = m * n := mul_comm n m
+      have hrw : 4096 * r * Δ ^ 2 = 4096 * Δ ^ 2 * r := by ring
+      omega
+    have h2 : 4096 * Δ ^ 2 * r ≤ 4096 * k ^ 2 * r :=
+      Nat.mul_le_mul_right r (Nat.mul_le_mul_left 4096 hsq)
+    exact le_trans h1 h2
+  by_cases hdeg : ∃ v : Fin n, Δ ≤ (Finset.univ.filter (fun u => G.Adj v u)).card
+  · obtain ⟨v, hv⟩ := hdeg
+    let S := Finset.univ.filter (fun u => G.Adj v u)
+    refine ⟨S, hbound_of_ge S.card hv, ?_, c1_noBigMaxClique_neighborFinset G v⟩
+    intro s hs htri
+    have hv_not : v ∉ s := by
+      intro hvs
+      have hmem : v ∈ S := hs hvs
+      rw [Finset.mem_filter] at hmem
+      exact G.ne_of_adj hmem.2 rfl
+    have hclique : G.IsClique ((insert v s : Finset (Fin n)) : Set (Fin n)) := by
+      intro a ha b hb hab
+      rw [Finset.coe_insert, Set.mem_insert_iff] at ha hb
+      rcases ha with rfl | ha <;> rcases hb with rfl | hb
+      · exact (hab rfl).elim
+      · have hbS : b ∈ S := hs hb
+        rw [Finset.mem_filter] at hbS
+        exact hbS.2
+      · have haS : a ∈ S := hs ha
+        rw [Finset.mem_filter] at haS
+        exact haS.2.symm
+      · exact htri.1 ha hb hab
+    have hcard : (insert v s).card = 4 := by
+      rw [Finset.card_insert_of_notMem hv_not, htri.2]
+    exact hK4 (insert v s) ⟨hclique, hcard⟩
+  · push Not at hdeg
+    have hΔ_deg : ∀ y ∈ (Finset.univ : Finset (Fin n)),
+        ((Finset.univ : Finset (Fin n)).filter (G.Adj y)).card ≤ Δ := by
+      intro y _hy
+      exact Nat.le_of_lt (hdeg y)
+    have hpow : ∀ D : ℕ, L ≤ D → 2 * ((2 + D) * t + 1) ^ t < 2 ^ D :=
+      fun D hLD => c12_pow_two_gt_shearer t r D hr5 ht1 htr (le_trans h4trL hLD)
+    have htri_avail : ∀ (x : Fin n) (R : Finset (Fin n)),
+        ∀ a ∈ c12_availNbrs G Finset.univ x R,
+        ∀ b ∈ c12_availNbrs G Finset.univ x R, G.Adj a b →
+        ∀ c ∈ c12_availNbrs G Finset.univ x R, G.Adj a c → ¬ G.Adj b c := by
+      intro x R a ha b hb hab c hc hac hbc
+      dsimp only [c12_availNbrs] at ha hb hc
+      rw [Finset.mem_filter] at ha hb hc
+      have hxa : G.Adj x a := ha.2.1
+      have hxb : G.Adj x b := hb.2.1
+      have hxc : G.Adj x c := hc.2.1
+      let s : Finset (Fin n) := {x, a, b, c}
+      have hclique : G.IsClique (s : Set (Fin n)) := by
+        intro u hu v hv huv
+        simp only [s, Finset.coe_insert, Finset.coe_singleton,
+          Set.mem_insert_iff, Set.mem_singleton_iff] at hu hv
+        rcases hu with rfl | rfl | rfl | rfl <;> rcases hv with rfl | rfl | rfl | rfl
+        all_goals first
+          | exact (huv rfl).elim
+          | exact hxa | exact hxa.symm
+          | exact hxb | exact hxb.symm
+          | exact hxc | exact hxc.symm
+          | exact hab | exact hab.symm
+          | exact hac | exact hac.symm
+          | exact hbc | exact hbc.symm
+      have hcard : s.card = 4 := by
+        have hx_not : x ∉ ({a, b, c} : Finset (Fin n)) := by
+          simp only [Finset.mem_insert, Finset.mem_singleton, not_or]
+          exact ⟨G.ne_of_adj hxa, G.ne_of_adj hxb, G.ne_of_adj hxc⟩
+        have ha_not : a ∉ ({b, c} : Finset (Fin n)) := by
+          simp only [Finset.mem_insert, Finset.mem_singleton, not_or]
+          exact ⟨G.ne_of_adj hab, G.ne_of_adj hac⟩
+        have hb_not : b ∉ ({c} : Finset (Fin n)) := by
+          simp only [Finset.mem_singleton]
+          exact G.ne_of_adj hbc
+        change ({x, a, b, c} : Finset (Fin n)).card = 4
+        rw [Finset.card_insert_of_notMem hx_not, Finset.card_insert_of_notMem ha_not,
+            Finset.card_insert_of_notMem hb_not, Finset.card_singleton]
+      exact hK4 s ⟨hclique, hcard⟩
+    have hstep_x : ∀ x : Fin n,
+        t * c10_Z G Finset.univ ≤
+          t * (1 + 2 ^ L) * ((c10_indepSets G Finset.univ).filter (fun I => x ∈ I)).card +
+          2 * ∑ I ∈ c10_indepSets G Finset.univ, (I.filter (G.Adj x)).card := by
+      intro x
+      have hsumR :
+          ∑ R ∈ c10_indepSets G (c12_nonNbrs G Finset.univ x),
+            t * (1 + c10_Z G (c12_availNbrs G Finset.univ x R)) ≤
+          ∑ R ∈ c10_indepSets G (c12_nonNbrs G Finset.univ x),
+            (t * (1 + 2 ^ L) + 2 * c10_sumCard G (c12_availNbrs G Finset.univ x R)) := by
+        apply Finset.sum_le_sum
+        intro R _hR
+        exact c17_triFree_Z_vs_sumCard_step3B G (c12_availNbrs G Finset.univ x R) L t
+          hL1 ht1 (htri_avail x R) hpow
+      rw [← Finset.mul_sum,
+          ← c15_indepSets_fiber_Z G Finset.univ x (Finset.mem_univ x)] at hsumR
+      rw [Finset.sum_add_distrib, Finset.sum_const, smul_eq_mul, ← Finset.mul_sum,
+          ← c15_indepSets_fiber_adjSum G Finset.univ x] at hsumR
+      have hfib : (c10_indepSets G (c12_nonNbrs G Finset.univ x)).card =
+          ((c10_indepSets G Finset.univ).filter (fun I => x ∈ I)).card :=
+        (c14_indepSets_fiber_mem G Finset.univ x (Finset.mem_univ x)).symm
+      rw [hfib, mul_comm _ (t * (1 + 2 ^ L))] at hsumR
+      exact hsumR
+    have hsum_all :
+        (t * n) * c10_Z G Finset.univ ≤
+          (t * (1 + 2 ^ L) + 2 * Δ) * c10_sumCard G Finset.univ := by
+      have hsum :
+          ∑ _x ∈ (Finset.univ : Finset (Fin n)), t * c10_Z G Finset.univ ≤
+          ∑ x ∈ (Finset.univ : Finset (Fin n)),
+            (t * (1 + 2 ^ L) * ((c10_indepSets G Finset.univ).filter (fun I => x ∈ I)).card +
+             2 * ∑ I ∈ c10_indepSets G Finset.univ, (I.filter (G.Adj x)).card) :=
+        Finset.sum_le_sum (fun x _ => hstep_x x)
+      rw [Finset.sum_const, Finset.card_fin n, smul_eq_mul] at hsum
+      rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum] at hsum
+      obtain ⟨hsum1, hsum2⟩ := c12_sumCard_double_count G Finset.univ Δ hΔ_deg
+      rw [hsum1] at hsum
+      have h2 : 2 * ∑ x ∈ (Finset.univ : Finset (Fin n)),
+          ∑ I ∈ c10_indepSets G Finset.univ, (I.filter (G.Adj x)).card ≤
+          2 * (Δ * c10_sumCard G Finset.univ) := Nat.mul_le_mul_left 2 hsum2
+      have hlhs : (t * n) * c10_Z G Finset.univ = n * (t * c10_Z G Finset.univ) := by ring
+      have hrhs : (t * (1 + 2 ^ L) + 2 * Δ) * c10_sumCard G Finset.univ =
+          t * (1 + 2 ^ L) * c10_sumCard G Finset.univ +
+          2 * (Δ * c10_sumCard G Finset.univ) := by ring
+      omega
+    have havg : Δ * c10_Z G Finset.univ ≤ c10_sumCard G Finset.univ := by
+      have hcoef : t * (1 + 2 ^ L) + 2 * Δ ≤ 4 * Δ := by
+        have ht_le : t ≤ t * 2 ^ L := Nat.le_mul_of_pos_right t (Nat.one_le_pow L 2 (by omega))
+        have hexp : t * (1 + 2 ^ L) = t + t * 2 ^ L := by ring
+        omega
+      have h1 : 4 * Δ * (Δ * c10_Z G Finset.univ) ≤ (t * n) * c10_Z G Finset.univ := by
+        have h4 : 4 * Δ ^ 2 ≤ t * n := by omega
+        calc 4 * Δ * (Δ * c10_Z G Finset.univ)
+            = (4 * Δ ^ 2) * c10_Z G Finset.univ := by ring
+          _ ≤ (t * n) * c10_Z G Finset.univ := Nat.mul_le_mul_right _ h4
+      have h2 : (t * (1 + 2 ^ L) + 2 * Δ) * c10_sumCard G Finset.univ ≤
+          4 * Δ * c10_sumCard G Finset.univ := Nat.mul_le_mul_right _ hcoef
+      have h3 : 4 * Δ * (Δ * c10_Z G Finset.univ) ≤ 4 * Δ * c10_sumCard G Finset.univ :=
+        h1.trans (hsum_all.trans h2)
+      exact Nat.le_of_mul_le_mul_left h3 (by omega)
+    obtain ⟨I, hI_mem, hI_card⟩ := c14_exists_indep_ge_of_avg G Finset.univ Δ havg
+    have hI_indep : G.IsIndepSet (I : Set (Fin n)) := ((c10_mem_indepSets G).mp hI_mem).2
+    refine ⟨I, hbound_of_ge I.card hI_card, ?_, c17_noBigMaxClique_of_indep G I hI_indep⟩
+    intro s hs htri
+    have hlt : 1 < s.card := by
+      have h3 := htri.2
+      omega
+    obtain ⟨a, ha, b, hb, hab⟩ := Finset.one_lt_card.mp hlt
+    exact hI_indep (hs ha) (hs hb) hab (htri.1 ha hb hab)
+
+lemma c17_c4Free_cliqueTransversal_beats_sqrt_classical {n : ℕ} (hn : 2 ^ 16 ≤ n)
+    (G : SimpleGraph (Fin n))
+    (hC4 : ∀ u v w₁ w₂ : Fin n, u ≠ v → w₁ ≠ w₂ →
+      G.Adj u w₁ → G.Adj v w₁ → G.Adj u w₂ → ¬ G.Adj v w₂) :
+    ∃ k : ℕ, n * Nat.log 2 n ≤ 1024 * k ^ 2 ∧ Erdos151.cliqueTransversalNumber G ≤ n - k := by
+  classical
+  apply c17_c4Free_cliqueTransversal_beats_sqrt hn G
+  intro u v huv
+  rw [Finset.card_le_one]
+  intro w₁ hw₁ w₂ hw₂
+  rw [Finset.mem_filter] at hw₁ hw₂
+  by_contra hne
+  exact hC4 u v w₁ w₂ huv hne hw₁.2.1 hw₁.2.2 hw₂.2.1 hw₂.2.2
+
+lemma c17_k4Free_erdosRogers_beats_sqrt {n : ℕ} (hn : 2 ^ 128 ≤ n)
+    (G : SimpleGraph (Fin n))
+    (hK4 : ∀ s : Finset (Fin n), ¬ G.IsNClique 4 s) :
+    ∃ S : Finset (Fin n),
+      n * Nat.log 2 n ≤ 4096 * S.card ^ 2 * Nat.log 2 (Nat.log 2 n) ∧
+      (∀ s : Finset (Fin n), s ⊆ S → ¬ G.IsNClique 3 s) := by
+  classical
+  obtain ⟨S, hcard, htri, _hS⟩ := c17_k4Free_exists_noBigMaxClique_triFree_beats_sqrt hn G hK4
+  exact ⟨S, hcard, htri⟩
+
+lemma c18_k4Free_cliqueTransversal_beats_sqrt {n : ℕ} (hn : 2 ^ 128 ≤ n)
+    (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (hK4 : ∀ s : Finset (Fin n), ¬ G.IsNClique 4 s) :
+    ∃ k : ℕ, n * Nat.log 2 n ≤ 4096 * k ^ 2 * Nat.log 2 (Nat.log 2 n) ∧
+      Erdos151.cliqueTransversalNumber G ≤ n - k := by
+  classical
+  obtain ⟨S, hbound, _htri, hno⟩ :=
+    c17_k4Free_exists_noBigMaxClique_triFree_beats_sqrt hn G hK4
+  exact ⟨S.card, hbound, c1_cliqueTransversalNumber_le_sub_of_noBigMaxClique G S hno⟩
+
+lemma c18_k4Free_cliqueTransversal_beats_sqrt_classical {n : ℕ} (hn : 2 ^ 128 ≤ n)
+    (G : SimpleGraph (Fin n))
+    (hK4 : ∀ s : Finset (Fin n), ¬ G.IsNClique 4 s) :
+    ∃ k : ℕ, n * Nat.log 2 n ≤ 4096 * k ^ 2 * Nat.log 2 (Nat.log 2 n) ∧
+      Erdos151.cliqueTransversalNumber G ≤ n - k := by
+  classical
+  exact c18_k4Free_cliqueTransversal_beats_sqrt hn G hK4
+
+lemma c18_bookFree_cliqueTransversal_beats_sqrt {n c : ℕ} (hn : 2 ^ 16 ≤ n)
+    (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (hbook : ∀ x y : Fin n, G.Adj x y →
+      (((Finset.univ : Finset (Fin n)).filter (G.Adj x)).filter (G.Adj y)).card ≤ c) :
+    ∃ k : ℕ, n * Nat.log 2 n ≤ 256 * (2 + c) ^ 2 * k ^ 2 ∧
+      Erdos151.cliqueTransversalNumber G ≤ n - k := by
+  have hpar := c14_sqrtLog_params hn
+  set m : ℕ := Nat.log 2 n
+  set L : ℕ := (m - 4) / 4
+  set Δ : ℕ := (L * n / 8).sqrt
+  obtain ⟨hL, hLpow, hΔ1, hΔsq, hm⟩ := hpar
+  change 1 ≤ L at hL
+  change L * 2 ^ L ≤ Δ at hLpow
+  change 1 ≤ Δ at hΔ1
+  change 8 * Δ ^ 2 ≤ L * n at hΔsq
+  change m * n ≤ 256 * Δ ^ 2 at hm
+  set k : ℕ := max 1 ((2 * Δ) / (2 + c))
+  have hΔ_le : Δ ≤ (2 + c) * k := by
+    by_cases hlt : 2 * Δ < 2 + c
+    · have hk1 : 1 ≤ k := le_max_left _ _
+      nlinarith
+    · have hge : 2 + c ≤ 2 * Δ := Nat.le_of_not_lt hlt
+      have hq_pos : 1 ≤ (2 * Δ) / (2 + c) := (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
+      have hk_eq : k = (2 * Δ) / (2 + c) := max_eq_right hq_pos
+      have hdiv : 2 * Δ < (2 + c) * ((2 * Δ) / (2 + c) + 1) := by
+        have := Nat.lt_mul_div_succ (2 * Δ) (show 0 < 2 + c by omega)
+        linarith
+      rw [← hk_eq] at hdiv
+      nlinarith
+  have hbound : n * m ≤ 256 * (2 + c) ^ 2 * k ^ 2 := by
+    have h1 : Δ ^ 2 ≤ ((2 + c) * k) ^ 2 := Nat.pow_le_pow_left hΔ_le 2
+    have h2 : n * m ≤ 256 * Δ ^ 2 := by
+      rw [Nat.mul_comm n m]
+      exact hm
+    calc
+      n * m ≤ 256 * Δ ^ 2 := h2
+      _ ≤ 256 * ((2 + c) * k) ^ 2 := Nat.mul_le_mul_left 256 h1
+      _ = 256 * (2 + c) ^ 2 * k ^ 2 := by ring
+  refine ⟨k, hbound, ?_⟩
+  by_cases hlt : 2 * Δ < 2 + c
+  · have hq0 : (2 * Δ) / (2 + c) = 0 := Nat.div_eq_of_lt hlt
+    have hk1 : k = 1 := by
+      change max 1 ((2 * Δ) / (2 + c)) = 1
+      rw [hq0]
+      exact max_eq_left (Nat.zero_le 1)
+    have hn_pos : 0 < n := by omega
+    let v0 : Fin n := ⟨0, hn_pos⟩
+    have hind : G.IsIndepSet (({v0} : Finset (Fin n)) : Set (Fin n)) := by
+      intro a ha b hb hab
+      simp only [Finset.coe_singleton, Set.mem_singleton_iff] at ha hb
+      exact False.elim (hab (ha.trans hb.symm))
+    have hno : c1_NoBigMaxClique G {v0} := c17_noBigMaxClique_of_indep G {v0} hind
+    have hτ := c1_cliqueTransversalNumber_le_sub_of_noBigMaxClique G {v0} hno
+    rw [Finset.card_singleton] at hτ
+    rw [hk1]
+    exact hτ
+  · have hge : 2 + c ≤ 2 * Δ := Nat.le_of_not_lt hlt
+    have hq_pos : 1 ≤ (2 * Δ) / (2 + c) := (Nat.le_div_iff_mul_le (by omega)).2 (by omega)
+    have hk_eq : k = (2 * Δ) / (2 + c) := max_eq_right hq_pos
+    by_cases hdeg : ∃ v : Fin n, Δ ≤ ((Finset.univ : Finset (Fin n)).filter (G.Adj v)).card
+    · obtain ⟨v, hv⟩ := hdeg
+      have hno : c1_NoBigMaxClique G ((Finset.univ : Finset (Fin n)).filter (G.Adj v)) :=
+        c5_noBigMaxClique_subset_nhd G v _ (fun u hu => (Finset.mem_filter.mp hu).2)
+      have hk_le_Δ : k ≤ Δ := by
+        rw [hk_eq]
+        have h1 : (2 * Δ) / (2 + c) ≤ (2 * Δ) / 2 := Nat.div_le_div_left (by omega) (by omega)
+        omega
+      exact c1_cliqueTransversalNumber_le_sub_of_noBigMaxClique_card G _ hno (hk_le_Δ.trans hv)
+    · push Not at hdeg
+      have hΔ_all : ∀ y ∈ (Finset.univ : Finset (Fin n)),
+          ((Finset.univ : Finset (Fin n)).filter (G.Adj y)).card ≤ Δ :=
+        fun y _ => Nat.le_of_lt (hdeg y)
+      have hcodeg_all : ∀ x ∈ (Finset.univ : Finset (Fin n)),
+          ∀ y ∈ (Finset.univ : Finset (Fin n)), G.Adj x y →
+            (((Finset.univ : Finset (Fin n)).filter (G.Adj x)).filter (G.Adj y)).card ≤ c :=
+        fun x _ y _ hxy => hbook x y hxy
+      have hsh := c15_maxCodegree_L_Z_vs_sumCard G Finset.univ Δ c L hL hΔ_all hcodeg_all
+      rw [Finset.card_univ, Fintype.card_fin] at hsh
+      have hcoeff : L * 2 ^ L + 2 * (2 + c) * Δ ≤ 4 * (2 + c) * Δ := by
+        have hΔ_le2 : Δ ≤ 2 * (2 + c) * Δ := by
+          calc
+            Δ = 1 * Δ := (Nat.one_mul Δ).symm
+            _ ≤ (2 * (2 + c)) * Δ := Nat.mul_le_mul_right Δ (by omega)
+        calc
+          L * 2 ^ L + 2 * (2 + c) * Δ
+              ≤ Δ + 2 * (2 + c) * Δ := Nat.add_le_add_right hLpow _
+          _ ≤ 2 * (2 + c) * Δ + 2 * (2 + c) * Δ := Nat.add_le_add_right hΔ_le2 _
+          _ = 4 * (2 + c) * Δ := by ring
+      have h8 : 8 * Δ ^ 2 * c10_Z G Finset.univ ≤ 4 * (2 + c) * Δ * c10_sumCard G Finset.univ := by
+        calc
+          8 * Δ ^ 2 * c10_Z G Finset.univ
+              ≤ (L * n) * c10_Z G Finset.univ := Nat.mul_le_mul_right _ hΔsq
+          _ = L * (n * c10_Z G Finset.univ) := by ring
+          _ ≤ (L * 2 ^ L + 2 * (2 + c) * Δ) * c10_sumCard G Finset.univ := hsh
+          _ ≤ (4 * (2 + c) * Δ) * c10_sumCard G Finset.univ :=
+                Nat.mul_le_mul_right _ hcoeff
+      have h2Δ : 2 * Δ * c10_Z G Finset.univ ≤ (2 + c) * c10_sumCard G Finset.univ := by
+        have hpos : 0 < 4 * Δ := by omega
+        have hmul : (4 * Δ) * (2 * Δ * c10_Z G Finset.univ) ≤
+            (4 * Δ) * ((2 + c) * c10_sumCard G Finset.univ) := by
+          calc
+            (4 * Δ) * (2 * Δ * c10_Z G Finset.univ)
+                = 8 * Δ ^ 2 * c10_Z G Finset.univ := by ring
+            _ ≤ 4 * (2 + c) * Δ * c10_sumCard G Finset.univ := h8
+            _ = (4 * Δ) * ((2 + c) * c10_sumCard G Finset.univ) := by ring
+        exact Nat.le_of_mul_le_mul_left hmul hpos
+      have hk_mul : (2 + c) * k ≤ 2 * Δ := by
+        rw [hk_eq]
+        exact Nat.mul_div_le (2 * Δ) (2 + c)
+      have havg : k * c10_Z G Finset.univ ≤ c10_sumCard G Finset.univ := by
+        have hmul : (2 + c) * (k * c10_Z G Finset.univ) ≤
+            (2 + c) * c10_sumCard G Finset.univ := by
+          calc
+            (2 + c) * (k * c10_Z G Finset.univ)
+                = ((2 + c) * k) * c10_Z G Finset.univ := by ring
+            _ ≤ (2 * Δ) * c10_Z G Finset.univ := Nat.mul_le_mul_right _ hk_mul
+            _ ≤ (2 + c) * c10_sumCard G Finset.univ := h2Δ
+        exact Nat.le_of_mul_le_mul_left hmul (by omega)
+      obtain ⟨I, hI_mem, hk_le_I⟩ := c14_exists_indep_ge_of_avg G Finset.univ k havg
+      have hI_indep : G.IsIndepSet (I : Set (Fin n)) := ((c10_mem_indepSets G).mp hI_mem).2
+      have hno : c1_NoBigMaxClique G I := c17_noBigMaxClique_of_indep G I hI_indep
+      exact c1_cliqueTransversalNumber_le_sub_of_noBigMaxClique_card G I hno hk_le_I
+
+lemma c18_bookFree_cliqueTransversal_beats_sqrt_classical {n c : ℕ} (hn : 2 ^ 16 ≤ n)
+    (G : SimpleGraph (Fin n))
+    (hbook : ∀ x y : Fin n, G.Adj x y → ∀ s : Finset (Fin n),
+      (∀ w ∈ s, G.Adj x w ∧ G.Adj y w) → s.card ≤ c) :
+    ∃ k : ℕ, n * Nat.log 2 n ≤ 256 * (2 + c) ^ 2 * k ^ 2 ∧
+      Erdos151.cliqueTransversalNumber G ≤ n - k := by
+  classical
+  refine c18_bookFree_cliqueTransversal_beats_sqrt hn G ?_
+  intro x y hxy
+  refine hbook x y hxy _ ?_
+  intro w hw
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw
+  exact hw
+
+lemma c18_k2sFree_cliqueTransversal_beats_sqrt {n c : ℕ} (hn : 2 ^ 16 ≤ n)
+    (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (hcodeg : ∀ u v : Fin n, u ≠ v →
+      ((Finset.univ : Finset (Fin n)).filter (fun w => G.Adj u w ∧ G.Adj v w)).card ≤ c) :
+    ∃ k : ℕ, n * Nat.log 2 n ≤ 256 * (2 + c) ^ 2 * k ^ 2 ∧
+      Erdos151.cliqueTransversalNumber G ≤ n - k := by
+  refine c18_bookFree_cliqueTransversal_beats_sqrt hn G ?_
+  intro x y hxy
+  rw [Finset.filter_filter]
+  exact hcodeg x y (G.ne_of_adj hxy)
+
+lemma c18_k2sFree_cliqueTransversal_beats_sqrt_classical {n c : ℕ} (hn : 2 ^ 16 ≤ n)
+    (G : SimpleGraph (Fin n))
+    (hcodeg : ∀ u v : Fin n, u ≠ v → ∀ s : Finset (Fin n),
+      (∀ w ∈ s, G.Adj u w ∧ G.Adj v w) → s.card ≤ c) :
+    ∃ k : ℕ, n * Nat.log 2 n ≤ 256 * (2 + c) ^ 2 * k ^ 2 ∧
+      Erdos151.cliqueTransversalNumber G ≤ n - k := by
+  classical
+  refine c18_k2sFree_cliqueTransversal_beats_sqrt hn G ?_
+  intro u v huv
+  refine hcodeg u v huv _ ?_
+  intro w hw
+  simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hw
+  exact hw
+
+lemma c18_omega_sqrt_capstone :
+    (∀ {n : ℕ}, 2 ^ 16 ≤ n → n * Nat.log 2 n ≤ 256 * (Erdos151.H n) ^ 2) ∧
+    (∀ {n c : ℕ}, 2 ^ 16 ≤ n → ∀ (G : SimpleGraph (Fin n)),
+      (∀ u v : Fin n, u ≠ v → ∀ s : Finset (Fin n),
+        (∀ w ∈ s, G.Adj u w ∧ G.Adj v w) → s.card ≤ c) →
+      ∃ k : ℕ, n * Nat.log 2 n ≤ 256 * (2 + c) ^ 2 * k ^ 2 ∧
+        Erdos151.cliqueTransversalNumber G ≤ n - k) ∧
+    (∀ {n : ℕ}, 2 ^ 128 ≤ n → ∀ (G : SimpleGraph (Fin n)),
+      (∀ s : Finset (Fin n), ¬ G.IsNClique 4 s) →
+      ∃ k : ℕ, n * Nat.log 2 n ≤ 4096 * k ^ 2 * Nat.log 2 (Nat.log 2 n) ∧
+        Erdos151.cliqueTransversalNumber G ≤ n - k) := by
+  refine ⟨fun hn => c15_H_ge_sqrt_log hn, ?_, ?_⟩
+  · intro n c hn G hcodeg
+    exact c18_k2sFree_cliqueTransversal_beats_sqrt_classical hn G hcodeg
+  · intro n hn G hK4
+    exact c18_k4Free_cliqueTransversal_beats_sqrt_classical hn G hK4
+
+lemma c18_H_ge_sqrt_log {n : ℕ} (hn : 2 ^ 16 ≤ n) :
+    n * Nat.log 2 n ≤ 256 * (Erdos151.H n) ^ 2 :=
+  c15_H_ge_sqrt_log hn
+
+def c19_hasIndep (nonNbr : ℕ → ℕ) : ℕ → ℕ → ℕ → Bool
+  | _, 0, _ => true
+  | 0, _ + 1, _ => false
+  | m + 1, k + 1, avail =>
+    if avail == 0 || m < k then false
+    else
+      (avail.testBit m && c19_hasIndep nonNbr m k (avail &&& nonNbr m))
+      || c19_hasIndep nonNbr m (k + 1) avail
+
+lemma c19_hasIndep_sound {n : ℕ} (G : SimpleGraph (Fin n)) (nonNbr : ℕ → ℕ)
+    (hmask : ∀ u v : Fin n, ¬ G.Adj u v → (nonNbr u.1).testBit v.1 = true)
+    (m : ℕ) :
+    ∀ (k avail : ℕ) (S : Finset (Fin n)),
+      S.card = k →
+      G.IsIndepSet (S : Set (Fin n)) →
+      (∀ x ∈ S, x.1 < m ∧ avail.testBit x.1 = true) →
+      c19_hasIndep nonNbr m k avail = true := by
+  induction m with
+  | zero =>
+    intro k avail S hcard _ hdom
+    cases k with
+    | zero => rfl
+    | succ k' =>
+      have hne : S.Nonempty := Finset.card_pos.mp (by omega)
+      obtain ⟨x, hx⟩ := hne
+      have := (hdom x hx).1
+      omega
+  | succ m ih =>
+    intro k avail S hcard hInd hdom
+    cases k with
+    | zero => rfl
+    | succ k' =>
+      have hne : S.Nonempty := Finset.card_pos.mp (by omega)
+      have havail_ne : avail ≠ 0 := by
+        obtain ⟨x, hx⟩ := hne
+        intro h0
+        have hb := (hdom x hx).2
+        rw [h0, Nat.zero_testBit] at hb
+        exact Bool.false_ne_true hb
+      have hmk : ¬ (m < k') := by
+        have hsub : S.image Fin.val ⊆ Finset.range (m + 1) := by
+          intro a ha
+          rcases Finset.mem_image.mp ha with ⟨x, hx, rfl⟩
+          exact Finset.mem_range.mpr (hdom x hx).1
+        have hcard_img : (S.image Fin.val).card = S.card :=
+          Finset.card_image_of_injective S Fin.val_injective
+        have hle := Finset.card_le_card hsub
+        rw [Finset.card_range, hcard_img, hcard] at hle
+        omega
+      have hcond : (avail == 0 || m < k') = false := by
+        have h1 : (avail == 0) = false := beq_false_of_ne havail_ne
+        have h2 : decide (m < k') = false := decide_eq_false hmk
+        simp only [h1, h2, Bool.or_false]
+      unfold c19_hasIndep
+      rw [if_neg (by rw [hcond]; exact Bool.false_ne_true)]
+      by_cases hex : ∃ v ∈ S, v.1 = m
+      · obtain ⟨v, hvS, hvm⟩ := hex
+        have hbit : avail.testBit m = true := by
+          rw [← hvm]
+          exact (hdom v hvS).2
+        have hcard' : (S.erase v).card = k' := by
+          rw [Finset.card_erase_of_mem hvS, hcard]
+          omega
+        have hInd' : G.IsIndepSet ((S.erase v : Finset (Fin n)) : Set (Fin n)) := by
+          intro x hx y hy hxy
+          exact hInd (Finset.mem_of_mem_erase hx) (Finset.mem_of_mem_erase hy) hxy
+        have hdom' : ∀ x ∈ S.erase v, x.1 < m ∧ (avail &&& nonNbr m).testBit x.1 = true := by
+          intro x hx
+          have hxS : x ∈ S := Finset.mem_of_mem_erase hx
+          have hxv : x ≠ v := Finset.ne_of_mem_erase hx
+          have hlt : x.1 < m := by
+            have h1 := (hdom x hxS).1
+            have hne_val : x.1 ≠ m := by
+              intro heq
+              apply hxv
+              exact Fin.ext (heq.trans hvm.symm)
+            omega
+          refine ⟨hlt, ?_⟩
+          rw [Nat.testBit_and, (hdom x hxS).2]
+          have hna : ¬ G.Adj v x := hInd hvS hxS hxv.symm
+          have hnb := hmask v x hna
+          rw [hvm] at hnb
+          simp only [hnb, Bool.and_true]
+        have hrec := ih k' (avail &&& nonNbr m) (S.erase v) hcard' hInd' hdom'
+        simp only [hbit, hrec, Bool.and_true, Bool.true_or]
+      · have hdom' : ∀ x ∈ S, x.1 < m ∧ avail.testBit x.1 = true := by
+          intro x hx
+          have h1 := (hdom x hx).1
+          have hne_val : x.1 ≠ m := fun heq => hex ⟨x, hx, heq⟩
+          exact ⟨by omega, (hdom x hx).2⟩
+        have hrec := ih (k' + 1) avail S hcard hInd hdom'
+        simp only [hrec, Bool.or_true]
+
+lemma c19_hasIndep_max_sound {n : ℕ} (G : SimpleGraph (Fin n)) (nonNbr : ℕ → ℕ)
+    (hmask : ∀ u v : Fin n, ¬ G.Adj u v → (nonNbr u.1).testBit v.1 = true)
+    (k : ℕ) (S : Finset (Fin n))
+    (hcard : S.card = k + 1)
+    (hInd : G.IsIndepSet (S : Set (Fin n))) :
+    ∃ u : Fin n, c19_hasIndep nonNbr u.1 k (nonNbr u.1) = true := by
+  have hne : S.Nonempty := Finset.card_pos.mp (by omega)
+  let u : Fin n := S.max' hne
+  have huS : u ∈ S := Finset.max'_mem S hne
+  refine ⟨u, c19_hasIndep_sound G nonNbr hmask u.1 k (nonNbr u.1) (S.erase u) ?_ ?_ ?_⟩
+  · rw [Finset.card_erase_of_mem huS, hcard]
+    omega
+  · intro x hx y hy hxy
+    exact hInd (Finset.mem_of_mem_erase hx) (Finset.mem_of_mem_erase hy) hxy
+  · intro x hx
+    have hxS : x ∈ S := Finset.mem_of_mem_erase hx
+    have hxu : x ≠ u := Finset.ne_of_mem_erase hx
+    have hle : x ≤ u := Finset.le_max' S x hxS
+    have hlt : x.1 < u.1 := lt_of_le_of_ne hle (fun heq => hxu (Fin.ext heq))
+    have hna : ¬ G.Adj u x := hInd huS hxS hxu.symm
+    exact ⟨hlt, hmask u x hna⟩
+
+def c19_g17_adj (u : ℕ) : ℕ :=
+  match u with
+  | 0 => 52240
+  | 1 => 1364
+  | 2 => 43042
+  | 3 => 74512
+  | 4 => 139
+  | 5 => 17284
+  | 6 => 23042
+  | 7 => 71728
+  | 8 => 6186
+  | 9 => 33896
+  | 10 => 74243
+  | 11 => 453
+  | 12 => 41408
+  | 13 => 21516
+  | 14 => 73825
+  | 15 => 70149
+  | 16 => 50312
+  | _ => 0
+
+def c19_g17_nonNbr (u : ℕ) : ℕ :=
+  match u with
+  | 0 => 78831
+  | 1 => 129707
+  | 2 => 88029
+  | 3 => 56559
+  | 4 => 130932
+  | 5 => 113787
+  | 6 => 108029
+  | 7 => 59343
+  | 8 => 124885
+  | 9 => 97175
+  | 10 => 56828
+  | 11 => 130618
+  | 12 => 89663
+  | 13 => 109555
+  | 14 => 57246
+  | 15 => 60922
+  | 16 => 80759
+  | _ => 0
+
+lemma c19_H_le_of_triFree_witness {n k : ℕ} (G : SimpleGraph (Fin n))
+    (htri : G.CliqueFree 3)
+    (hind : ∀ S : Finset (Fin n), G.IsIndepSet (S : Set (Fin n)) → S.card ≤ k) :
+    Erdos151.H n ≤ k := by
+  unfold Erdos151.H
+  apply csSup_le
+  · exact ⟨0, c3_zero_mem_H_set n⟩
+  · intro m hm
+    obtain ⟨S, hS⟩ := hm G htri
+    rw [SimpleGraph.isNIndepSet_iff] at hS
+    rw [← hS.2]
+    exact hind S hS.1
+
+lemma c19_hasIndep_step_false (nonNbr : ℕ → ℕ) (m k avail : ℕ)
+    (h1 : (avail.testBit m && c19_hasIndep nonNbr m k (avail &&& nonNbr m)) = false)
+    (h2 : c19_hasIndep nonNbr m (k + 1) avail = false) :
+    c19_hasIndep nonNbr (m + 1) (k + 1) avail = false := by
+  unfold c19_hasIndep
+  split
+  · rfl
+  · simp only [h1, h2, Bool.or_false]
+
+def c19_g22_adj (u : ℕ) : ℕ :=
+  match u with
+  | 0 => 68874
+  | 1 => 135701
+  | 2 => 271402
+  | 3 => 540757
+  | 4 => 1081514
+  | 5 => 2163028
+  | 6 => 133800
+  | 7 => 267600
+  | 8 => 533153
+  | 9 => 1066306
+  | 10 => 2130565
+  | 11 => 2396225
+  | 12 => 600194
+  | 13 => 1200388
+  | 14 => 2400776
+  | 15 => 609296
+  | 16 => 1216545
+  | 17 => 2433090
+  | 18 => 673924
+  | 19 => 1347848
+  | 20 => 2695696
+  | 21 => 1199136
+  | _ => 0
+
+def c19_g22_nonNbr (u : ℕ) : ℕ :=
+  match u with
+  | 0 => 4125429
+  | 1 => 4058602
+  | 2 => 3922901
+  | 3 => 3653546
+  | 4 => 3112789
+  | 5 => 2031275
+  | 6 => 4060503
+  | 7 => 3926703
+  | 8 => 3661150
+  | 9 => 3127997
+  | 10 => 2063738
+  | 11 => 1798078
+  | 12 => 3594109
+  | 13 => 2993915
+  | 14 => 1793527
+  | 15 => 3585007
+  | 16 => 2977758
+  | 17 => 1761213
+  | 18 => 3520379
+  | 19 => 2846455
+  | 20 => 1498607
+  | 21 => 2995167
+  | _ => 0
+
+lemma c19_no_indep_of_chunks {n : ℕ} (G : SimpleGraph (Fin n)) (nonNbr : ℕ → ℕ)
+    (hmask : ∀ u v : Fin n, ¬ G.Adj u v → (nonNbr u.1).testBit v.1 = true)
+    (k : ℕ)
+    (hchunks : ∀ u : Fin n, k ≤ u.1 → c19_hasIndep nonNbr u.1 k (nonNbr u.1) = false)
+    (S : Finset (Fin n)) (hInd : G.IsIndepSet (S : Set (Fin n))) :
+    S.card ≤ k := by
+  by_contra hgt
+  push Not at hgt
+  obtain ⟨T, hTS, hTcard⟩ := Finset.exists_subset_card_eq (show k + 1 ≤ S.card by omega)
+  have hTne : T.Nonempty := Finset.card_pos.mp (by omega)
+  let u : Fin n := T.max' hTne
+  have huT : u ∈ T := Finset.max'_mem T hTne
+  let T' : Finset (Fin n) := T.erase u
+  have hT'card : T'.card = k := by
+    rw [Finset.card_erase_of_mem huT, hTcard]
+    omega
+  have hT'Ind : G.IsIndepSet (T' : Set (Fin n)) := by
+    intro a ha b hb hab
+    exact hInd (hTS (Finset.mem_of_mem_erase ha)) (hTS (Finset.mem_of_mem_erase hb)) hab
+  have hT'dom : ∀ x ∈ T', x.1 < u.1 ∧ (nonNbr u.1).testBit x.1 = true := by
+    intro x hx
+    have hxT : x ∈ T := Finset.mem_of_mem_erase hx
+    have hxu : x ≠ u := Finset.ne_of_mem_erase hx
+    have hle : x ≤ u := Finset.le_max' T x hxT
+    have hlt : x.1 < u.1 := lt_of_le_of_ne hle (fun h => hxu (Fin.ext h))
+    refine ⟨hlt, hmask u x (hInd (hTS huT) (hTS hxT) hxu.symm)⟩
+  have hku : k ≤ u.1 := by
+    have hsub : T'.image Fin.val ⊆ Finset.range u.1 := by
+      intro a ha
+      rcases Finset.mem_image.mp ha with ⟨x, hx, rfl⟩
+      exact Finset.mem_range.mpr (hT'dom x hx).1
+    have hcard_img : (T'.image Fin.val).card = T'.card :=
+      Finset.card_image_of_injective T' Fin.val_injective
+    calc k = T'.card := hT'card.symm
+      _ = (T'.image Fin.val).card := hcard_img.symm
+      _ ≤ (Finset.range u.1).card := Finset.card_le_card hsub
+      _ = u.1 := Finset.card_range u.1
+  have htrue := c19_hasIndep_sound G nonNbr hmask u.1 k (nonNbr u.1) T' hT'card hT'Ind hT'dom
+  rw [hchunks u hku] at htrue
+  exact Bool.false_ne_true htrue
+
+lemma c20_H_two_le_one : Erdos151.H 2 ≤ 1 := by
+  refine c19_H_le_of_triFree_witness (⊤ : SimpleGraph (Fin 2)) ?_ ?_
+  · intro t ht
+    have hle : t.card ≤ Fintype.card (Fin 2) := Finset.card_le_univ t
+    have h3 := ht.2
+    simp only [Fintype.card_fin] at hle
+    omega
+  · intro S hS
+    by_contra hgt
+    have h1 : 1 < S.card := by omega
+    rcases Finset.one_lt_card.mp h1 with ⟨a, ha, b, hb, hab⟩
+    exact hS (Finset.mem_coe.mpr ha) (Finset.mem_coe.mpr hb) hab hab
+
+lemma c20_of_indep_rest_parity {n m : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (I : Finset (Fin n)) (hI : G.IsIndepSet (I : Set (Fin n)))
+    (hH : Erdos151.H n ≤ I.card + m + 2)
+    (hR : (m + 2) * (m + 2) / 2 + 1 + (m + 2) % 2 ≤
+      ((Finset.univ : Finset (Fin n)).filter (fun w => w ∉ I ∧ ∀ u ∈ I, ¬ G.Adj u w)).card) :
+    Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  let R := (Finset.univ : Finset (Fin n)).filter (fun w => w ∉ I ∧ ∀ u ∈ I, ¬ G.Adj u w)
+  have hIR : c2_IndepRest G I R := by
+    rw [c4_probe_2]
+    refine ⟨hI, Finset.disjoint_left.mpr (fun x hxI hxR => (Finset.mem_filter.mp hxR).2.1 hxI), ?_⟩
+    intro x hxI y hyR
+    exact (Finset.mem_filter.mp hyR).2.2 x hxI
+  rcases c2_exists_noBigMaxClique_parity G m I R hIR hR with ⟨S, hS, hScard⟩
+  exact c5_target_of_complement_set_ge_H G ⟨S, hS, le_trans hH hScard⟩
+
+def c20_allRange (f : ℕ → Bool) : ℕ → Bool
+  | 0 => true
+  | n + 1 => f n && c20_allRange f n
+
+lemma c20_allRange_sound (f : ℕ → Bool) :
+    ∀ (n : ℕ), c20_allRange f n = true → ∀ i < n, f i = true
+  | 0, _, _, hi => absurd hi (Nat.not_lt_zero _)
+  | n + 1, h, i, hi => by
+    simp only [c20_allRange, Bool.and_eq_true] at h
+    rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hlt | rfl
+    · exact c20_allRange_sound f n h.2 i hlt
+    · exact h.1
+
+def c20_allRangeFrom (f : ℕ → Bool) (start : ℕ) : ℕ → Bool
+  | 0 => true
+  | k + 1 => f (start + k) && c20_allRangeFrom f start k
+
+lemma c20_allRangeFrom_sound (f : ℕ → Bool) (start : ℕ) :
+    ∀ (k : ℕ), c20_allRangeFrom f start k = true → ∀ i, start ≤ i → i < start + k → f i = true
+  | 0, _, _, h1, h2 => by omega
+  | k + 1, h, i, h1, h2 => by
+    simp only [c20_allRangeFrom, Bool.and_eq_true] at h
+    by_cases heq : i = start + k
+    · subst heq; exact h.1
+    · exact c20_allRangeFrom_sound f start k h.2 i h1 (by omega)
+
+lemma c20_allRange22_of_four (f : ℕ → Bool)
+    (h0 : c20_allRangeFrom f 0 6 = true)
+    (h1 : c20_allRangeFrom f 6 6 = true)
+    (h2 : c20_allRangeFrom f 12 6 = true)
+    (h3 : c20_allRangeFrom f 18 4 = true) :
+    ∀ i < 22, f i = true := by
+  intro i hi
+  by_cases c0 : i < 6
+  · exact c20_allRangeFrom_sound f 0 6 h0 i (by omega) (by omega)
+  · by_cases c1 : i < 12
+    · exact c20_allRangeFrom_sound f 6 6 h1 i (by omega) (by omega)
+    · by_cases c2 : i < 18
+      · exact c20_allRangeFrom_sound f 12 6 h2 i (by omega) (by omega)
+      · exact c20_allRangeFrom_sound f 18 4 h3 i (by omega) (by omega)
+
+lemma c20_cliqueFree_three_of_adj_and_zero {n : ℕ} (adj : ℕ → ℕ)
+    (G : SimpleGraph (Fin n)) (hadj : ∀ u v : Fin n, G.Adj u v ↔ (adj u.1).testBit v.1 = true)
+    (hdisj : ∀ u v : Fin n, (adj u.1).testBit v.1 = true → (adj u.1 &&& adj v.1) = 0) :
+    G.CliqueFree 3 := by
+  intro t ht
+  rcases Finset.card_eq_three.mp ht.2 with ⟨a, b, c, hab, hac, hbc, rfl⟩
+  have hmemA : a ∈ (({a, b, c} : Finset (Fin n)) : Set (Fin n)) :=
+    Finset.mem_coe.mpr (Finset.mem_insert_self a {b, c})
+  have hmemB : b ∈ (({a, b, c} : Finset (Fin n)) : Set (Fin n)) :=
+    Finset.mem_coe.mpr (Finset.mem_insert_of_mem (Finset.mem_insert_self b {c}))
+  have hmemC : c ∈ (({a, b, c} : Finset (Fin n)) : Set (Fin n)) :=
+    Finset.mem_coe.mpr (Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_singleton_self c)))
+  have h1 : (adj a.1).testBit b.1 = true := (hadj a b).mp (ht.1 hmemA hmemB hab)
+  have h2 : (adj a.1).testBit c.1 = true := (hadj a c).mp (ht.1 hmemA hmemC hac)
+  have h3 : (adj b.1).testBit c.1 = true := (hadj b c).mp (ht.1 hmemB hmemC hbc)
+  have hz := hdisj a b h1
+  have hbit : (adj a.1 &&& adj b.1).testBit c.1 = true := by
+    rw [Nat.testBit_and, h2, h3]; rfl
+  rw [hz, Nat.zero_testBit] at hbit
+  exact Bool.false_ne_true hbit
+
+lemma c20_g17_symm_bool :
+    c20_allRange (fun u => c20_allRange (fun v => !(c19_g17_adj u).testBit v || (c19_g17_adj v).testBit u) 17) 17 = true := rfl
+
+lemma c20_g17_irrefl_bool :
+    c20_allRange (fun u => !(c19_g17_adj u).testBit u) 17 = true := rfl
+
+lemma c20_g17_nonNbr_bool :
+    c20_allRange (fun u => c20_allRange (fun v => (c19_g17_adj u).testBit v || (c19_g17_nonNbr u).testBit v) 17) 17 = true := rfl
+
+lemma c20_g17_triFree_bool :
+    c20_allRange (fun u => c20_allRange (fun v => !(c19_g17_adj u).testBit v || ((c19_g17_adj u &&& c19_g17_adj v) == 0)) 17) 17 = true := rfl
+
+lemma c20_g17_chunk_5 : c19_hasIndep c19_g17_nonNbr 5 5 (c19_g17_nonNbr 5) = false := rfl
+
+lemma c20_g17_chunk_6 : c19_hasIndep c19_g17_nonNbr 6 5 (c19_g17_nonNbr 6) = false := rfl
+
+lemma c20_g17_chunk_7 : c19_hasIndep c19_g17_nonNbr 7 5 (c19_g17_nonNbr 7) = false := rfl
+
+lemma c20_g17_chunk_8 : c19_hasIndep c19_g17_nonNbr 8 5 (c19_g17_nonNbr 8) = false := rfl
+
+lemma c20_g17_chunk_9 : c19_hasIndep c19_g17_nonNbr 9 5 (c19_g17_nonNbr 9) = false := rfl
+
+lemma c20_g17_chunk_10 : c19_hasIndep c19_g17_nonNbr 10 5 (c19_g17_nonNbr 10) = false := rfl
+
+lemma c20_g17_chunk_11 : c19_hasIndep c19_g17_nonNbr 11 5 (c19_g17_nonNbr 11) = false := rfl
+
+lemma c20_g17_chunk_12 : c19_hasIndep c19_g17_nonNbr 12 5 (c19_g17_nonNbr 12) = false := rfl
+
+lemma c20_g17_chunk_13 : c19_hasIndep c19_g17_nonNbr 13 5 (c19_g17_nonNbr 13) = false := rfl
+
+lemma c20_g17_chunk_14 : c19_hasIndep c19_g17_nonNbr 14 5 (c19_g17_nonNbr 14) = false := rfl
+
+lemma c20_g17_chunk_15 : c19_hasIndep c19_g17_nonNbr 15 5 (c19_g17_nonNbr 15) = false := rfl
+
+lemma c20_g17_chunk_16 : c19_hasIndep c19_g17_nonNbr 16 5 (c19_g17_nonNbr 16) = false := rfl
+
+def c20_g17 : SimpleGraph (Fin 17) where
+  Adj u v := (c19_g17_adj u.1).testBit v.1 = true
+  symm := ⟨fun u v h => by
+    have h1 := c20_allRange_sound _ 17 c20_g17_symm_bool u.1 u.2
+    have h2 := c20_allRange_sound _ 17 h1 v.1 v.2
+    simp only [Bool.or_eq_true, Bool.not_eq_true'] at h2
+    rcases h2 with hne | hok
+    · exact absurd h (by rw [hne]; exact Bool.false_ne_true)
+    · exact hok⟩
+  loopless := ⟨fun u h => by
+    have h1 := c20_allRange_sound _ 17 c20_g17_irrefl_bool u.1 u.2
+    simp only [Bool.not_eq_true'] at h1
+    exact Bool.false_ne_true (h1.symm.trans h)⟩
+
+lemma c20_g17_nonNbr_mask (u v : Fin 17) (h : ¬ c20_g17.Adj u v) :
+    (c19_g17_nonNbr u.1).testBit v.1 = true := by
+  have h1 := c20_allRange_sound _ 17 c20_g17_nonNbr_bool u.1 u.2
+  have h2 := c20_allRange_sound _ 17 h1 v.1 v.2
+  simp only [Bool.or_eq_true] at h2
+  rcases h2 with hadj | hnn
+  · exact absurd hadj h
+  · exact hnn
+
+lemma c20_g17_cliqueFree_three : c20_g17.CliqueFree 3 := by
+  refine c20_cliqueFree_three_of_adj_and_zero c19_g17_adj c20_g17 (fun _ _ => Iff.rfl) ?_
+  intro u v huv
+  have h1 := c20_allRange_sound _ 17 c20_g17_triFree_bool u.1 u.2
+  have h2 := c20_allRange_sound _ 17 h1 v.1 v.2
+  simp only [Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at h2
+  rcases h2 with hne | hzero
+  · exact absurd huv (by rw [hne]; exact Bool.false_ne_true)
+  · exact hzero
+
+lemma c20_g17_indep_le_five (S : Finset (Fin 17)) (hInd : c20_g17.IsIndepSet (S : Set (Fin 17))) :
+    S.card ≤ 5 := by
+  refine c19_no_indep_of_chunks c20_g17 c19_g17_nonNbr c20_g17_nonNbr_mask 5 ?_ S hInd
+  intro u hu
+  rcases u with ⟨m, hlt⟩
+  change 5 ≤ m at hu
+  change c19_hasIndep c19_g17_nonNbr m 5 (c19_g17_nonNbr m) = false
+  have hcases : m = 5 ∨ m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 ∨ m = 10 ∨ m = 11 ∨ m = 12 ∨
+      m = 13 ∨ m = 14 ∨ m = 15 ∨ m = 16 := by omega
+  rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact c20_g17_chunk_5
+  · exact c20_g17_chunk_6
+  · exact c20_g17_chunk_7
+  · exact c20_g17_chunk_8
+  · exact c20_g17_chunk_9
+  · exact c20_g17_chunk_10
+  · exact c20_g17_chunk_11
+  · exact c20_g17_chunk_12
+  · exact c20_g17_chunk_13
+  · exact c20_g17_chunk_14
+  · exact c20_g17_chunk_15
+  · exact c20_g17_chunk_16
+
+lemma c20_H_seventeen_le_five : Erdos151.H 17 ≤ 5 :=
+  c19_H_le_of_triFree_witness c20_g17 c20_g17_cliqueFree_three c20_g17_indep_le_five
+
+lemma c20_target_of_n_le_eighteen {n : ℕ} (hn : n ≤ 18) (G : SimpleGraph (Fin n)) :
+    Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  by_cases h16 : n ≤ 16
+  · exact c12_target_of_n_le_sixteen n h16 G
+  · by_cases h17 : n = 17
+    · subst h17
+      have hH : Erdos151.H 17 ≤ 5 := c20_H_seventeen_le_five
+      have hE : Erdos151.cliqueTransversalNumber G ≤ 17 - 5 :=
+        c2_egt_parity_bound (n := 17) (k := 5) (by omega) (by omega) G
+      omega
+    · have h18 : n = 18 := by omega
+      subst h18
+      exact c10_toy_n18_cliqueTransversal_le_sub_H G
+
+lemma c20_g22_irrefl_bool :
+    c20_allRange (fun u => !(c19_g22_adj u).testBit u) 22 = true := rfl
+
+lemma c20_g22_symm_0 :
+    c20_allRangeFrom (fun u => c20_allRange (fun v => !(c19_g22_adj u).testBit v || (c19_g22_adj v).testBit u) 22) 0 6 = true := rfl
+
+lemma c20_g22_symm_1 :
+    c20_allRangeFrom (fun u => c20_allRange (fun v => !(c19_g22_adj u).testBit v || (c19_g22_adj v).testBit u) 22) 6 6 = true := rfl
+
+lemma c20_g22_symm_2 :
+    c20_allRangeFrom (fun u => c20_allRange (fun v => !(c19_g22_adj u).testBit v || (c19_g22_adj v).testBit u) 22) 12 6 = true := rfl
+
+lemma c20_g22_symm_3 :
+    c20_allRangeFrom (fun u => c20_allRange (fun v => !(c19_g22_adj u).testBit v || (c19_g22_adj v).testBit u) 22) 18 4 = true := rfl
+
+lemma c20_g22_nonNbr_0 :
+    c20_allRangeFrom (fun u => c20_allRange (fun v => (c19_g22_adj u).testBit v || (c19_g22_nonNbr u).testBit v) 22) 0 6 = true := rfl
+
+lemma c20_g22_nonNbr_1 :
+    c20_allRangeFrom (fun u => c20_allRange (fun v => (c19_g22_adj u).testBit v || (c19_g22_nonNbr u).testBit v) 22) 6 6 = true := rfl
+
+lemma c20_g22_nonNbr_2 :
+    c20_allRangeFrom (fun u => c20_allRange (fun v => (c19_g22_adj u).testBit v || (c19_g22_nonNbr u).testBit v) 22) 12 6 = true := rfl
+
+lemma c20_g22_nonNbr_3 :
+    c20_allRangeFrom (fun u => c20_allRange (fun v => (c19_g22_adj u).testBit v || (c19_g22_nonNbr u).testBit v) 22) 18 4 = true := rfl
+
+lemma c20_g22_triFree_0 :
+    c20_allRangeFrom (fun u => c20_allRange (fun v => !(c19_g22_adj u).testBit v || ((c19_g22_adj u &&& c19_g22_adj v) == 0)) 22) 0 6 = true := rfl
+
+lemma c20_g22_triFree_1 :
+    c20_allRangeFrom (fun u => c20_allRange (fun v => !(c19_g22_adj u).testBit v || ((c19_g22_adj u &&& c19_g22_adj v) == 0)) 22) 6 6 = true := rfl
+
+lemma c20_g22_triFree_2 :
+    c20_allRangeFrom (fun u => c20_allRange (fun v => !(c19_g22_adj u).testBit v || ((c19_g22_adj u &&& c19_g22_adj v) == 0)) 22) 12 6 = true := rfl
+
+lemma c20_g22_triFree_3 :
+    c20_allRangeFrom (fun u => c20_allRange (fun v => !(c19_g22_adj u).testBit v || ((c19_g22_adj u &&& c19_g22_adj v) == 0)) 22) 18 4 = true := rfl
+
+lemma c20_g22_chunk_6 : c19_hasIndep c19_g22_nonNbr 6 6 (c19_g22_nonNbr 6) = false := rfl
+
+lemma c20_g22_chunk_7 : c19_hasIndep c19_g22_nonNbr 7 6 (c19_g22_nonNbr 7) = false := rfl
+
+lemma c20_g22_chunk_8 : c19_hasIndep c19_g22_nonNbr 8 6 (c19_g22_nonNbr 8) = false := rfl
+
+lemma c20_g22_chunk_9 : c19_hasIndep c19_g22_nonNbr 9 6 (c19_g22_nonNbr 9) = false := rfl
+
+lemma c20_g22_chunk_10 : c19_hasIndep c19_g22_nonNbr 10 6 (c19_g22_nonNbr 10) = false := rfl
+
+lemma c20_g22_chunk_11 : c19_hasIndep c19_g22_nonNbr 11 6 (c19_g22_nonNbr 11) = false := rfl
+
+lemma c20_g22_chunk_12 : c19_hasIndep c19_g22_nonNbr 12 6 (c19_g22_nonNbr 12) = false := rfl
+
+lemma c20_g22_chunk_13 : c19_hasIndep c19_g22_nonNbr 13 6 (c19_g22_nonNbr 13) = false := rfl
+
+lemma c20_g22_chunk_14 : c19_hasIndep c19_g22_nonNbr 14 6 (c19_g22_nonNbr 14) = false := rfl
+
+lemma c20_g22_chunk_15 : c19_hasIndep c19_g22_nonNbr 15 6 (c19_g22_nonNbr 15) = false := rfl
+
+lemma c20_g22_chunk_16 : c19_hasIndep c19_g22_nonNbr 16 6 (c19_g22_nonNbr 16) = false := rfl
+
+lemma c20_g22_chunk_17 : c19_hasIndep c19_g22_nonNbr 17 6 (c19_g22_nonNbr 17) = false := rfl
+
+lemma c20_g22_chunk_18 : c19_hasIndep c19_g22_nonNbr 18 6 (c19_g22_nonNbr 18) = false := rfl
+
+lemma c20_g22_chunk_19 : c19_hasIndep c19_g22_nonNbr 19 6 (c19_g22_nonNbr 19) = false := rfl
+
+lemma c20_g22_chunk_20 : c19_hasIndep c19_g22_nonNbr 20 6 (c19_g22_nonNbr 20) = false := rfl
+
+lemma c20_g22_chunk_21 : c19_hasIndep c19_g22_nonNbr 21 6 (c19_g22_nonNbr 21) = false := rfl
+
+def c20_g22 : SimpleGraph (Fin 22) where
+  Adj u v := (c19_g22_adj u.1).testBit v.1 = true
+  symm := ⟨fun u v h => by
+    have h1 := c20_allRange22_of_four _ c20_g22_symm_0 c20_g22_symm_1 c20_g22_symm_2 c20_g22_symm_3 u.1 u.2
+    have h2 := c20_allRange_sound _ 22 h1 v.1 v.2
+    simp only [Bool.or_eq_true, Bool.not_eq_true'] at h2
+    rcases h2 with hne | hok
+    · exact absurd h (by rw [hne]; exact Bool.false_ne_true)
+    · exact hok⟩
+  loopless := ⟨fun u h => by
+    have h1 := c20_allRange_sound _ 22 c20_g22_irrefl_bool u.1 u.2
+    simp only [Bool.not_eq_true'] at h1
+    exact Bool.false_ne_true (h1.symm.trans h)⟩
+
+lemma c20_g22_nonNbr_mask (u v : Fin 22) (h : ¬ c20_g22.Adj u v) :
+    (c19_g22_nonNbr u.1).testBit v.1 = true := by
+  have h1 := c20_allRange22_of_four _ c20_g22_nonNbr_0 c20_g22_nonNbr_1 c20_g22_nonNbr_2 c20_g22_nonNbr_3 u.1 u.2
+  have h2 := c20_allRange_sound _ 22 h1 v.1 v.2
+  simp only [Bool.or_eq_true] at h2
+  rcases h2 with hadj | hnn
+  · exact absurd hadj h
+  · exact hnn
+
+lemma c20_g22_cliqueFree_three : c20_g22.CliqueFree 3 := by
+  refine c20_cliqueFree_three_of_adj_and_zero c19_g22_adj c20_g22 (fun _ _ => Iff.rfl) ?_
+  intro u v huv
+  have h1 := c20_allRange22_of_four _ c20_g22_triFree_0 c20_g22_triFree_1 c20_g22_triFree_2 c20_g22_triFree_3 u.1 u.2
+  have h2 := c20_allRange_sound _ 22 h1 v.1 v.2
+  simp only [Bool.or_eq_true, Bool.not_eq_true', beq_iff_eq] at h2
+  rcases h2 with hne | hzero
+  · exact absurd huv (by rw [hne]; exact Bool.false_ne_true)
+  · exact hzero
+
+lemma c20_g22_indep_le_six (S : Finset (Fin 22)) (hInd : c20_g22.IsIndepSet (S : Set (Fin 22))) :
+    S.card ≤ 6 := by
+  refine c19_no_indep_of_chunks c20_g22 c19_g22_nonNbr c20_g22_nonNbr_mask 6 ?_ S hInd
+  intro u hu
+  rcases u with ⟨m, hlt⟩
+  change 6 ≤ m at hu
+  change c19_hasIndep c19_g22_nonNbr m 6 (c19_g22_nonNbr m) = false
+  have hcases : m = 6 ∨ m = 7 ∨ m = 8 ∨ m = 9 ∨ m = 10 ∨ m = 11 ∨ m = 12 ∨ m = 13 ∨
+      m = 14 ∨ m = 15 ∨ m = 16 ∨ m = 17 ∨ m = 18 ∨ m = 19 ∨ m = 20 ∨ m = 21 := by omega
+  rcases hcases with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact c20_g22_chunk_6
+  · exact c20_g22_chunk_7
+  · exact c20_g22_chunk_8
+  · exact c20_g22_chunk_9
+  · exact c20_g22_chunk_10
+  · exact c20_g22_chunk_11
+  · exact c20_g22_chunk_12
+  · exact c20_g22_chunk_13
+  · exact c20_g22_chunk_14
+  · exact c20_g22_chunk_15
+  · exact c20_g22_chunk_16
+  · exact c20_g22_chunk_17
+  · exact c20_g22_chunk_18
+  · exact c20_g22_chunk_19
+  · exact c20_g22_chunk_20
+  · exact c20_g22_chunk_21
+
+lemma c20_H_twentytwo_le_six : Erdos151.H 22 ≤ 6 :=
+  c19_H_le_of_triFree_witness c20_g22 c20_g22_cliqueFree_three c20_g22_indep_le_six
+
+lemma c20_target_of_n_le_twentytwo {n : ℕ} (hn : n ≤ 22) (G : SimpleGraph (Fin n)) :
+    Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  by_cases h18 : n ≤ 18
+  · exact c20_target_of_n_le_eighteen h18 G
+  · have hH : Erdos151.H n ≤ 6 := le_trans (c4_H_mono hn) c20_H_twentytwo_le_six
+    have hE : Erdos151.cliqueTransversalNumber G ≤ n - 6 :=
+      c2_egt_parity_bound (n := n) (k := 6) (by omega) (by omega) G
+    omega
+
+lemma c20_target_of_open_gap_ge23
+    (h_gap : ∀ {n : ℕ}, 23 ≤ n → ∀ (G : SimpleGraph (Fin n)),
+      Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n) :
+    ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+      Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  intro n G
+  by_cases h22 : n ≤ 22
+  · exact c20_target_of_n_le_twentytwo h22 G
+  · exact h_gap (by omega) G
+
+lemma c20_H_one_le_one : Erdos151.H 1 ≤ 1 := by
+  refine c19_H_le_of_triFree_witness (⊥ : SimpleGraph (Fin 1)) ?_ ?_
+  · intro t ht
+    have hle : t.card ≤ Fintype.card (Fin 1) := Finset.card_le_univ t
+    have h3 := ht.2
+    simp only [Fintype.card_fin] at hle
+    omega
+  · intro S _
+    have hle : S.card ≤ Fintype.card (Fin 1) := Finset.card_le_univ S
+    simp only [Fintype.card_fin] at hle
+    exact hle
+
+lemma c20_H_twentythree_le_seven : Erdos151.H 23 ≤ 7 := by
+  have h1 : Erdos151.H 23 ≤ Erdos151.H 22 + Erdos151.H 1 := c8_H_add_le 22 1
+  have h22 : Erdos151.H 22 ≤ 6 := c20_H_twentytwo_le_six
+  have h1' : Erdos151.H 1 ≤ 1 := c20_H_one_le_one
+  omega
+
+lemma c20_toy_n23_min_counterexample_profile (G : SimpleGraph (Fin 23))
+    (hfail : ¬ Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23) :
+    (∀ v : Fin 23, ∀ s : Finset (Fin 23), (∀ w ∈ s, G.Adj v w) → s.card ≤ 6) ∧
+    (∀ S : Finset (Fin 23), G.IsIndepSet (S : Set (Fin 23)) → S.card ≤ 6) ∧
+    ¬ G.CliqueFree 3 := by
+  have hH23 : Erdos151.H 23 ≤ 7 := c20_H_twentythree_le_seven
+  refine ⟨?_, ?_, ?_⟩
+  · intro v s hs
+    by_contra hlt
+    classical
+    exact hfail (c5_target_of_complement_set_ge_H G
+      ⟨s, c5_noBigMaxClique_subset_nhd G v s hs, by omega⟩)
+  · intro S hS
+    by_contra hlt
+    exact hfail (c5_target_of_complement_set_ge_H G
+      ⟨S, c17_noBigMaxClique_of_indep G S hS, by omega⟩)
+  · intro htri
+    exact hfail (c2_cliqueTransversal_triangleFree_le 23 G htri)
+
+lemma c20_toy_n23_counterexample_exact_values (G : SimpleGraph (Fin 23))
+    (hfail : ¬ Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23) :
+    Erdos151.H 23 = 7 ∧ Erdos151.cliqueTransversalNumber G = 17 := by
+  have hH23 : Erdos151.H 23 ≤ 7 := c20_H_twentythree_le_seven
+  have hE : Erdos151.cliqueTransversalNumber G ≤ 23 - 6 :=
+    c2_egt_parity_bound (n := 23) (k := 6) (by omega) (by omega) G
+  omega
+
+lemma c20_n23_of_allEdgesInTriangle (G : SimpleGraph (Fin 23))
+    (htri : ∀ u w : Fin 23, G.Adj u w → ∃ z : Fin 23, G.Adj u z ∧ G.Adj w z) :
+    Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23 := by
+  classical
+  have hIR : c2_IndepRest G ∅ Finset.univ := by
+    rw [c4_probe_2]
+    refine ⟨?_, Finset.disjoint_empty_left Finset.univ, ?_⟩
+    · intro x hx
+      exact False.elim (Finset.notMem_empty x (Finset.mem_coe.mp hx))
+    · intro x hx
+      exact False.elim (Finset.notMem_empty x hx)
+  have hcard : (5 + 2) * (5 + 1) / 2 + 2 ≤ (Finset.univ : Finset (Fin 23)).card := by
+    simp only [Finset.card_univ, Fintype.card_fin]
+    omega
+  rcases c2_exists_noBigMaxClique_allEdgesInTriangle G htri 5 ∅ Finset.univ hIR hcard with
+    ⟨S, hS, hScard⟩
+  have hH23 : Erdos151.H 23 ≤ 7 := c20_H_twentythree_le_seven
+  simp only [Finset.card_empty, zero_add] at hScard
+  exact c5_target_of_complement_set_ge_H G ⟨S, hS, by omega⟩
+
+lemma c20_toy_n23_has_maximal_edge (G : SimpleGraph (Fin 23))
+    (hfail : ¬ Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23) :
+    ∃ u w : Fin 23, G.Adj u w ∧ ∀ z : Fin 23, ¬ (G.Adj u z ∧ G.Adj w z) := by
+  by_contra h
+  apply hfail
+  apply c20_n23_of_allEdgesInTriangle G
+  intro u w huv
+  by_contra hno
+  exact h ⟨u, w, huv, fun z hz => hno ⟨z, hz⟩⟩
+
+lemma c20_n23_of_exists_deg_le_three (G : SimpleGraph (Fin 23)) [DecidableRel G.Adj]
+    (v : Fin 23) (hdeg : ((Finset.univ : Finset (Fin 23)).filter (fun u => G.Adj v u)).card ≤ 3) :
+    Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23 := by
+  have hIR0 : c2_IndepRest G ∅ Finset.univ := by
+    rw [c4_probe_2]
+    refine ⟨?_, Finset.disjoint_empty_left Finset.univ, ?_⟩
+    · intro x hx
+      exact False.elim (Finset.notMem_empty x (Finset.mem_coe.mp hx))
+    · intro x hx
+      exact False.elim (Finset.notMem_empty x hx)
+  rcases c2_cliqueTransversal_delete_step G ∅ Finset.univ hIR0 v (Finset.mem_univ v) with
+    ⟨hIR1, hIcard, hRcard⟩
+  have huniv : (Finset.univ : Finset (Fin 23)).card = 23 := by
+    simp only [Finset.card_univ, Fintype.card_fin]
+  have h19 : (4 + 2) * (4 + 2) / 2 + 1 + (4 + 2) % 2 ≤
+      ((Finset.univ : Finset (Fin 23)).filter (fun u => u ≠ v ∧ ¬ G.Adj v u)).card := by
+    omega
+  rcases c2_exists_noBigMaxClique_parity G 4 (insert v ∅)
+    ((Finset.univ : Finset (Fin 23)).filter (fun u => u ≠ v ∧ ¬ G.Adj v u)) hIR1 h19 with
+    ⟨S, hS, hScard⟩
+  have hH23 : Erdos151.H 23 ≤ 7 := c20_H_twentythree_le_seven
+  simp only [Finset.card_empty, zero_add] at hIcard
+  exact c5_target_of_complement_set_ge_H G ⟨S, hS, by omega⟩
+
+lemma c20_toy_n23_min_deg_ge_four (G : SimpleGraph (Fin 23))
+    (hfail : ¬ Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23) (v : Fin 23) :
+    ∃ s : Finset (Fin 23), (∀ w ∈ s, G.Adj v w) ∧ 4 ≤ s.card := by
+  classical
+  by_contra h
+  apply hfail
+  refine c20_n23_of_exists_deg_le_three G v ?_
+  by_contra hgt
+  exact h ⟨(Finset.univ : Finset (Fin 23)).filter (fun u => G.Adj v u),
+    fun w hw => (Finset.mem_filter.mp hw).2, by omega⟩
+
+lemma c20_n23_of_nonadj_pair_rest_ge_14 (G : SimpleGraph (Fin 23)) [DecidableRel G.Adj]
+    (u v : Fin 23) (hne : v ≠ u) (hnadj : ¬ G.Adj u v)
+    (h14 : 14 ≤ ((Finset.univ : Finset (Fin 23)).filter
+      (fun w => w ≠ u ∧ w ≠ v ∧ ¬ G.Adj u w ∧ ¬ G.Adj v w)).card) :
+    Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23 := by
+  have hIR0 : c2_IndepRest G ∅ Finset.univ := by
+    rw [c4_probe_2]
+    refine ⟨?_, Finset.disjoint_empty_left Finset.univ, ?_⟩
+    · intro x hx
+      exact False.elim (Finset.notMem_empty x (Finset.mem_coe.mp hx))
+    · intro x hx
+      exact False.elim (Finset.notMem_empty x hx)
+  rcases c2_cliqueTransversal_delete_step G ∅ Finset.univ hIR0 u (Finset.mem_univ u) with
+    ⟨hIR1, hI1, _⟩
+  have hvR1 : v ∈ (Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ v, hne, hnadj⟩
+  rcases c2_cliqueTransversal_delete_step G (insert u ∅)
+    ((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)) hIR1 v hvR1 with
+    ⟨hIR2, hI2, _⟩
+  have hsub : (Finset.univ : Finset (Fin 23)).filter
+      (fun w => w ≠ u ∧ w ≠ v ∧ ¬ G.Adj u w ∧ ¬ G.Adj v w) ⊆
+      ((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+        (fun w => w ≠ v ∧ ¬ G.Adj v w) := by
+    intro w hw
+    rcases Finset.mem_filter.mp hw with ⟨_, hwu, hwv, hnu, hnv⟩
+    exact Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ w, hwu, hnu⟩, hwv, hnv⟩
+  have hcard_le := Finset.card_le_card hsub
+  have h14' : (3 + 2) * (3 + 2) / 2 + 1 + (3 + 2) % 2 ≤
+      (((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+        (fun w => w ≠ v ∧ ¬ G.Adj v w)).card := by
+    omega
+  rcases c2_exists_noBigMaxClique_parity G 3 (insert v (insert u ∅))
+    (((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w)) hIR2 h14' with
+    ⟨S, hS, hScard⟩
+  have hH23 : Erdos151.H 23 ≤ 7 := c20_H_twentythree_le_seven
+  simp only [Finset.card_empty, zero_add] at hI1
+  exact c5_target_of_complement_set_ge_H G ⟨S, hS, by omega⟩
+
+lemma c20_toy_n23_nonadj_pair_rest_le_13 (G : SimpleGraph (Fin 23))
+    (hfail : ¬ Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23)
+    (u v : Fin 23) (hne : v ≠ u) (hnadj : ¬ G.Adj u v) :
+    ∀ s : Finset (Fin 23),
+      (∀ w ∈ s, w ≠ u ∧ w ≠ v ∧ ¬ G.Adj u w ∧ ¬ G.Adj v w) → s.card ≤ 13 := by
+  intro s hs
+  classical
+  by_contra hgt
+  apply hfail
+  refine c20_n23_of_nonadj_pair_rest_ge_14 G u v hne hnadj ?_
+  have hsub : s ⊆ (Finset.univ : Finset (Fin 23)).filter
+      (fun w => w ≠ u ∧ w ≠ v ∧ ¬ G.Adj u w ∧ ¬ G.Adj v w) := by
+    intro w hw
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ w, hs w hw⟩
+  have hle := Finset.card_le_card hsub
+  omega
+
+lemma c20_n23_of_indep_triple_rest_ge_9 (G : SimpleGraph (Fin 23)) [DecidableRel G.Adj]
+    (u v x : Fin 23) (hvu : v ≠ u) (hxu : x ≠ u) (hxv : x ≠ v)
+    (huv : ¬ G.Adj u v) (hux : ¬ G.Adj u x) (hvx : ¬ G.Adj v x)
+    (h9 : 9 ≤ ((Finset.univ : Finset (Fin 23)).filter
+      (fun w => w ≠ u ∧ w ≠ v ∧ w ≠ x ∧ ¬ G.Adj u w ∧ ¬ G.Adj v w ∧ ¬ G.Adj x w)).card) :
+    Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23 := by
+  have hIR0 : c2_IndepRest G ∅ Finset.univ := by
+    rw [c4_probe_2]
+    refine ⟨?_, Finset.disjoint_empty_left Finset.univ, ?_⟩
+    · intro y hy
+      exact False.elim (Finset.notMem_empty y (Finset.mem_coe.mp hy))
+    · intro y hy
+      exact False.elim (Finset.notMem_empty y hy)
+  rcases c2_cliqueTransversal_delete_step G ∅ Finset.univ hIR0 u (Finset.mem_univ u) with
+    ⟨hIR1, hI1, _⟩
+  have hvR1 : v ∈ (Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ v, hvu, huv⟩
+  rcases c2_cliqueTransversal_delete_step G (insert u ∅)
+    ((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)) hIR1 v hvR1 with
+    ⟨hIR2, hI2, _⟩
+  have hxR2 : x ∈ ((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ x, hxu, hux⟩, hxv, hvx⟩
+  rcases c2_cliqueTransversal_delete_step G (insert v (insert u ∅))
+    (((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w)) hIR2 x hxR2 with
+    ⟨hIR3, hI3, _⟩
+  have hsub : (Finset.univ : Finset (Fin 23)).filter
+      (fun w => w ≠ u ∧ w ≠ v ∧ w ≠ x ∧ ¬ G.Adj u w ∧ ¬ G.Adj v w ∧ ¬ G.Adj x w) ⊆
+      (((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+        (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+        (fun w => w ≠ x ∧ ¬ G.Adj x w) := by
+    intro w hw
+    rcases Finset.mem_filter.mp hw with ⟨_, hwu, hwv, hwx, hnu, hnv, hnx⟩
+    exact Finset.mem_filter.mpr
+      ⟨Finset.mem_filter.mpr
+        ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ w, hwu, hnu⟩, hwv, hnv⟩, hwx, hnx⟩
+  have hcard_le := Finset.card_le_card hsub
+  have h9' : (2 + 2) * (2 + 2) / 2 + 1 + (2 + 2) % 2 ≤
+      ((((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+        (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+        (fun w => w ≠ x ∧ ¬ G.Adj x w)).card := by
+    omega
+  rcases c2_exists_noBigMaxClique_parity G 2 (insert x (insert v (insert u ∅)))
+    ((((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+      (fun w => w ≠ x ∧ ¬ G.Adj x w)) hIR3 h9' with
+    ⟨S, hS, hScard⟩
+  have hH23 : Erdos151.H 23 ≤ 7 := c20_H_twentythree_le_seven
+  simp only [Finset.card_empty, zero_add] at hI1
+  exact c5_target_of_complement_set_ge_H G ⟨S, hS, by omega⟩
+
+lemma c20_toy_n23_indep_triple_rest_le_8 (G : SimpleGraph (Fin 23))
+    (hfail : ¬ Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23)
+    (u v x : Fin 23) (hvu : v ≠ u) (hxu : x ≠ u) (hxv : x ≠ v)
+    (huv : ¬ G.Adj u v) (hux : ¬ G.Adj u x) (hvx : ¬ G.Adj v x) :
+    ∀ s : Finset (Fin 23),
+      (∀ w ∈ s, w ≠ u ∧ w ≠ v ∧ w ≠ x ∧ ¬ G.Adj u w ∧ ¬ G.Adj v w ∧ ¬ G.Adj x w) → s.card ≤ 8 := by
+  intro s hs
+  classical
+  by_contra hgt
+  apply hfail
+  refine c20_n23_of_indep_triple_rest_ge_9 G u v x hvu hxu hxv huv hux hvx ?_
+  have hsub : s ⊆ (Finset.univ : Finset (Fin 23)).filter
+      (fun w => w ≠ u ∧ w ≠ v ∧ w ≠ x ∧ ¬ G.Adj u w ∧ ¬ G.Adj v w ∧ ¬ G.Adj x w) := by
+    intro w hw
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ w, hs w hw⟩
+  have hle := Finset.card_le_card hsub
+  omega
+
+lemma c20_n23_counterexample_obstructions (G : SimpleGraph (Fin 23))
+    (hfail : ¬ Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23) :
+    (Erdos151.H 23 = 7 ∧ Erdos151.cliqueTransversalNumber G = 17) ∧
+    (∀ v : Fin 23, ∀ s : Finset (Fin 23), (∀ w ∈ s, G.Adj v w) → s.card ≤ 6) ∧
+    (∀ v : Fin 23, ∃ s : Finset (Fin 23), (∀ w ∈ s, G.Adj v w) ∧ 4 ≤ s.card) ∧
+    (∀ S : Finset (Fin 23), G.IsIndepSet (S : Set (Fin 23)) → S.card ≤ 6) ∧
+    (¬ G.CliqueFree 3) ∧
+    (∃ u w : Fin 23, G.Adj u w ∧ ∀ z : Fin 23, ¬ (G.Adj u z ∧ G.Adj w z)) ∧
+    (∀ u v : Fin 23, v ≠ u → ¬ G.Adj u v → ∀ s : Finset (Fin 23),
+      (∀ w ∈ s, w ≠ u ∧ w ≠ v ∧ ¬ G.Adj u w ∧ ¬ G.Adj v w) → s.card ≤ 13) ∧
+    (∀ u v x : Fin 23, v ≠ u → x ≠ u → x ≠ v → ¬ G.Adj u v → ¬ G.Adj u x → ¬ G.Adj v x →
+      ∀ s : Finset (Fin 23),
+        (∀ w ∈ s, w ≠ u ∧ w ≠ v ∧ w ≠ x ∧ ¬ G.Adj u w ∧ ¬ G.Adj v w ∧ ¬ G.Adj x w) →
+        s.card ≤ 8) := by
+  rcases c20_toy_n23_min_counterexample_profile G hfail with ⟨hdegMax, hindMax, hnotTri⟩
+  exact ⟨c20_toy_n23_counterexample_exact_values G hfail,
+    hdegMax,
+    c20_toy_n23_min_deg_ge_four G hfail,
+    hindMax,
+    hnotTri,
+    c20_toy_n23_has_maximal_edge G hfail,
+    fun u v hne hnadj => c20_toy_n23_nonadj_pair_rest_le_13 G hfail u v hne hnadj,
+    fun u v x hvu hxu hxv huv hux hvx =>
+      c20_toy_n23_indep_triple_rest_le_8 G hfail u v x hvu hxu hxv huv hux hvx⟩
+
+lemma c20_n23_of_indep_quad_rest_ge_6 (G : SimpleGraph (Fin 23)) [DecidableRel G.Adj]
+    (u v x y : Fin 23) (hvu : v ≠ u) (hxu : x ≠ u) (hxv : x ≠ v)
+    (hyu : y ≠ u) (hyv : y ≠ v) (hyx : y ≠ x)
+    (huv : ¬ G.Adj u v) (hux : ¬ G.Adj u x) (huy : ¬ G.Adj u y)
+    (hvx : ¬ G.Adj v x) (hvy : ¬ G.Adj v y) (hxy : ¬ G.Adj x y)
+    (h6 : 6 ≤ ((Finset.univ : Finset (Fin 23)).filter
+      (fun w => w ≠ u ∧ w ≠ v ∧ w ≠ x ∧ w ≠ y ∧
+        ¬ G.Adj u w ∧ ¬ G.Adj v w ∧ ¬ G.Adj x w ∧ ¬ G.Adj y w)).card) :
+    Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23 := by
+  have hIR0 : c2_IndepRest G ∅ Finset.univ := by
+    rw [c4_probe_2]
+    refine ⟨?_, Finset.disjoint_empty_left Finset.univ, ?_⟩
+    · intro a ha
+      exact False.elim (Finset.notMem_empty a (Finset.mem_coe.mp ha))
+    · intro a ha
+      exact False.elim (Finset.notMem_empty a ha)
+  rcases c2_cliqueTransversal_delete_step G ∅ Finset.univ hIR0 u (Finset.mem_univ u) with
+    ⟨hIR1, hI1, _⟩
+  have hvR1 : v ∈ (Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ v, hvu, huv⟩
+  rcases c2_cliqueTransversal_delete_step G (insert u ∅)
+    ((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)) hIR1 v hvR1 with
+    ⟨hIR2, hI2, _⟩
+  have hxR2 : x ∈ ((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ x, hxu, hux⟩, hxv, hvx⟩
+  rcases c2_cliqueTransversal_delete_step G (insert v (insert u ∅))
+    (((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w)) hIR2 x hxR2 with
+    ⟨hIR3, hI3, _⟩
+  have hyR3 : y ∈ (((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+      (fun w => w ≠ x ∧ ¬ G.Adj x w) :=
+    Finset.mem_filter.mpr
+      ⟨Finset.mem_filter.mpr
+        ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ y, hyu, huy⟩, hyv, hvy⟩, hyx, hxy⟩
+  rcases c2_cliqueTransversal_delete_step G (insert x (insert v (insert u ∅)))
+    ((((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+      (fun w => w ≠ x ∧ ¬ G.Adj x w)) hIR3 y hyR3 with
+    ⟨hIR4, hI4, _⟩
+  have hsub : (Finset.univ : Finset (Fin 23)).filter
+      (fun w => w ≠ u ∧ w ≠ v ∧ w ≠ x ∧ w ≠ y ∧
+        ¬ G.Adj u w ∧ ¬ G.Adj v w ∧ ¬ G.Adj x w ∧ ¬ G.Adj y w) ⊆
+      ((((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+        (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+        (fun w => w ≠ x ∧ ¬ G.Adj x w)).filter
+        (fun w => w ≠ y ∧ ¬ G.Adj y w) := by
+    intro w hw
+    rcases Finset.mem_filter.mp hw with ⟨_, hwu, hwv, hwx, hwy, hnu, hnv, hnx, hny⟩
+    exact Finset.mem_filter.mpr
+      ⟨Finset.mem_filter.mpr
+        ⟨Finset.mem_filter.mpr
+          ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ w, hwu, hnu⟩, hwv, hnv⟩, hwx, hnx⟩, hwy, hny⟩
+  have hcard_le := Finset.card_le_card hsub
+  have h6' : (1 + 2) * (1 + 2) / 2 + 1 + (1 + 2) % 2 ≤
+      (((((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+        (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+        (fun w => w ≠ x ∧ ¬ G.Adj x w)).filter
+        (fun w => w ≠ y ∧ ¬ G.Adj y w)).card := by
+    omega
+  rcases c2_exists_noBigMaxClique_parity G 1 (insert y (insert x (insert v (insert u ∅))))
+    (((((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+      (fun w => w ≠ x ∧ ¬ G.Adj x w)).filter
+      (fun w => w ≠ y ∧ ¬ G.Adj y w)) hIR4 h6' with
+    ⟨S, hS, hScard⟩
+  have hH23 : Erdos151.H 23 ≤ 7 := c20_H_twentythree_le_seven
+  simp only [Finset.card_empty, zero_add] at hI1
+  exact c5_target_of_complement_set_ge_H G ⟨S, hS, by omega⟩
+
+lemma c20_toy_n23_indep_quad_rest_le_5 (G : SimpleGraph (Fin 23))
+    (hfail : ¬ Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23)
+    (u v x y : Fin 23) (hvu : v ≠ u) (hxu : x ≠ u) (hxv : x ≠ v)
+    (hyu : y ≠ u) (hyv : y ≠ v) (hyx : y ≠ x)
+    (huv : ¬ G.Adj u v) (hux : ¬ G.Adj u x) (huy : ¬ G.Adj u y)
+    (hvx : ¬ G.Adj v x) (hvy : ¬ G.Adj v y) (hxy : ¬ G.Adj x y) :
+    ∀ s : Finset (Fin 23),
+      (∀ w ∈ s, w ≠ u ∧ w ≠ v ∧ w ≠ x ∧ w ≠ y ∧
+        ¬ G.Adj u w ∧ ¬ G.Adj v w ∧ ¬ G.Adj x w ∧ ¬ G.Adj y w) → s.card ≤ 5 := by
+  intro s hs
+  classical
+  by_contra hgt
+  apply hfail
+  refine c20_n23_of_indep_quad_rest_ge_6 G u v x y hvu hxu hxv hyu hyv hyx
+    huv hux huy hvx hvy hxy ?_
+  have hsub : s ⊆ (Finset.univ : Finset (Fin 23)).filter
+      (fun w => w ≠ u ∧ w ≠ v ∧ w ≠ x ∧ w ≠ y ∧
+        ¬ G.Adj u w ∧ ¬ G.Adj v w ∧ ¬ G.Adj x w ∧ ¬ G.Adj y w) := by
+    intro w hw
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ w, hs w hw⟩
+  have hle := Finset.card_le_card hsub
+  omega
+
+lemma c20_n23_of_indep_five_rest_ge_3 (G : SimpleGraph (Fin 23)) [DecidableRel G.Adj]
+    (u v x y z : Fin 23)
+    (hvu : v ≠ u) (hxu : x ≠ u) (hxv : x ≠ v)
+    (hyu : y ≠ u) (hyv : y ≠ v) (hyx : y ≠ x)
+    (hzu : z ≠ u) (hzv : z ≠ v) (hzx : z ≠ x) (hzy : z ≠ y)
+    (huv : ¬ G.Adj u v) (hux : ¬ G.Adj u x) (huy : ¬ G.Adj u y) (huz : ¬ G.Adj u z)
+    (hvx : ¬ G.Adj v x) (hvy : ¬ G.Adj v y) (hvz : ¬ G.Adj v z)
+    (hxy : ¬ G.Adj x y) (hxz : ¬ G.Adj x z) (hyz : ¬ G.Adj y z)
+    (h3 : 3 ≤ ((Finset.univ : Finset (Fin 23)).filter
+      (fun w => w ≠ u ∧ w ≠ v ∧ w ≠ x ∧ w ≠ y ∧ w ≠ z ∧
+        ¬ G.Adj u w ∧ ¬ G.Adj v w ∧ ¬ G.Adj x w ∧ ¬ G.Adj y w ∧ ¬ G.Adj z w)).card) :
+    Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23 := by
+  have hIR0 : c2_IndepRest G ∅ Finset.univ := by
+    rw [c4_probe_2]
+    refine ⟨?_, Finset.disjoint_empty_left Finset.univ, ?_⟩
+    · intro a ha
+      exact False.elim (Finset.notMem_empty a (Finset.mem_coe.mp ha))
+    · intro a ha
+      exact False.elim (Finset.notMem_empty a ha)
+  rcases c2_cliqueTransversal_delete_step G ∅ Finset.univ hIR0 u (Finset.mem_univ u) with
+    ⟨hIR1, hI1, _⟩
+  have hvR1 : v ∈ (Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ v, hvu, huv⟩
+  rcases c2_cliqueTransversal_delete_step G (insert u ∅)
+    ((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)) hIR1 v hvR1 with
+    ⟨hIR2, hI2, _⟩
+  have hxR2 : x ∈ ((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ x, hxu, hux⟩, hxv, hvx⟩
+  rcases c2_cliqueTransversal_delete_step G (insert v (insert u ∅))
+    (((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w)) hIR2 x hxR2 with
+    ⟨hIR3, hI3, _⟩
+  have hyR3 : y ∈ (((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+      (fun w => w ≠ x ∧ ¬ G.Adj x w) :=
+    Finset.mem_filter.mpr
+      ⟨Finset.mem_filter.mpr
+        ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ y, hyu, huy⟩, hyv, hvy⟩, hyx, hxy⟩
+  rcases c2_cliqueTransversal_delete_step G (insert x (insert v (insert u ∅)))
+    ((((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+      (fun w => w ≠ x ∧ ¬ G.Adj x w)) hIR3 y hyR3 with
+    ⟨hIR4, hI4, _⟩
+  have hzR4 : z ∈ ((((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+      (fun w => w ≠ x ∧ ¬ G.Adj x w)).filter
+      (fun w => w ≠ y ∧ ¬ G.Adj y w) :=
+    Finset.mem_filter.mpr
+      ⟨Finset.mem_filter.mpr
+        ⟨Finset.mem_filter.mpr
+          ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ z, hzu, huz⟩, hzv, hvz⟩, hzx, hxz⟩, hzy, hyz⟩
+  rcases c2_cliqueTransversal_delete_step G (insert y (insert x (insert v (insert u ∅))))
+    (((((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+      (fun w => w ≠ x ∧ ¬ G.Adj x w)).filter
+      (fun w => w ≠ y ∧ ¬ G.Adj y w)) hIR4 z hzR4 with
+    ⟨hIR5, hI5, _⟩
+  have hsub : (Finset.univ : Finset (Fin 23)).filter
+      (fun w => w ≠ u ∧ w ≠ v ∧ w ≠ x ∧ w ≠ y ∧ w ≠ z ∧
+        ¬ G.Adj u w ∧ ¬ G.Adj v w ∧ ¬ G.Adj x w ∧ ¬ G.Adj y w ∧ ¬ G.Adj z w) ⊆
+      (((((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+        (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+        (fun w => w ≠ x ∧ ¬ G.Adj x w)).filter
+        (fun w => w ≠ y ∧ ¬ G.Adj y w)).filter
+        (fun w => w ≠ z ∧ ¬ G.Adj z w) := by
+    intro w hw
+    rcases Finset.mem_filter.mp hw with ⟨_, hwu, hwv, hwx, hwy, hwz, hnu, hnv, hnx, hny, hnz⟩
+    exact Finset.mem_filter.mpr
+      ⟨Finset.mem_filter.mpr
+        ⟨Finset.mem_filter.mpr
+          ⟨Finset.mem_filter.mpr
+            ⟨Finset.mem_filter.mpr ⟨Finset.mem_univ w, hwu, hnu⟩, hwv, hnv⟩, hwx, hnx⟩, hwy, hny⟩,
+        hwz, hnz⟩
+  have hcard_le := Finset.card_le_card hsub
+  have h3' : (0 + 2) * (0 + 2) / 2 + 1 + (0 + 2) % 2 ≤
+      ((((((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+        (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+        (fun w => w ≠ x ∧ ¬ G.Adj x w)).filter
+        (fun w => w ≠ y ∧ ¬ G.Adj y w)).filter
+        (fun w => w ≠ z ∧ ¬ G.Adj z w)).card := by
+    omega
+  rcases c2_exists_noBigMaxClique_parity G 0 (insert z (insert y (insert x (insert v (insert u ∅)))))
+    ((((((Finset.univ : Finset (Fin 23)).filter (fun w => w ≠ u ∧ ¬ G.Adj u w)).filter
+      (fun w => w ≠ v ∧ ¬ G.Adj v w)).filter
+      (fun w => w ≠ x ∧ ¬ G.Adj x w)).filter
+      (fun w => w ≠ y ∧ ¬ G.Adj y w)).filter
+      (fun w => w ≠ z ∧ ¬ G.Adj z w)) hIR5 h3' with
+    ⟨S, hS, hScard⟩
+  have hH23 : Erdos151.H 23 ≤ 7 := c20_H_twentythree_le_seven
+  simp only [Finset.card_empty, zero_add] at hI1
+  exact c5_target_of_complement_set_ge_H G ⟨S, hS, by omega⟩
+
+lemma c20_toy_n23_indep_five_rest_le_2 (G : SimpleGraph (Fin 23))
+    (hfail : ¬ Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23)
+    (u v x y z : Fin 23)
+    (hvu : v ≠ u) (hxu : x ≠ u) (hxv : x ≠ v)
+    (hyu : y ≠ u) (hyv : y ≠ v) (hyx : y ≠ x)
+    (hzu : z ≠ u) (hzv : z ≠ v) (hzx : z ≠ x) (hzy : z ≠ y)
+    (huv : ¬ G.Adj u v) (hux : ¬ G.Adj u x) (huy : ¬ G.Adj u y) (huz : ¬ G.Adj u z)
+    (hvx : ¬ G.Adj v x) (hvy : ¬ G.Adj v y) (hvz : ¬ G.Adj v z)
+    (hxy : ¬ G.Adj x y) (hxz : ¬ G.Adj x z) (hyz : ¬ G.Adj y z) :
+    ∀ s : Finset (Fin 23),
+      (∀ w ∈ s, w ≠ u ∧ w ≠ v ∧ w ≠ x ∧ w ≠ y ∧ w ≠ z ∧
+        ¬ G.Adj u w ∧ ¬ G.Adj v w ∧ ¬ G.Adj x w ∧ ¬ G.Adj y w ∧ ¬ G.Adj z w) → s.card ≤ 2 := by
+  intro s hs
+  classical
+  by_contra hgt
+  apply hfail
+  refine c20_n23_of_indep_five_rest_ge_3 G u v x y z hvu hxu hxv hyu hyv hyx hzu hzv hzx hzy
+    huv hux huy huz hvx hvy hvz hxy hxz hyz ?_
+  have hsub : s ⊆ (Finset.univ : Finset (Fin 23)).filter
+      (fun w => w ≠ u ∧ w ≠ v ∧ w ≠ x ∧ w ≠ y ∧ w ≠ z ∧
+        ¬ G.Adj u w ∧ ¬ G.Adj v w ∧ ¬ G.Adj x w ∧ ¬ G.Adj y w ∧ ¬ G.Adj z w) := by
+    intro w hw
+    exact Finset.mem_filter.mpr ⟨Finset.mem_univ w, hs w hw⟩
+  have hle := Finset.card_le_card hsub
+  omega
+
+lemma c21_noBigMaxClique_nhd_union_dist3 {n : ℕ} (G : SimpleGraph (Fin n))
+    (v : Fin n) (N T : Finset (Fin n))
+    (hN : ∀ u ∈ N, G.Adj v u)
+    (hNT : ∀ u ∈ N, ∀ w ∈ T, ¬ G.Adj u w)
+    (hT : c1_NoBigMaxClique G T) :
+    c1_NoBigMaxClique G (N ∪ T) := by
+  classical
+  have hN_nbmc : c1_NoBigMaxClique G N := by
+    intro K hK hKN
+    exact c1_noBigMaxClique_neighborFinset G v K hK
+      (fun x hx => Finset.mem_filter.mpr ⟨Finset.mem_univ x, hN x (hKN hx)⟩)
+  have hTs_nbmc : c1_NoBigMaxClique G (T \ N) := by
+    intro K hK hKT
+    exact hT K hK (Finset.Subset.trans hKT Finset.sdiff_subset)
+  have hU := c1_noBigMaxClique_union_of_nonadj G N (T \ N) Finset.disjoint_sdiff
+    (fun a ha b hb => hNT a ha b (Finset.mem_sdiff.mp hb).1) hN_nbmc hTs_nbmc
+  have hEq : N ∪ (T \ N) = N ∪ T := by
+    ext x
+    simp only [Finset.mem_union, Finset.mem_sdiff]
+    tauto
+  rwa [hEq] at hU
+
+lemma c21_noBigMaxClique_nhd_union_indep {n : ℕ} (G : SimpleGraph (Fin n))
+    (v : Fin n) (N I : Finset (Fin n))
+    (hN : ∀ u ∈ N, G.Adj v u)
+    (hNI : ∀ u ∈ N, ∀ w ∈ I, ¬ G.Adj u w)
+    (hI : G.IsIndepSet (I : Set (Fin n))) :
+    c1_NoBigMaxClique G (N ∪ I) :=
+  c21_noBigMaxClique_nhd_union_dist3 G v N I hN hNI
+    (by apply c1_noBigMaxClique_of_isIndepSet; exact hI)
+
+lemma c21_hasIndep_step_both (nonNbr : ℕ → ℕ) (m k avail : ℕ)
+    (h1 : c19_hasIndep nonNbr m k (avail &&& nonNbr m) = false)
+    (h2 : c19_hasIndep nonNbr m (k + 1) avail = false) :
+    c19_hasIndep nonNbr (m + 1) (k + 1) avail = false :=
+  c19_hasIndep_step_false nonNbr m k avail (by rw [h1, Bool.and_false]) h2
+
+lemma c21_hasIndep_step_skip (nonNbr : ℕ → ℕ) (m k avail : ℕ)
+    (h0 : avail.testBit m = false)
+    (h2 : c19_hasIndep nonNbr m (k + 1) avail = false) :
+    c19_hasIndep nonNbr (m + 1) (k + 1) avail = false :=
+  c19_hasIndep_step_false nonNbr m k avail (by rw [h0, Bool.false_and]) h2
+
+def c21_g27_adj : ℕ → ℕ
+  | 0 => 35160086
+  | 1 => 69227553
+  | 2 => 4268865
+  | 3 => 2492720
+  | 4 => 8413385
+  | 5 => 9470154
+  | 6 => 17565748
+  | 7 => 33818416
+  | 8 => 67653772
+  | 9 => 25315460
+  | 10 => 5777538
+  | 11 => 33654344
+  | 12 => 25362690
+  | 13 => 69370900
+  | 14 => 4293394
+  | 15 => 17066017
+  | 16 => 3430404
+  | 17 => 35140104
+  | 18 => 71401672
+  | 19 => 10618177
+  | 20 => 84083745
+  | 21 => 50929674
+  | 22 => 58999812
+  | 23 => 71832112
+  | 24 => 7377472
+  | 25 => 73533569
+  | 26 => 43262210
+  | _ => 0
+
+def c21_g27_nonNbr : ℕ → ℕ
+  | 0 => 99057641
+  | 1 => 64990174
+  | 2 => 129948862
+  | 3 => 131725007
+  | 4 => 125804342
+  | 5 => 124747573
+  | 6 => 116651979
+  | 7 => 100399311
+  | 8 => 66563955
+  | 9 => 108902267
+  | 10 => 128440189
+  | 11 => 100563383
+  | 12 => 108855037
+  | 13 => 64846827
+  | 14 => 129924333
+  | 15 => 117151710
+  | 16 => 130787323
+  | 17 => 99077623
+  | 18 => 62816055
+  | 19 => 123599550
+  | 20 => 50133982
+  | 21 => 83288053
+  | 22 => 75217915
+  | 23 => 62385615
+  | 24 => 126840255
+  | 25 => 60684158
+  | 26 => 90955517
+  | _ => 0
+
+lemma c21_g27_chunk_7 : c19_hasIndep c21_g27_nonNbr 7 7 (c21_g27_nonNbr 7) = false := rfl
+
+lemma c21_g27_chunk_8 : c19_hasIndep c21_g27_nonNbr 8 7 (c21_g27_nonNbr 8) = false := rfl
+
+lemma c21_g27_chunk_9 : c19_hasIndep c21_g27_nonNbr 9 7 (c21_g27_nonNbr 9) = false := rfl
+
+lemma c21_g27_chunk_10 : c19_hasIndep c21_g27_nonNbr 10 7 (c21_g27_nonNbr 10) = false := rfl
+
+lemma c21_g27_chunk_11 : c19_hasIndep c21_g27_nonNbr 11 7 (c21_g27_nonNbr 11) = false := rfl
+
+lemma c21_g27_chunk_12 : c19_hasIndep c21_g27_nonNbr 12 7 (c21_g27_nonNbr 12) = false := rfl
+
+lemma c21_g27_chunk_13 : c19_hasIndep c21_g27_nonNbr 13 7 (c21_g27_nonNbr 13) = false := rfl
+
+lemma c21_g27_chunk_14 : c19_hasIndep c21_g27_nonNbr 14 7 (c21_g27_nonNbr 14) = false := rfl
+
+lemma c21_g27_chunk_15 : c19_hasIndep c21_g27_nonNbr 15 7 (c21_g27_nonNbr 15) = false := rfl
+
+lemma c21_g27_chunk_16 : c19_hasIndep c21_g27_nonNbr 16 7 (c21_g27_nonNbr 16) = false := rfl
+
+lemma c21_g27_chunk_17 : c19_hasIndep c21_g27_nonNbr 17 7 (c21_g27_nonNbr 17) = false := rfl
+
+lemma c21_g27_chunk_18 : c19_hasIndep c21_g27_nonNbr 18 7 (c21_g27_nonNbr 18) = false := rfl
+
+lemma c21_g27_chunk_19 : c19_hasIndep c21_g27_nonNbr 19 7 (c21_g27_nonNbr 19) = false := rfl
+
+lemma c21_g27_chunk_20 : c19_hasIndep c21_g27_nonNbr 20 7 (c21_g27_nonNbr 20) = false :=
+  c19_hasIndep_step_false c21_g27_nonNbr 19 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 18 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 17 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 16 6 _ rfl rfl)))
+
+lemma c21_g27_chunk_21 : c19_hasIndep c21_g27_nonNbr 21 7 (c21_g27_nonNbr 21) = false :=
+  c19_hasIndep_step_false c21_g27_nonNbr 20 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 19 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 18 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 17 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 16 6 _ rfl rfl))))
+
+lemma c21_g27_chunk_22 : c19_hasIndep c21_g27_nonNbr 22 7 (c21_g27_nonNbr 22) = false :=
+  c19_hasIndep_step_false c21_g27_nonNbr 21 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 20 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 19 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 18 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 17 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 16 6 _ rfl rfl)))))
+
+lemma c21_g27_chunk_23 : c19_hasIndep c21_g27_nonNbr 23 7 (c21_g27_nonNbr 23) = false :=
+  c19_hasIndep_step_false c21_g27_nonNbr 22 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 21 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 20 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 19 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 18 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 17 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 16 6 _ rfl rfl))))))
+
+lemma c21_g27_chunk_24 : c19_hasIndep c21_g27_nonNbr 24 7 (c21_g27_nonNbr 24) = false :=
+  c19_hasIndep_step_false c21_g27_nonNbr 23 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 22 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 21 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 20 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 19 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 18 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 17 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 16 6 _ rfl rfl)))))))
+
+lemma c21_g27_chunk_25 : c19_hasIndep c21_g27_nonNbr 25 7 (c21_g27_nonNbr 25) = false := c21_hasIndep_step_both c21_g27_nonNbr 24 6 60684158 (rfl) (c21_hasIndep_step_both c21_g27_nonNbr 23 6 60684158 (rfl) (c21_hasIndep_step_skip c21_g27_nonNbr 22 6 60684158 rfl (c21_hasIndep_step_skip c21_g27_nonNbr 21 6 60684158 rfl (c21_hasIndep_step_both c21_g27_nonNbr 20 6 60684158 (rfl) (c21_hasIndep_step_both c21_g27_nonNbr 19 6 60684158 (rfl) (c21_hasIndep_step_both c21_g27_nonNbr 18 6 60684158 (rfl) (c21_hasIndep_step_skip c21_g27_nonNbr 17 6 60684158 rfl (c21_hasIndep_step_both c21_g27_nonNbr 16 6 60684158 (rfl) (rfl)))))))))
+
+lemma c21_toy_n23_deg6_dist3_empty (G : SimpleGraph (Fin 23))
+    (hfail : ¬ Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23)
+    (v : Fin 23) (N : Finset (Fin 23))
+    (hN : ∀ u ∈ N, G.Adj v u) (hN6 : 6 ≤ N.card)
+    (w : Fin 23) (hwN : w ∉ N) :
+    ∃ u ∈ N, G.Adj u w := by
+  by_contra h
+  push Not at h
+  have hT : c1_NoBigMaxClique G {w} := by
+    apply c1_noBigMaxClique_of_isIndepSet
+    intro a ha b hb hab
+    simp only [Finset.coe_singleton, Set.mem_singleton_iff] at ha hb
+    exact False.elim (hab (ha.trans hb.symm))
+  have hU : c1_NoBigMaxClique G (N ∪ {w}) :=
+    c21_noBigMaxClique_nhd_union_dist3 G v N {w} hN
+      (fun u hu x hx => by
+        rw [Finset.mem_singleton.mp hx]
+        exact h u hu)
+      hT
+  have hcard : 7 ≤ (N ∪ {w}).card := by
+    rw [Finset.union_singleton, Finset.card_insert_of_notMem hwN]
+    omega
+  exact hfail (c5_target_of_complement_set_ge_H G
+    ⟨N ∪ {w}, hU, le_trans c20_H_twentythree_le_seven hcard⟩)
+
+lemma c21_allRange27_of_five (f : ℕ → Bool)
+    (h0 : c20_allRangeFrom f 0 6 = true)
+    (h1 : c20_allRangeFrom f 6 6 = true)
+    (h2 : c20_allRangeFrom f 12 6 = true)
+    (h3 : c20_allRangeFrom f 18 5 = true)
+    (h4 : c20_allRangeFrom f 23 4 = true) :
+    ∀ i < 27, f i = true := by
+  intro i hi
+  by_cases h6 : i < 6
+  · exact c20_allRangeFrom_sound f 0 6 h0 i (by omega) h6
+  · by_cases h12 : i < 12
+    · exact c20_allRangeFrom_sound f 6 6 h1 i (by omega) h12
+    · by_cases h18 : i < 18
+      · exact c20_allRangeFrom_sound f 12 6 h2 i (by omega) h18
+      · by_cases h23 : i < 23
+        · exact c20_allRangeFrom_sound f 18 5 h3 i (by omega) h23
+        · exact c20_allRangeFrom_sound f 23 4 h4 i (by omega) hi
+
+lemma c21_g27_adj_symm_all :
+    ∀ i < 27, c20_allRange (fun j => (c21_g27_adj i).testBit j == (c21_g27_adj j).testBit i) 27 = true :=
+  c21_allRange27_of_five _ rfl rfl rfl rfl rfl
+
+lemma c21_g27_adj_irrefl_all : ∀ i < 27, !(c21_g27_adj i).testBit i = true :=
+  c21_allRange27_of_five _ rfl rfl rfl rfl rfl
+
+def c21_g27 : SimpleGraph (Fin 27) where
+  Adj u v := (c21_g27_adj u.1).testBit v.1 = true
+  symm := ⟨fun u v h => by
+    have hrow := c20_allRange_sound _ 27 (c21_g27_adj_symm_all u.1 u.2) v.1 v.2
+    simp only [beq_iff_eq] at hrow
+    exact hrow.symm.trans h⟩
+  loopless := ⟨fun u h => by
+    have hirr := c21_g27_adj_irrefl_all u.1 u.2
+    simp only [Bool.not_eq_true'] at hirr
+    exact Bool.false_ne_true (hirr.symm.trans h)⟩
+
+lemma c21_g27_disj_all :
+    ∀ i < 27, c20_allRange (fun j => !(c21_g27_adj i).testBit j || ((c21_g27_adj i &&& c21_g27_adj j) == 0)) 27 = true :=
+  c21_allRange27_of_five _ rfl rfl rfl rfl rfl
+
+lemma c21_g27_cliqueFree_three : c21_g27.CliqueFree 3 := by
+  apply c20_cliqueFree_three_of_adj_and_zero c21_g27_adj c21_g27
+  · intro u v; rfl
+  · intro u v huv
+    have hrow := c20_allRange_sound _ 27 (c21_g27_disj_all u.1 u.2) v.1 v.2
+    simp only [huv, Bool.not_true, Bool.false_or, beq_iff_eq] at hrow
+    exact hrow
+
+lemma c21_g27_nonNbr_all :
+    ∀ i < 27, c20_allRange (fun j => (c21_g27_adj i).testBit j || (c21_g27_nonNbr i).testBit j) 27 = true :=
+  c21_allRange27_of_five _ rfl rfl rfl rfl rfl
+
+lemma c21_g27_nonNbr_mask (u v : Fin 27) (h : ¬ c21_g27.Adj u v) :
+    (c21_g27_nonNbr u.1).testBit v.1 = true := by
+  have hrow := c20_allRange_sound _ 27 (c21_g27_nonNbr_all u.1 u.2) v.1 v.2
+  have hf : (c21_g27_adj u.1).testBit v.1 = false := Bool.eq_false_iff.mpr h
+  simp only [hf, Bool.false_or] at hrow
+  exact hrow
+
+lemma c21_g27_chunk_26 : c19_hasIndep c21_g27_nonNbr 26 7 (c21_g27_nonNbr 26) = false :=
+  c19_hasIndep_step_false c21_g27_nonNbr 25 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 24 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 23 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 22 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 21 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 20 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 19 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 18 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 17 6 _ rfl (
+  c19_hasIndep_step_false c21_g27_nonNbr 16 6 _ rfl rfl)))))))))
+
+lemma c21_g27_indep_le_seven (S : Finset (Fin 27))
+    (hInd : c21_g27.IsIndepSet (S : Set (Fin 27))) : S.card ≤ 7 := by
+  refine c19_no_indep_of_chunks c21_g27 c21_g27_nonNbr c21_g27_nonNbr_mask 7 ?_ S hInd
+  rintro ⟨u, hu⟩ hge
+  dsimp only at hge ⊢
+  interval_cases u
+  · exact c21_g27_chunk_7
+  · exact c21_g27_chunk_8
+  · exact c21_g27_chunk_9
+  · exact c21_g27_chunk_10
+  · exact c21_g27_chunk_11
+  · exact c21_g27_chunk_12
+  · exact c21_g27_chunk_13
+  · exact c21_g27_chunk_14
+  · exact c21_g27_chunk_15
+  · exact c21_g27_chunk_16
+  · exact c21_g27_chunk_17
+  · exact c21_g27_chunk_18
+  · exact c21_g27_chunk_19
+  · exact c21_g27_chunk_20
+  · exact c21_g27_chunk_21
+  · exact c21_g27_chunk_22
+  · exact c21_g27_chunk_23
+  · exact c21_g27_chunk_24
+  · exact c21_g27_chunk_25
+  · exact c21_g27_chunk_26
+
+lemma c21_H_twentyseven_le_seven : Erdos151.H 27 ≤ 7 :=
+  c19_H_le_of_triFree_witness c21_g27 c21_g27_cliqueFree_three c21_g27_indep_le_seven
+
+lemma c21_H_twentyeight_le_eight : Erdos151.H 28 ≤ 8 := by
+  have h1 : Erdos151.H 28 ≤ Erdos151.H 27 + Erdos151.H 1 := c8_H_add_le 27 1
+  have h2 := c21_H_twentyseven_le_seven
+  have h3 := c20_H_one_le_one
+  omega
+
+lemma c21_target_of_n_26_27 (n : ℕ) (hn : n = 26 ∨ n = 27) (G : SimpleGraph (Fin n)) :
+    Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  classical
+  have hH : Erdos151.H n ≤ 7 :=
+    le_trans (c4_H_mono (by omega : n ≤ 27)) c21_H_twentyseven_le_seven
+  have hIR : c2_IndepRest G ∅ Finset.univ := by
+    rw [c4_probe_2]
+    refine ⟨?_, Finset.disjoint_empty_left _, fun u hu => False.elim (Finset.notMem_empty u hu)⟩
+    intro a ha
+    exact False.elim (Finset.notMem_empty a ha)
+  have hcard : (5 + 2) * (5 + 2) / 2 + 1 + (5 + 2) % 2 ≤ (Finset.univ : Finset (Fin n)).card := by
+    simp only [Finset.card_univ, Fintype.card_fin]
+    omega
+  obtain ⟨S, hS, hScard⟩ := c2_exists_noBigMaxClique_parity G 5 ∅ Finset.univ hIR hcard
+  simp only [Finset.card_empty, zero_add] at hScard
+  exact c5_target_of_complement_set_ge_H G ⟨S, hS, le_trans hH hScard⟩
+
+lemma c21_target_of_open_gap_ge23_ne26_27
+    (h_gap : ∀ {n : ℕ}, 23 ≤ n → n ≠ 26 → n ≠ 27 →
+      ∀ (G : SimpleGraph (Fin n)), Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n) :
+    ∀ (n : ℕ) (G : SimpleGraph (Fin n)), Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  intro n G
+  by_cases h22 : n ≤ 22
+  · exact c20_target_of_n_le_twentytwo h22 G
+  · by_cases h26 : n = 26
+    · exact c21_target_of_n_26_27 n (Or.inl h26) G
+    · by_cases h27 : n = 27
+      · exact c21_target_of_n_26_27 n (Or.inr h27) G
+      · exact h_gap (by omega) h26 h27 G
+
+lemma c21_H_le_seven_of_le_27 {n : ℕ} (hn : n ≤ 27) : Erdos151.H n ≤ 7 :=
+  le_trans (c4_H_mono hn) c21_H_twentyseven_le_seven
+
+lemma c21_open_le27_nhd_indep_card_le_six {n : ℕ} (hn : n ≤ 27) (G : SimpleGraph (Fin n))
+    (hfail : ¬ Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n)
+    (v : Fin n) (N I : Finset (Fin n))
+    (hN : ∀ u ∈ N, G.Adj v u)
+    (hNI : ∀ u ∈ N, ∀ w ∈ I, ¬ G.Adj u w)
+    (hdisj : Disjoint N I)
+    (hI : G.IsIndepSet (I : Set (Fin n))) :
+    N.card + I.card ≤ 6 := by
+  by_contra hlt
+  have hU : c1_NoBigMaxClique G (N ∪ I) :=
+    c21_noBigMaxClique_nhd_union_indep G v N I hN hNI hI
+  have hcard : 7 ≤ (N ∪ I).card := by
+    rw [Finset.card_union_of_disjoint hdisj]
+    omega
+  exact hfail (c5_target_of_complement_set_ge_H G
+    ⟨N ∪ I, hU, le_trans (c21_H_le_seven_of_le_27 hn) hcard⟩)
+
+lemma c21_target_of_n_le_27
+    (h23 : ∀ (G : SimpleGraph (Fin 23)), Erdos151.cliqueTransversalNumber G ≤ 23 - Erdos151.H 23)
+    (h24 : ∀ (G : SimpleGraph (Fin 24)), Erdos151.cliqueTransversalNumber G ≤ 24 - Erdos151.H 24)
+    (h25 : ∀ (G : SimpleGraph (Fin 25)), Erdos151.cliqueTransversalNumber G ≤ 25 - Erdos151.H 25)
+    {n : ℕ} (hn : n ≤ 27) (G : SimpleGraph (Fin n)) :
+    Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  by_cases h22 : n ≤ 22
+  · exact c20_target_of_n_le_twentytwo h22 G
+  · by_cases h26 : n = 26
+    · exact c21_target_of_n_26_27 n (Or.inl h26) G
+    · by_cases h27 : n = 27
+      · exact c21_target_of_n_26_27 n (Or.inr h27) G
+      · have hcase : n = 23 ∨ n = 24 ∨ n = 25 := by omega
+        rcases hcase with rfl | rfl | rfl
+        · exact h23 G
+        · exact h24 G
+        · exact h25 G
+
+lemma c23_sqrt_two_le : Real.sqrt 2 ≤ (1414214 : ℝ) / 1000000 := by
+  rw [Real.sqrt_le_left (by norm_num)]
+  norm_num
+
+lemma c23_complement_set_beats_sqrt_of_bound {n : ℕ} (G : SimpleGraph (Fin n))
+    (eps c : ℝ) (heps : 0 ≤ eps) (hc : Real.sqrt 2 + eps ≤ c)
+    (hquad : 399 * (c * Real.sqrt (n : ℝ) + 1) ^ 2 + 161600 ≤ 800 * (n : ℝ)) :
+    (Erdos151.cliqueTransversalNumber G : ℝ) ≤
+      (n : ℝ) - (Real.sqrt 2 + eps) * Real.sqrt (n : ℝ) := by
+  set x : ℝ := (Real.sqrt 2 + eps) * Real.sqrt (n : ℝ)
+  set k : ℕ := Nat.ceil x
+  have hsn : 0 ≤ Real.sqrt (n : ℝ) := Real.sqrt_nonneg _
+  have hs2 : 0 ≤ Real.sqrt 2 := Real.sqrt_nonneg 2
+  have hx0 : 0 ≤ x := mul_nonneg (add_nonneg hs2 heps) hsn
+  have hxk : x ≤ (k : ℝ) := Nat.le_ceil x
+  have hk_lt : (k : ℝ) < x + 1 := Nat.ceil_lt_add_one hx0
+  have hx_le : x ≤ c * Real.sqrt (n : ℝ) := mul_le_mul_of_nonneg_right hc hsn
+  have hk_le : (k : ℝ) ≤ c * Real.sqrt (n : ℝ) + 1 := by linarith
+  have hk0 : (0 : ℝ) ≤ (k : ℝ) := Nat.cast_nonneg k
+  have hk_sq : (k : ℝ) ^ 2 ≤ (c * Real.sqrt (n : ℝ) + 1) ^ 2 := by nlinarith
+  have hreal : ((399 * k ^ 2 + 161600 : ℕ) : ℝ) ≤ ((800 * n : ℕ) : ℝ) := by
+    push_cast
+    linarith
+  have hnat : 399 * k ^ 2 + 161600 ≤ 800 * n := Nat.cast_le.mp hreal
+  have hkn : k ≤ n := by nlinarith
+  have htau : Erdos151.cliqueTransversalNumber G ≤ n - k :=
+    c9_complement_set_beats_sqrt G k hnat
+  have htau_r : (Erdos151.cliqueTransversalNumber G : ℝ) ≤ ((n - k : ℕ) : ℝ) := by
+    exact_mod_cast htau
+  rw [Nat.cast_sub hkn] at htau_r
+  linarith
+
+lemma c23_complement_set_beats_sqrt_1000 {n : ℕ} (hn : 2500000 ≤ n)
+    (G : SimpleGraph (Fin n)) :
+    (Erdos151.cliqueTransversalNumber G : ℝ) ≤
+      (n : ℝ) - (Real.sqrt 2 + 1 / 1000) * Real.sqrt (n : ℝ) := by
+  have hc : Real.sqrt 2 + 1 / 1000 ≤ (1414214 : ℝ) / 1000000 + 1 / 1000 := by
+    linarith [c23_sqrt_two_le]
+  have hnr : (2500000 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
+  have hs0 : (1581 : ℝ) ≤ Real.sqrt (n : ℝ) :=
+    Real.le_sqrt_of_sq_le (by linarith)
+  have hsq : Real.sqrt (n : ℝ) ^ 2 = (n : ℝ) := Real.sq_sqrt (Nat.cast_nonneg n)
+  apply c23_complement_set_beats_sqrt_of_bound G (1 / 1000)
+    ((1414214 : ℝ) / 1000000 + 1 / 1000) (by norm_num) hc
+  nlinarith [sq_nonneg (Real.sqrt (n : ℝ) - 1581)]
+
+lemma c23_complement_set_beats_sqrt_700 {n : ℕ} (hn : 12000000 ≤ n)
+    (G : SimpleGraph (Fin n)) :
+    (Erdos151.cliqueTransversalNumber G : ℝ) ≤
+      (n : ℝ) - (Real.sqrt 2 + 1 / 700) * Real.sqrt (n : ℝ) := by
+  have hc : Real.sqrt 2 + 1 / 700 ≤ (1414214 : ℝ) / 1000000 + 1 / 700 := by
+    linarith [c23_sqrt_two_le]
+  have hnr : (12000000 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
+  have hs0 : (3464 : ℝ) ≤ Real.sqrt (n : ℝ) :=
+    Real.le_sqrt_of_sq_le (by linarith)
+  have hsq : Real.sqrt (n : ℝ) ^ 2 = (n : ℝ) := Real.sq_sqrt (Nat.cast_nonneg n)
+  apply c23_complement_set_beats_sqrt_of_bound G (1 / 700)
+    ((1414214 : ℝ) / 1000000 + 1 / 700) (by norm_num) hc
+  nlinarith [sq_nonneg (Real.sqrt (n : ℝ) - 3464)]
+
+lemma c23_complement_set_beats_sqrt_600 {n : ℕ} (hn : 100000000 ≤ n)
+    (G : SimpleGraph (Fin n)) :
+    (Erdos151.cliqueTransversalNumber G : ℝ) ≤
+      (n : ℝ) - (Real.sqrt 2 + 1 / 600) * Real.sqrt (n : ℝ) := by
+  have hc : Real.sqrt 2 + 1 / 600 ≤ (1414214 : ℝ) / 1000000 + 1 / 600 := by
+    linarith [c23_sqrt_two_le]
+  have hnr : (100000000 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
+  have hs0 : (10000 : ℝ) ≤ Real.sqrt (n : ℝ) :=
+    Real.le_sqrt_of_sq_le (by linarith)
+  have hsq : Real.sqrt (n : ℝ) ^ 2 = (n : ℝ) := Real.sq_sqrt (Nat.cast_nonneg n)
+  apply c23_complement_set_beats_sqrt_of_bound G (1 / 600)
+    ((1414214 : ℝ) / 1000000 + 1 / 600) (by norm_num) hc
+  nlinarith [sq_nonneg (Real.sqrt (n : ℝ) - 10000)]
+
+lemma c23_complement_set_beats_sqrt_570 {n : ℕ} (hn : 5000000000 ≤ n)
+    (G : SimpleGraph (Fin n)) :
+    (Erdos151.cliqueTransversalNumber G : ℝ) ≤
+      (n : ℝ) - (Real.sqrt 2 + 1 / 570) * Real.sqrt (n : ℝ) := by
+  have hc : Real.sqrt 2 + 1 / 570 ≤ (1414214 : ℝ) / 1000000 + 1 / 570 := by
+    linarith [c23_sqrt_two_le]
+  have hnr : (5000000000 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
+  have hs0 : (70710 : ℝ) ≤ Real.sqrt (n : ℝ) :=
+    Real.le_sqrt_of_sq_le (by linarith)
+  have hsq : Real.sqrt (n : ℝ) ^ 2 = (n : ℝ) := Real.sq_sqrt (Nat.cast_nonneg n)
+  apply c23_complement_set_beats_sqrt_of_bound G (1 / 570)
+    ((1414214 : ℝ) / 1000000 + 1 / 570) (by norm_num) hc
+  nlinarith [sq_nonneg (Real.sqrt (n : ℝ) - 70710)]
+
+lemma c23_complement_set_beats_sqrt_eventually (eps : ℝ) (heps : 0 ≤ eps)
+    (hlt : 399 * (Real.sqrt 2 + eps) ^ 2 < 800) :
+    ∃ N : ℕ, ∀ {n : ℕ}, N ≤ n → ∀ (G : SimpleGraph (Fin n)),
+      (Erdos151.cliqueTransversalNumber G : ℝ) ≤
+        (n : ℝ) - (Real.sqrt 2 + eps) * Real.sqrt (n : ℝ) := by
+  set c : ℝ := Real.sqrt 2 + eps
+  set δ : ℝ := 800 - 399 * c ^ 2
+  have hδ : 0 < δ := by
+    dsimp only [δ, c]
+    linarith
+  set M : ℝ := max 1 ((798 * c + 161999) / δ)
+  have hM1 : 1 ≤ M := le_max_left _ _
+  have hM2 : (798 * c + 161999) / δ ≤ M := le_max_right _ _
+  refine ⟨Nat.ceil (M ^ 2), fun {n} hn G => ?_⟩
+  apply c23_complement_set_beats_sqrt_of_bound G eps c heps le_rfl
+  have hnM : M ^ 2 ≤ (n : ℝ) := le_trans (Nat.le_ceil (M ^ 2)) (by exact_mod_cast hn)
+  have hsM : M ≤ Real.sqrt (n : ℝ) := Real.le_sqrt_of_sq_le hnM
+  have hs1 : 1 ≤ Real.sqrt (n : ℝ) := le_trans hM1 hsM
+  have hsq : Real.sqrt (n : ℝ) ^ 2 = (n : ℝ) := Real.sq_sqrt (Nat.cast_nonneg n)
+  have hδM : 798 * c + 161999 ≤ M * δ := (div_le_iff₀ hδ).mp hM2
+  have hδs : 798 * c + 161999 ≤ Real.sqrt (n : ℝ) * δ := by nlinarith
+  have h1 : (798 * c + 161999) * Real.sqrt (n : ℝ) ≤ (n : ℝ) * δ := by
+    have hmul := mul_le_mul_of_nonneg_right hδs (Real.sqrt_nonneg (n : ℝ))
+    have hrhs : Real.sqrt (n : ℝ) * δ * Real.sqrt (n : ℝ) = (n : ℝ) * δ := by
+      calc Real.sqrt (n : ℝ) * δ * Real.sqrt (n : ℝ)
+          = Real.sqrt (n : ℝ) ^ 2 * δ := by ring
+        _ = (n : ℝ) * δ := by rw [hsq]
+    linarith
+  rw [add_mul] at h1
+  have h2 : (n : ℝ) * δ = 800 * (n : ℝ) - 399 * c ^ 2 * (n : ℝ) := by
+    dsimp only [δ]
+    ring
+  have h3 : 161999 ≤ 161999 * Real.sqrt (n : ℝ) := by linarith
+  have hexp : 399 * (c * Real.sqrt (n : ℝ) + 1) ^ 2 + 161600 =
+      399 * c ^ 2 * (Real.sqrt (n : ℝ) ^ 2) + 798 * c * Real.sqrt (n : ℝ) + 161999 := by
+    ring
+  rw [hexp, hsq]
+  linarith
+
+lemma c23_hasIndep_sound {n : ℕ} (G : SimpleGraph (Fin n)) (nonNbr : ℕ → ℕ)
+       (hmask : ∀ u v : Fin n, v.1 < u.1 → ¬ G.Adj u v → (nonNbr u.1).testBit v.1 = true)
+       (m : ℕ) : ∀ (k avail : ℕ) (S : Finset (Fin n)),
+       S.card = k → G.IsIndepSet (S : Set (Fin n)) →
+       (∀ x ∈ S, x.1 < m ∧ avail.testBit x.1 = true) →
+       c19_hasIndep nonNbr m k avail = true := by
+     induction m with
+     | zero =>
+       intro k avail S hcard _ hS
+       cases k with
+       | zero => rfl
+       | succ k' =>
+         have hne : S.Nonempty := Finset.card_pos.mp (by omega)
+         rcases hne with ⟨x, hx⟩
+         have := (hS x hx).1
+         omega
+     | succ m ih =>
+       intro k avail S hcard hInd hS
+       cases k with
+       | zero => rfl
+       | succ k' =>
+         have hne : S.Nonempty := Finset.card_pos.mp (by omega)
+         have havail0 : avail ≠ 0 := by
+           rcases hne with ⟨x, hx⟩
+           intro h0
+           have htb := (hS x hx).2
+           rw [h0] at htb
+           simp at htb
+         have hmk : ¬ m < k' := by
+           have hsub : S.image Fin.val ⊆ Finset.range (m + 1) := by
+             intro a ha
+             rcases Finset.mem_image.mp ha with ⟨x, hx, rfl⟩
+             exact Finset.mem_range.mpr (hS x hx).1
+           have hle := Finset.card_le_card hsub
+           rw [Finset.card_image_of_injective _ Fin.val_injective, Finset.card_range, hcard] at hle
+           omega
+         have hcond : (avail == 0 || m < k') = false := by
+           simp [havail0, hmk]
+         change (if avail == 0 || m < k' then false else
+           (avail.testBit m && c19_hasIndep nonNbr m k' (avail &&& nonNbr m)) ||
+           c19_hasIndep nonNbr m (k' + 1) avail) = true
+         rw [hcond]
+         simp only [Bool.false_eq_true, ↓reduceIte, Bool.or_eq_true, Bool.and_eq_true]
+         by_cases hm : ∃ u ∈ S, u.1 = m
+         · left
+           rcases hm with ⟨u, huS, hum⟩
+           refine ⟨?_, ?_⟩
+           · rw [← hum]; exact (hS u huS).2
+           · apply ih k' (avail &&& nonNbr m) (S.erase u)
+             · rw [Finset.card_erase_of_mem huS, hcard]; omega
+             · intro x hx y hy hxy
+               exact hInd (Finset.mem_of_mem_erase hx) (Finset.mem_of_mem_erase hy) hxy
+             · intro x hx
+               have hxS := Finset.mem_of_mem_erase hx
+               have hxu : x ≠ u := Finset.ne_of_mem_erase hx
+               have hxm : x.1 < m := by
+                 have h1 := (hS x hxS).1
+                 have h2 : x.1 ≠ u.1 := fun h => hxu (Fin.ext h)
+                 omega
+               refine ⟨hxm, ?_⟩
+               rw [Nat.testBit_and, (hS x hxS).2, Bool.true_and, ← hum]
+               exact hmask u x (by omega) (hInd huS hxS hxu.symm)
+         · right
+           apply ih (k' + 1) avail S hcard hInd
+           intro x hx
+           have hxm : x.1 ≠ m := fun h => hm ⟨x, hx, h⟩
+           have h1 := (hS x hx).1
+           exact ⟨by omega, (hS x hx).2⟩
+
+def c23_g35_isStep (d : ℕ) : Bool :=
+  d == 1 || d == 7 || d == 11 || d == 16 || d == 19 || d == 24 || d == 28 || d == 34
+
+lemma c23_g35_isStep_symm (d : ℕ) (h : c23_g35_isStep d = true) :
+       c23_g35_isStep (35 - d) = true := by
+     unfold c23_g35_isStep at h ⊢
+     simp only [Bool.or_eq_true, beq_iff_eq] at h ⊢
+     omega
+
+lemma c23_g35_isStep_triFree (d1 d2 : ℕ)
+       (h1 : c23_g35_isStep d1 = true) (h2 : c23_g35_isStep d2 = true) :
+       c23_g35_isStep ((d1 + d2) % 35) = false := by
+     unfold c23_g35_isStep at h1 h2 ⊢
+     simp only [Bool.or_eq_true, beq_iff_eq] at h1 h2
+     rcases h1 with ((((((rfl | rfl) | rfl) | rfl) | rfl) | rfl) | rfl) | rfl <;>
+     rcases h2 with ((((((rfl | rfl) | rfl) | rfl) | rfl) | rfl) | rfl) | rfl <;>
+     rfl
+
+def c23_g35 : SimpleGraph (Fin 35) where
+  Adj u v := c23_g35_isStep ((v.1 + 35 - u.1) % 35) = true
+  symm := ⟨fun u v h => by
+    have hu := u.2; have hv := v.2
+    have hsum : (u.1 + 35 - v.1) % 35 = 35 - (v.1 + 35 - u.1) % 35 := by
+      have hne : u.1 ≠ v.1 := by
+        intro heq
+        rw [heq] at h
+        have h0 : (v.1 + 35 - v.1) % 35 = 0 := by omega
+        rw [h0] at h
+        exact Bool.false_ne_true h
+      omega
+    rw [hsum]
+    exact c23_g35_isStep_symm _ h⟩
+  loopless := ⟨fun u h => by
+    have h0 : (u.1 + 35 - u.1) % 35 = 0 := by omega
+    rw [h0] at h
+    exact Bool.false_ne_true h⟩
+
+lemma c23_g35_cliqueFree_three : c23_g35.CliqueFree 3 := by
+  intro s hs
+  rw [SimpleGraph.isNClique_iff, SimpleGraph.isClique_iff] at hs
+  rcases Finset.card_eq_three.mp hs.2 with ⟨a, b, c, hab, hac, hbc, rfl⟩
+  have ha_mem : a ∈ (({a, b, c} : Finset (Fin 35)) : Set (Fin 35)) := by simp
+  have hb_mem : b ∈ (({a, b, c} : Finset (Fin 35)) : Set (Fin 35)) := by simp
+  have hc_mem : c ∈ (({a, b, c} : Finset (Fin 35)) : Set (Fin 35)) := by simp
+  have h1 : c23_g35.Adj a b := hs.1 ha_mem hb_mem hab
+  have h2 : c23_g35.Adj b c := hs.1 hb_mem hc_mem hbc
+  have h3 : c23_g35.Adj a c := hs.1 ha_mem hc_mem hac
+  have hmod : (((b.1 + 35 - a.1) % 35) + ((c.1 + 35 - b.1) % 35)) % 35 =
+      (c.1 + 35 - a.1) % 35 := by
+    have ha := a.2; have hb := b.2; have hc := c.2
+    omega
+  have hfalse := c23_g35_isStep_triFree ((b.1 + 35 - a.1) % 35) ((c.1 + 35 - b.1) % 35) h1 h2
+  rw [hmod] at hfalse
+  exact Bool.false_ne_true (hfalse.symm.trans h3)
+
+lemma c24_fin35_exists_small_gap {S : Finset (Fin 35)} (hS : S.card = 9) :
+    ∃ x ∈ S, ∃ y ∈ S, 1 ≤ (y.1 + 35 - x.1) % 35 ∧ (y.1 + 35 - x.1) % 35 ≤ 3 := by
+  by_contra hno
+  push Not at hno
+  let B : Fin 35 → Finset (Fin 35) := fun x =>
+    ({0, 1, 2, 3} : Finset ℕ).image (fun d => ⟨(x.1 + d) % 35, Nat.mod_lt _ (by omega)⟩)
+  have hB_card : ∀ x : Fin 35, (B x).card = 4 := by
+    intro x
+    rw [Finset.card_image_of_injOn]
+    · decide
+    · intro d1 hd1 d2 hd2 heq
+      have hval : (x.1 + d1) % 35 = (x.1 + d2) % 35 := congrArg Fin.val heq
+      have hxlt := x.2
+      simp only [Finset.mem_coe, Finset.mem_insert, Finset.mem_singleton] at hd1 hd2
+      omega
+  have hB_disj : Set.PairwiseDisjoint (S : Set (Fin 35)) B := by
+    intro x hx y hy hxy
+    change Disjoint (B x) (B y)
+    rw [Finset.disjoint_left]
+    intro z hzx hzy
+    simp only [B, Finset.mem_image, Finset.mem_insert, Finset.mem_singleton] at hzx hzy
+    rcases hzx with ⟨d1, hd1, hz1⟩
+    rcases hzy with ⟨d2, hd2, hz2⟩
+    have hval : (x.1 + d1) % 35 = (y.1 + d2) % 35 := by
+      have h1 : (x.1 + d1) % 35 = z.1 := congrArg Fin.val hz1
+      have h2 : (y.1 + d2) % 35 = z.1 := congrArg Fin.val hz2
+      omega
+    have hxy_val : x.1 ≠ y.1 := fun h => hxy (Fin.ext h)
+    have hxlt := x.2
+    have hylt := y.2
+    have h1 := hno x (Finset.mem_coe.mp hx) y (Finset.mem_coe.mp hy)
+    have h2 := hno y (Finset.mem_coe.mp hy) x (Finset.mem_coe.mp hx)
+    omega
+  have hcard : (S.biUnion B).card = 36 := by
+    rw [Finset.card_biUnion hB_disj]
+    have hsum : ∑ x ∈ S, (B x).card = ∑ _x ∈ S, 4 := Finset.sum_congr rfl (fun x _ => hB_card x)
+    rw [hsum, Finset.sum_const, smul_eq_mul, hS]
+  have hle : (S.biUnion B).card ≤ 35 := by
+    simpa only [Fintype.card_fin] using Finset.card_le_univ (S.biUnion B)
+  omega
+
+lemma c24_g35_indep_shift_gap {S : Finset (Fin 35)} (hS : S.card = 9)
+    (hind : c23_g35.IsIndepSet (S : Set (Fin 35))) :
+    ∃ a : Fin 35, (a = (2 : Fin 35) ∨ a = (3 : Fin 35)) ∧
+      ∃ S' : Finset (Fin 35), S'.card = 9 ∧
+        (0 : Fin 35) ∈ S' ∧ a ∈ S' ∧
+        c23_g35.IsIndepSet (S' : Set (Fin 35)) := by
+  rcases c24_fin35_exists_small_gap hS with ⟨x, hx, y, hy, ha1, ha3⟩
+  let shift : Fin 35 → Fin 35 := fun v => ⟨(v.1 + 35 - x.1) % 35, Nat.mod_lt _ (by omega)⟩
+  let a : Fin 35 := shift y
+  let S' : Finset (Fin 35) := S.image shift
+  have hshift_inj : Function.Injective shift := by
+    intro u v huv
+    have hval : (u.1 + 35 - x.1) % 35 = (v.1 + 35 - x.1) % 35 := congrArg Fin.val huv
+    have hu := u.2; have hv := v.2; have hxlt := x.2
+    exact Fin.ext (by omega)
+  have hcard : S'.card = 9 := by
+    rw [Finset.card_image_of_injective S hshift_inj, hS]
+  have h0 : (0 : Fin 35) ∈ S' := by
+    refine Finset.mem_image.mpr ⟨x, hx, ?_⟩
+    apply Fin.ext
+    have hxlt := x.2
+    change (x.1 + 35 - x.1) % 35 = 0
+    omega
+  have ha_mem : a ∈ S' := Finset.mem_image.mpr ⟨y, hy, rfl⟩
+  have hind' : c23_g35.IsIndepSet (S' : Set (Fin 35)) := by
+    intro u hu v hv huv hadj
+    rw [Finset.mem_coe, Finset.mem_image] at hu hv
+    rcases hu with ⟨u0, hu0, rfl⟩
+    rcases hv with ⟨v0, hv0, rfl⟩
+    have huv0 : u0 ≠ v0 := fun h => huv (congrArg shift h)
+    have hdiff : ((shift v0).1 + 35 - (shift u0).1) % 35 = (v0.1 + 35 - u0.1) % 35 := by
+      have hu0lt := u0.2; have hv0lt := v0.2; have hxlt := x.2
+      change ((v0.1 + 35 - x.1) % 35 + 35 - (u0.1 + 35 - x.1) % 35) % 35 = (v0.1 + 35 - u0.1) % 35
+      omega
+    have hadj0 : c23_g35.Adj u0 v0 := by
+      change c23_g35_isStep ((v0.1 + 35 - u0.1) % 35) = true
+      rw [← hdiff]
+      exact hadj
+    exact hind (Finset.mem_coe.mpr hu0) (Finset.mem_coe.mpr hv0) huv0 hadj0
+  have ha_ne1 : a.1 ≠ 1 := by
+    intro h1
+    have hne : (0 : Fin 35) ≠ a := by
+      intro h
+      have hv : (0 : Fin 35).1 = a.1 := congrArg Fin.val h
+      omega
+    have hadj : c23_g35.Adj (0 : Fin 35) a := by
+      change c23_g35_isStep ((a.1 + 35 - 0) % 35) = true
+      rw [h1]
+      rfl
+    exact hind' (Finset.mem_coe.mpr h0) (Finset.mem_coe.mpr ha_mem) hne hadj
+  have ha_cases : a = (2 : Fin 35) ∨ a = (3 : Fin 35) := by
+    have hlo : 1 ≤ a.1 := ha1
+    have hhi : a.1 ≤ 3 := ha3
+    rcases (by omega : a.1 = 2 ∨ a.1 = 3) with h2 | h3
+    · left; exact Fin.ext h2
+    · right; exact Fin.ext h3
+  exact ⟨a, ha_cases, S', hcard, h0, ha_mem, hind'⟩
+
+lemma c25_probe_adj (u v : Fin 35) :
+    c23_g35.Adj u v ↔ c23_g35_isStep ((v.1 + 35 - u.1) % 35) = true := by
+  rfl
+
+def c25_g35_nonNbr : ℕ → ℕ
+  | 0 => 0
+  | 1 => 0
+  | 2 => 1
+  | 3 => 3
+  | 4 => 7
+  | 5 => 15
+  | 6 => 31
+  | 7 => 62
+  | 8 => 125
+  | 9 => 251
+  | 10 => 503
+  | 11 => 1006
+  | 12 => 2013
+  | 13 => 4027
+  | 14 => 8055
+  | 15 => 16111
+  | 16 => 32222
+  | 17 => 64445
+  | 18 => 128891
+  | 19 => 257782
+  | 20 => 515565
+  | 21 => 1031131
+  | 22 => 2062263
+  | 23 => 4124527
+  | 24 => 8249054
+  | 25 => 16498109
+  | 26 => 32996219
+  | 27 => 65992439
+  | 28 => 131984878
+  | 29 => 263969757
+  | 30 => 527939515
+  | 31 => 1055879031
+  | 32 => 2111758063
+  | 33 => 4223516127
+  | 34 => 8447032254
+  | _ => 0
+
+def c25_avail2 : ℕ := 15750845808
+
+def c25_avail3 : ℕ := 14608151392
+
+def c25_g35_nonNbr_check (u : ℕ) : Bool :=
+  c20_allRange (fun v =>
+    c23_g35_isStep ((v + 35 - u) % 35) || Nat.testBit (c25_g35_nonNbr u) v) u
+
+lemma c25_g35_nonNbr_check_0 : c20_allRangeFrom c25_g35_nonNbr_check 0 18 = true := rfl
+
+lemma c25_g35_nonNbr_check_1 : c20_allRangeFrom c25_g35_nonNbr_check 18 17 = true := rfl
+
+lemma c25_g35_nonNbr_sound (u v : Fin 35) (hvu : v.1 < u.1)
+    (h : ¬ c23_g35.Adj u v) : (c25_g35_nonNbr u.1).testBit v.1 = true := by
+  have hchk : c25_g35_nonNbr_check u.1 = true := by
+    by_cases hlt : u.1 < 18
+    · exact c20_allRangeFrom_sound c25_g35_nonNbr_check 0 18 c25_g35_nonNbr_check_0 u.1 (by omega) (by omega)
+    · exact c20_allRangeFrom_sound c25_g35_nonNbr_check 18 17 c25_g35_nonNbr_check_1 u.1 (by omega) (by omega)
+  have hv := c20_allRange_sound
+    (fun w => c23_g35_isStep ((w + 35 - u.1) % 35) || Nat.testBit (c25_g35_nonNbr u.1) w)
+    u.1 hchk v.1 hvu
+  rw [Bool.or_eq_true] at hv
+  rcases hv with hstep | hbit
+  · exact absurd hstep h
+  · exact hbit
+
+def c25_avail2_check (x : ℕ) : Bool :=
+  (x == 0) || (x == 2) || c23_g35_isStep x || c23_g35_isStep ((x + 33) % 35) || Nat.testBit c25_avail2 x
+
+def c25_avail3_check (x : ℕ) : Bool :=
+  (x == 0) || (x == 3) || c23_g35_isStep x || c23_g35_isStep ((x + 32) % 35) || Nat.testBit c25_avail3 x
+
+lemma c25_avail2_check_all : c20_allRange c25_avail2_check 35 = true := rfl
+
+lemma c25_avail3_check_all : c20_allRange c25_avail3_check 35 = true := rfl
+
+lemma c25_avail2_sound (x : Fin 35) (h0 : x ≠ (0 : Fin 35)) (h2 : x ≠ (2 : Fin 35))
+    (hn0 : ¬ c23_g35.Adj (0 : Fin 35) x) (hn2 : ¬ c23_g35.Adj (2 : Fin 35) x) :
+    c25_avail2.testBit x.1 = true := by
+  have hx := c20_allRange_sound c25_avail2_check 35 c25_avail2_check_all x.1 x.2
+  simp only [c25_avail2_check, Bool.or_eq_true, beq_iff_eq] at hx
+  rcases hx with (((hx0 | hx2) | hs0) | hs2) | hbit
+  · exact absurd (Fin.ext hx0) h0
+  · exact absurd (Fin.ext hx2) h2
+  · have hmod : (x.1 + 35 - (0 : Fin 35).1) % 35 = x.1 := by
+      have : x.1 < 35 := x.2
+      omega
+    exact absurd (by show c23_g35_isStep ((x.1 + 35 - (0 : Fin 35).1) % 35) = true; rw [hmod]; exact hs0) hn0
+  · have hmod : (x.1 + 35 - (2 : Fin 35).1) % 35 = (x.1 + 33) % 35 := by
+      have : (2 : Fin 35).1 = 2 := rfl
+      omega
+    exact absurd (by show c23_g35_isStep ((x.1 + 35 - (2 : Fin 35).1) % 35) = true; rw [hmod]; exact hs2) hn2
+  · exact hbit
+
+lemma c25_avail3_sound (x : Fin 35) (h0 : x ≠ (0 : Fin 35)) (h3 : x ≠ (3 : Fin 35))
+    (hn0 : ¬ c23_g35.Adj (0 : Fin 35) x) (hn3 : ¬ c23_g35.Adj (3 : Fin 35) x) :
+    c25_avail3.testBit x.1 = true := by
+  have hx := c20_allRange_sound c25_avail3_check 35 c25_avail3_check_all x.1 x.2
+  simp only [c25_avail3_check, Bool.or_eq_true, beq_iff_eq] at hx
+  rcases hx with (((hx0 | hx3) | hs0) | hs3) | hbit
+  · exact absurd (Fin.ext hx0) h0
+  · exact absurd (Fin.ext hx3) h3
+  · have hmod : (x.1 + 35 - (0 : Fin 35).1) % 35 = x.1 := by
+      have : x.1 < 35 := x.2
+      omega
+    exact absurd (by show c23_g35_isStep ((x.1 + 35 - (0 : Fin 35).1) % 35) = true; rw [hmod]; exact hs0) hn0
+  · have hmod : (x.1 + 35 - (3 : Fin 35).1) % 35 = (x.1 + 32) % 35 := by
+      have : (3 : Fin 35).1 = 3 := rfl
+      omega
+    exact absurd (by show c23_g35_isStep ((x.1 + 35 - (3 : Fin 35).1) % 35) = true; rw [hmod]; exact hs3) hn3
+  · exact hbit
+
+lemma c25_hasIndep_skip (nonNbr : ℕ → ℕ) (m k avail : ℕ)
+    (hbit : Nat.testBit avail m = false)
+    (h2 : c19_hasIndep nonNbr m (k + 1) avail = false) :
+    c19_hasIndep nonNbr (m + 1) (k + 1) avail = false :=
+  c19_hasIndep_step_false nonNbr m k avail (by simp only [hbit, Bool.false_and]) h2
+
+lemma c25_hasIndep_take (nonNbr : ℕ → ℕ) (m k avail : ℕ)
+    (h1 : c19_hasIndep nonNbr m k (avail &&& nonNbr m) = false)
+    (h2 : c19_hasIndep nonNbr m (k + 1) avail = false) :
+    c19_hasIndep nonNbr (m + 1) (k + 1) avail = false :=
+  c19_hasIndep_step_false nonNbr m k avail (by simp only [h1, Bool.and_false]) h2
+
+lemma c25_chk_a2_0 : c19_hasIndep c25_g35_nonNbr 31 5 713033040 = false := rfl
+
+lemma c25_chk_a2_1 : c19_hasIndep c25_g35_nonNbr 29 5 177246544 = false := rfl
+
+lemma c25_chk_a2_2 : c19_hasIndep c25_g35_nonNbr 27 5 41981008 = false := rfl
+
+lemma c25_chk_a2_3 : c19_hasIndep c25_g35_nonNbr 27 6 2861602128 = false := rfl
+
+lemma c25_chk_a2_4 : c19_hasIndep c25_g35_nonNbr 29 5 143839296 = false := rfl
+
+lemma c25_chk_a2_5 : c19_hasIndep c25_g35_nonNbr 27 5 12768352 = false := rfl
+
+lemma c25_chk_a2_6 : c19_hasIndep c25_g35_nonNbr 23 5 1229920 = false := rfl
+
+lemma c25_chk_a2_7 : c19_hasIndep c25_g35_nonNbr 23 6 684905568 = false := rfl
+
+lemma c25_chk_a2_8 : c19_hasIndep c25_g35_nonNbr 29 5 176308560 = false := rfl
+
+lemma c25_chk_a2_9 : c19_hasIndep c25_g35_nonNbr 27 5 46285936 = false := rfl
+
+lemma c25_chk_a2_10 : c19_hasIndep c25_g35_nonNbr 27 6 717374832 = false := rfl
+
+lemma c25_chk_a2_11 : c19_hasIndep c25_g35_nonNbr 27 5 42127440 = false := rfl
+
+lemma c25_chk_a2_12 : c19_hasIndep c25_g35_nonNbr 25 5 9605392 = false := rfl
+
+lemma c25_chk_a2_13 : c19_hasIndep c25_g35_nonNbr 25 6 177394000 = false := rfl
+
+lemma c25_chk_a2_14 : c19_hasIndep c25_g35_nonNbr 25 5 12751920 = false := rfl
+
+lemma c25_chk_a2_15 : c19_hasIndep c25_g35_nonNbr 25 6 46322800 = false := rfl
+
+lemma c25_chk_a2_16 : c19_hasIndep c25_g35_nonNbr 23 5 1213728 = false := rfl
+
+lemma c25_chk_a2_17 : c19_hasIndep c25_g35_nonNbr 23 6 13800752 = false := rfl
+
+lemma c25_chk_a2_18 : c19_hasIndep c25_g35_nonNbr 23 6 1230176 = false := rfl
+
+lemma c25_chk_a2_19 : c19_hasIndep c25_g35_nonNbr 22 6 1201456 = false := rfl
+
+lemma c25_chk_a2_20 : c19_hasIndep c25_g35_nonNbr 22 7 15750845808 = false := rfl
+
+lemma c25_chk_a3_21 : c19_hasIndep c25_g35_nonNbr 30 5 37007616 = false := rfl
+
+lemma c25_chk_a3_22 : c19_hasIndep c25_g35_nonNbr 29 5 45125952 = false := rfl
+
+lemma c25_chk_a3_23 : c19_hasIndep c25_g35_nonNbr 25 5 11579648 = false := rfl
+
+lemma c25_chk_a3_24 : c19_hasIndep c25_g35_nonNbr 23 5 3449152 = false := rfl
+
+lemma c25_chk_a3_25 : c19_hasIndep c25_g35_nonNbr 23 6 1656009024 = false := rfl
+
+lemma c25_chk_a3_26 : c19_hasIndep c25_g35_nonNbr 30 5 68588064 = false := rfl
+
+lemma c25_chk_a3_27 : c19_hasIndep c25_g35_nonNbr 29 5 76714560 = false := rfl
+
+lemma c25_chk_a3_28 : c19_hasIndep c25_g35_nonNbr 26 5 9835104 = false := rfl
+
+lemma c25_chk_a3_29 : c19_hasIndep c25_g35_nonNbr 26 6 1687589472 = false := rfl
+
+lemma c25_chk_a3_30 : c19_hasIndep c25_g35_nonNbr 26 5 3552032 = false := rfl
+
+lemma c25_chk_a3_31 : c19_hasIndep c25_g35_nonNbr 25 5 3322144 = false := rfl
+
+lemma c25_chk_a3_32 : c19_hasIndep c25_g35_nonNbr 21 5 439040 = false := rfl
+
+lemma c25_chk_a3_33 : c19_hasIndep c25_g35_nonNbr 21 6 104248096 = false := rfl
+
+lemma c25_chk_a3_34 : c19_hasIndep c25_g35_nonNbr 26 5 11670336 = false := rfl
+
+lemma c25_chk_a3_35 : c19_hasIndep c25_g35_nonNbr 25 5 11702528 = false := rfl
+
+lemma c25_chk_a3_36 : c19_hasIndep c25_g35_nonNbr 25 6 112366400 = false := rfl
+
+lemma c25_chk_a3_37 : c19_hasIndep c25_g35_nonNbr 23 5 3548000 = false := rfl
+
+lemma c25_chk_a3_38 : c19_hasIndep c25_g35_nonNbr 23 6 11940704 = false := rfl
+
+lemma c25_chk_a3_39 : c19_hasIndep c25_g35_nonNbr 25 6 11710752 = false := rfl
+
+lemma c25_chk_a3_40 : c19_hasIndep c25_g35_nonNbr 23 6 3580768 = false := rfl
+
+lemma c25_chk_a3_41 : c19_hasIndep c25_g35_nonNbr 21 6 439104 = false := rfl
+
+lemma c25_chk_a3_42 : c19_hasIndep c25_g35_nonNbr 21 7 14608151392 = false := rfl
+
+lemma c25_g35_a2_false : c19_hasIndep c25_g35_nonNbr 35 7 c25_avail2 = false :=
+  (c25_hasIndep_skip c25_g35_nonNbr 34 6 15750845808 rfl (c25_hasIndep_take c25_g35_nonNbr 33 6 15750845808 (c25_hasIndep_skip c25_g35_nonNbr 32 5 2861602128 rfl (c25_hasIndep_take c25_g35_nonNbr 31 5 2861602128 c25_chk_a2_0 (c25_hasIndep_skip c25_g35_nonNbr 30 5 2861602128 rfl (c25_hasIndep_take c25_g35_nonNbr 29 5 2861602128 c25_chk_a2_1 (c25_hasIndep_skip c25_g35_nonNbr 28 5 2861602128 rfl (c25_hasIndep_take c25_g35_nonNbr 27 5 2861602128 c25_chk_a2_2 c25_chk_a2_3)))))) (c25_hasIndep_take c25_g35_nonNbr 32 6 15750845808 (c25_hasIndep_skip c25_g35_nonNbr 31 5 684905568 rfl (c25_hasIndep_skip c25_g35_nonNbr 30 5 684905568 rfl (c25_hasIndep_take c25_g35_nonNbr 29 5 684905568 c25_chk_a2_4 (c25_hasIndep_skip c25_g35_nonNbr 28 5 684905568 rfl (c25_hasIndep_take c25_g35_nonNbr 27 5 684905568 c25_chk_a2_5 (c25_hasIndep_skip c25_g35_nonNbr 26 5 684905568 rfl (c25_hasIndep_skip c25_g35_nonNbr 25 5 684905568 rfl (c25_hasIndep_skip c25_g35_nonNbr 24 5 684905568 rfl (c25_hasIndep_take c25_g35_nonNbr 23 5 684905568 c25_chk_a2_6 c25_chk_a2_7))))))))) (c25_hasIndep_take c25_g35_nonNbr 31 6 15750845808 (c25_hasIndep_skip c25_g35_nonNbr 30 5 717374832 rfl (c25_hasIndep_take c25_g35_nonNbr 29 5 717374832 c25_chk_a2_8 (c25_hasIndep_skip c25_g35_nonNbr 28 5 717374832 rfl (c25_hasIndep_take c25_g35_nonNbr 27 5 717374832 c25_chk_a2_9 c25_chk_a2_10)))) (c25_hasIndep_skip c25_g35_nonNbr 30 6 15750845808 rfl (c25_hasIndep_take c25_g35_nonNbr 29 6 15750845808 (c25_hasIndep_skip c25_g35_nonNbr 28 5 177394000 rfl (c25_hasIndep_take c25_g35_nonNbr 27 5 177394000 c25_chk_a2_11 (c25_hasIndep_skip c25_g35_nonNbr 26 5 177394000 rfl (c25_hasIndep_take c25_g35_nonNbr 25 5 177394000 c25_chk_a2_12 c25_chk_a2_13)))) (c25_hasIndep_skip c25_g35_nonNbr 28 6 15750845808 rfl (c25_hasIndep_take c25_g35_nonNbr 27 6 15750845808 (c25_hasIndep_skip c25_g35_nonNbr 26 5 46322800 rfl (c25_hasIndep_take c25_g35_nonNbr 25 5 46322800 c25_chk_a2_14 c25_chk_a2_15)) (c25_hasIndep_skip c25_g35_nonNbr 26 6 15750845808 rfl (c25_hasIndep_take c25_g35_nonNbr 25 6 15750845808 (c25_hasIndep_skip c25_g35_nonNbr 24 5 13800752 rfl (c25_hasIndep_take c25_g35_nonNbr 23 5 13800752 c25_chk_a2_16 c25_chk_a2_17)) (c25_hasIndep_skip c25_g35_nonNbr 24 6 15750845808 rfl (c25_hasIndep_take c25_g35_nonNbr 23 6 15750845808 c25_chk_a2_18 (c25_hasIndep_take c25_g35_nonNbr 22 6 15750845808 c25_chk_a2_19 c25_chk_a2_20)))))))))))))
+
+lemma c25_g35_a3_false : c19_hasIndep c25_g35_nonNbr 35 7 c25_avail3 = false :=
+  (c25_hasIndep_skip c25_g35_nonNbr 34 6 14608151392 rfl (c25_hasIndep_take c25_g35_nonNbr 33 6 14608151392 (c25_hasIndep_skip c25_g35_nonNbr 32 5 1656009024 rfl (c25_hasIndep_skip c25_g35_nonNbr 31 5 1656009024 rfl (c25_hasIndep_take c25_g35_nonNbr 30 5 1656009024 c25_chk_a3_21 (c25_hasIndep_take c25_g35_nonNbr 29 5 1656009024 c25_chk_a3_22 (c25_hasIndep_skip c25_g35_nonNbr 28 5 1656009024 rfl (c25_hasIndep_skip c25_g35_nonNbr 27 5 1656009024 rfl (c25_hasIndep_skip c25_g35_nonNbr 26 5 1656009024 rfl (c25_hasIndep_take c25_g35_nonNbr 25 5 1656009024 c25_chk_a3_23 (c25_hasIndep_skip c25_g35_nonNbr 24 5 1656009024 rfl (c25_hasIndep_take c25_g35_nonNbr 23 5 1656009024 c25_chk_a3_24 c25_chk_a3_25)))))))))) (c25_hasIndep_take c25_g35_nonNbr 32 6 14608151392 (c25_hasIndep_skip c25_g35_nonNbr 31 5 1687589472 rfl (c25_hasIndep_take c25_g35_nonNbr 30 5 1687589472 c25_chk_a3_26 (c25_hasIndep_take c25_g35_nonNbr 29 5 1687589472 c25_chk_a3_27 (c25_hasIndep_skip c25_g35_nonNbr 28 5 1687589472 rfl (c25_hasIndep_skip c25_g35_nonNbr 27 5 1687589472 rfl (c25_hasIndep_take c25_g35_nonNbr 26 5 1687589472 c25_chk_a3_28 c25_chk_a3_29)))))) (c25_hasIndep_skip c25_g35_nonNbr 31 6 14608151392 rfl (c25_hasIndep_take c25_g35_nonNbr 30 6 14608151392 (c25_hasIndep_skip c25_g35_nonNbr 29 5 104248096 rfl (c25_hasIndep_skip c25_g35_nonNbr 28 5 104248096 rfl (c25_hasIndep_skip c25_g35_nonNbr 27 5 104248096 rfl (c25_hasIndep_take c25_g35_nonNbr 26 5 104248096 c25_chk_a3_30 (c25_hasIndep_take c25_g35_nonNbr 25 5 104248096 c25_chk_a3_31 (c25_hasIndep_skip c25_g35_nonNbr 24 5 104248096 rfl (c25_hasIndep_skip c25_g35_nonNbr 23 5 104248096 rfl (c25_hasIndep_skip c25_g35_nonNbr 22 5 104248096 rfl (c25_hasIndep_take c25_g35_nonNbr 21 5 104248096 c25_chk_a3_32 c25_chk_a3_33))))))))) (c25_hasIndep_take c25_g35_nonNbr 29 6 14608151392 (c25_hasIndep_skip c25_g35_nonNbr 28 5 112366400 rfl (c25_hasIndep_skip c25_g35_nonNbr 27 5 112366400 rfl (c25_hasIndep_take c25_g35_nonNbr 26 5 112366400 c25_chk_a3_34 (c25_hasIndep_take c25_g35_nonNbr 25 5 112366400 c25_chk_a3_35 c25_chk_a3_36)))) (c25_hasIndep_skip c25_g35_nonNbr 28 6 14608151392 rfl (c25_hasIndep_skip c25_g35_nonNbr 27 6 14608151392 rfl (c25_hasIndep_take c25_g35_nonNbr 26 6 14608151392 (c25_hasIndep_skip c25_g35_nonNbr 25 5 11940704 rfl (c25_hasIndep_skip c25_g35_nonNbr 24 5 11940704 rfl (c25_hasIndep_take c25_g35_nonNbr 23 5 11940704 c25_chk_a3_37 c25_chk_a3_38))) (c25_hasIndep_take c25_g35_nonNbr 25 6 14608151392 c25_chk_a3_39 (c25_hasIndep_skip c25_g35_nonNbr 24 6 14608151392 rfl (c25_hasIndep_take c25_g35_nonNbr 23 6 14608151392 c25_chk_a3_40 (c25_hasIndep_skip c25_g35_nonNbr 22 6 14608151392 rfl (c25_hasIndep_take c25_g35_nonNbr 21 6 14608151392 c25_chk_a3_41 c25_chk_a3_42))))))))))))))
+
+lemma c25_g35_no_indep_nine (S : Finset (Fin 35)) (hS : S.card = 9) :
+    ¬ c23_g35.IsIndepSet (S : Set (Fin 35)) := by
+  intro hind
+  rcases c24_g35_indep_shift_gap hS hind with ⟨a, ha, S', hS'card, h0mem, hamem, hind'⟩
+  set T : Finset (Fin 35) := (S'.erase (0 : Fin 35)).erase a with hTdef
+  have ha0 : a ≠ (0 : Fin 35) := by
+    rcases ha with rfl | rfl <;> decide
+  have ha_in : a ∈ S'.erase (0 : Fin 35) := Finset.mem_erase.mpr ⟨ha0, hamem⟩
+  have hTcard : T.card = 7 := by
+    rw [hTdef, Finset.card_erase_of_mem ha_in, Finset.card_erase_of_mem h0mem, hS'card]
+  have hTsub : T ⊆ S' := by
+    intro x hx
+    rw [hTdef] at hx
+    exact Finset.mem_of_mem_erase (Finset.mem_of_mem_erase hx)
+  have hTind : c23_g35.IsIndepSet (T : Set (Fin 35)) := by
+    intro x hx y hy hxy
+    exact hind' (hTsub hx) (hTsub hy) hxy
+  rcases ha with rfl | rfl
+  · have htrue : c19_hasIndep c25_g35_nonNbr 35 7 c25_avail2 = true := by
+      refine c23_hasIndep_sound c23_g35 c25_g35_nonNbr c25_g35_nonNbr_sound 35 7 c25_avail2 T hTcard hTind ?_
+      intro x hx
+      refine ⟨x.2, ?_⟩
+      rw [hTdef] at hx
+      have hx2 : x ≠ (2 : Fin 35) := (Finset.mem_erase.mp hx).1
+      have hx_e0 : x ∈ S'.erase (0 : Fin 35) := (Finset.mem_erase.mp hx).2
+      have hx0 : x ≠ (0 : Fin 35) := (Finset.mem_erase.mp hx_e0).1
+      have hxS' : x ∈ S' := (Finset.mem_erase.mp hx_e0).2
+      exact c25_avail2_sound x hx0 hx2 (hind' h0mem hxS' hx0.symm) (hind' hamem hxS' hx2.symm)
+    rw [c25_g35_a2_false] at htrue
+    exact Bool.false_ne_true htrue
+  · have htrue : c19_hasIndep c25_g35_nonNbr 35 7 c25_avail3 = true := by
+      refine c23_hasIndep_sound c23_g35 c25_g35_nonNbr c25_g35_nonNbr_sound 35 7 c25_avail3 T hTcard hTind ?_
+      intro x hx
+      refine ⟨x.2, ?_⟩
+      rw [hTdef] at hx
+      have hx3 : x ≠ (3 : Fin 35) := (Finset.mem_erase.mp hx).1
+      have hx_e0 : x ∈ S'.erase (0 : Fin 35) := (Finset.mem_erase.mp hx).2
+      have hx0 : x ≠ (0 : Fin 35) := (Finset.mem_erase.mp hx_e0).1
+      have hxS' : x ∈ S' := (Finset.mem_erase.mp hx_e0).2
+      exact c25_avail3_sound x hx0 hx3 (hind' h0mem hxS' hx0.symm) (hind' hamem hxS' hx3.symm)
+    rw [c25_g35_a3_false] at htrue
+    exact Bool.false_ne_true htrue
+
+lemma c25_g35_indep_le_eight (S : Finset (Fin 35))
+    (hind : c23_g35.IsIndepSet (S : Set (Fin 35))) : S.card ≤ 8 := by
+  by_contra hgt
+  have hge : 9 ≤ S.card := by omega
+  rcases Finset.exists_subset_card_eq hge with ⟨T, hTS, hTcard⟩
+  have hTind : c23_g35.IsIndepSet (T : Set (Fin 35)) := by
+    intro x hx y hy hxy
+    exact hind (hTS hx) (hTS hy) hxy
+  exact c25_g35_no_indep_nine T hTcard hTind
+
+lemma c25_H_thirtyfive_le_eight : Erdos151.H 35 ≤ 8 :=
+  c19_H_le_of_triFree_witness c23_g35 c23_g35_cliqueFree_three c25_g35_indep_le_eight
+
+lemma c25_H_le_eight_of_le_35 {n : ℕ} (hn : n ≤ 35) : Erdos151.H n ≤ 8 :=
+  le_trans (c4_H_mono hn) c25_H_thirtyfive_le_eight
+
+lemma c25_target_of_n_33_to_35 {n : ℕ} (hlo : 33 ≤ n) (hhi : n ≤ 35)
+    (G : SimpleGraph (Fin n)) :
+    Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  have hH : Erdos151.H n ≤ 8 := c25_H_le_eight_of_le_35 hhi
+  have hE : Erdos151.cliqueTransversalNumber G ≤ n - 8 :=
+    c2_egt_parity_bound (k := 8) (by omega) (by omega) G
+  omega
+
+lemma c25_target_of_open_gap_ge23_ne26_27_33_to_35
+    (h_gap : ∀ {n : ℕ}, 23 ≤ n → n ≠ 26 → n ≠ 27 → ¬ (33 ≤ n ∧ n ≤ 35) →
+      ∀ (G : SimpleGraph (Fin n)), Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n) :
+    ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+      Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  intro n G
+  by_cases h22 : n ≤ 22
+  · exact c20_target_of_n_le_twentytwo h22 G
+  · by_cases h2627 : n = 26 ∨ n = 27
+    · exact c21_target_of_n_26_27 n h2627 G
+    · by_cases h3335 : 33 ≤ n ∧ n ≤ 35
+      · exact c25_target_of_n_33_to_35 h3335.1 h3335.2 G
+      · exact h_gap (by omega) (by omega) (by omega) h3335 G
+
+lemma c26_H_zero_le_zero : Erdos151.H 0 ≤ 0 := by
+  refine c19_H_le_of_triFree_witness (⊥ : SimpleGraph (Fin 0)) ?_ ?_
+  · intro s hs
+    have hle : s.card ≤ Fintype.card (Fin 0) := Finset.card_le_univ s
+    have h3 : s.card = 3 := hs.2
+    simp only [Fintype.card_fin] at hle
+    omega
+  · intro S _
+    have hle : S.card ≤ Fintype.card (Fin 0) := Finset.card_le_univ S
+    simp only [Fintype.card_fin] at hle
+    omega
+
+lemma c26_H_mul_thirtyfive_le (m : ℕ) : Erdos151.H (35 * m) ≤ 8 * m := by
+  induction m with
+  | zero =>
+    simpa only [Nat.mul_zero] using c26_H_zero_le_zero
+  | succ m ih =>
+    have h1 : 35 * (m + 1) = 35 * m + 35 := by omega
+    rw [h1]
+    have hadd := c8_H_add_le (35 * m) 35
+    have h35 := c25_H_thirtyfive_le_eight
+    omega
+
+lemma c26_H_le_quot_rem_thirtyfive (n : ℕ) :
+    Erdos151.H n ≤ 8 * (n / 35) + Erdos151.H (n % 35) := by
+  have hdiv : n = 35 * (n / 35) + n % 35 := (Nat.div_add_mod n 35).symm
+  calc
+    Erdos151.H n = Erdos151.H (35 * (n / 35) + n % 35) := by rw [← hdiv]
+    _ ≤ Erdos151.H (35 * (n / 35)) + Erdos151.H (n % 35) := c8_H_add_le _ _
+    _ ≤ 8 * (n / 35) + Erdos151.H (n % 35) := Nat.add_le_add_right (c26_H_mul_thirtyfive_le _) _
+
+lemma c26_H_le_div_thirtyfive (n : ℕ) : Erdos151.H n ≤ 8 * (n / 35 + 1) := by
+  have hle : n ≤ 35 * (n / 35 + 1) := by omega
+  exact le_trans (c4_H_mono hle) (c26_H_mul_thirtyfive_le (n / 35 + 1))
+
+lemma c26_H_two_le_one : Erdos151.H 2 ≤ 1 := by
+  refine c19_H_le_of_triFree_witness (⊤ : SimpleGraph (Fin 2)) ?_ ?_
+  · intro s hs
+    have hle : s.card ≤ Fintype.card (Fin 2) := Finset.card_le_univ s
+    have h3 : s.card = 3 := hs.2
+    simp only [Fintype.card_fin] at hle
+    omega
+  · intro S hS
+    by_contra hlt
+    have h1 : 1 < S.card := by omega
+    obtain ⟨a, ha, b, hb, hab⟩ := Finset.one_lt_card.mp h1
+    exact hS ha hb hab hab
+
+lemma c26_H_thirtyseven_le_nine : Erdos151.H 37 ≤ 9 := by
+  have h : Erdos151.H 37 ≤ Erdos151.H 35 + Erdos151.H 2 := c8_H_add_le 35 2
+  have h35 := c25_H_thirtyfive_le_eight
+  have h2 := c26_H_two_le_one
+  omega
+
+lemma c26_H_le_nine_of_le_37 {n : ℕ} (hn : n ≤ 37) : Erdos151.H n ≤ 9 :=
+  le_trans (c4_H_mono hn) c26_H_thirtyseven_le_nine
+
+lemma c26_H_seventy_le_sixteen : Erdos151.H 70 ≤ 16 := by
+  have h : Erdos151.H 70 ≤ Erdos151.H 35 + Erdos151.H 35 := c8_H_add_le 35 35
+  have h35 := c25_H_thirtyfive_le_eight
+  omega
+
+lemma c26_H_le_sixteen_of_le_70 {n : ℕ} (hn : n ≤ 70) : Erdos151.H n ≤ 16 :=
+  le_trans (c4_H_mono hn) c26_H_seventy_le_sixteen
+
+lemma c26_target_of_exists_deg_ge_H {n : ℕ} (G : SimpleGraph (Fin n)) [DecidableRel G.Adj]
+    (v : Fin n) (hv : Erdos151.H n ≤ (Finset.univ.filter (fun u => G.Adj v u)).card) :
+    Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n :=
+  c5_target_of_complement_set_ge_H G
+    ⟨Finset.univ.filter (fun u => G.Adj v u), c1_noBigMaxClique_neighborFinset G v, hv⟩
+
+lemma c26_target_of_exists_indep_ge_H {n : ℕ} (G : SimpleGraph (Fin n))
+    (I : Finset (Fin n)) (hI : G.IsIndepSet (I : Set (Fin n))) (hcard : Erdos151.H n ≤ I.card) :
+    Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n :=
+  c5_target_of_complement_set_ge_H G ⟨I, c1_noBigMaxClique_of_isIndepSet G I hI, hcard⟩
+
+lemma c26_target_of_exists_nhd_union_indep_ge_H {n : ℕ} (G : SimpleGraph (Fin n))
+    [DecidableRel G.Adj] (v : Fin n) (I : Finset (Fin n))
+    (hI : G.IsIndepSet (I : Set (Fin n)))
+    (hdisj : Disjoint (Finset.univ.filter (fun u => G.Adj v u)) I)
+    (hnoedge : ∀ a ∈ Finset.univ.filter (fun u => G.Adj v u), ∀ b ∈ I, ¬ G.Adj a b)
+    (hcard : Erdos151.H n ≤ (Finset.univ.filter (fun u => G.Adj v u)).card + I.card) :
+    Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  refine c5_target_of_complement_set_ge_H G ⟨Finset.univ.filter (fun u => G.Adj v u) ∪ I, ?_, ?_⟩
+  · exact c1_noBigMaxClique_union_of_nonadj G _ I hdisj hnoedge
+      (c1_noBigMaxClique_neighborFinset G v) (c1_noBigMaxClique_of_isIndepSet G I hI)
+  · rw [Finset.card_union_of_disjoint hdisj]
+    exact hcard
+
+lemma c26_target_of_exists_deg_pred_dist_ge_three {n : ℕ} (G : SimpleGraph (Fin n))
+    [DecidableRel G.Adj] (v w : Fin n)
+    (hvw : ¬ G.Adj v w)
+    (hdist : ∀ u : Fin n, G.Adj v u → ¬ G.Adj u w)
+    (hdeg : Erdos151.H n ≤ (Finset.univ.filter (fun u => G.Adj v u)).card + 1) :
+    Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  refine c26_target_of_exists_nhd_union_indep_ge_H G v {w} ?_ ?_ ?_ ?_
+  · intro a ha b hb hab
+    simp only [Finset.coe_singleton, Set.mem_singleton_iff] at ha hb
+    exact False.elim (hab (ha.trans hb.symm))
+  · rw [Finset.disjoint_singleton_right]
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
+    exact hvw
+  · intro a ha b hb
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at ha
+    simp only [Finset.mem_singleton] at hb
+    subst hb
+    exact hdist a ha
+  · simp only [Finset.card_singleton]
+    exact hdeg
+
+lemma c26_target_of_open_gap_structured
+    (h_gap : ∀ {n : ℕ}, 23 ≤ n → n ≠ 26 → n ≠ 27 → ¬ (33 ≤ n ∧ n ≤ 35) →
+      ∀ (G : SimpleGraph (Fin n)), [DecidableRel G.Adj] →
+      ¬ G.CliqueFree 3 →
+      (∀ v : Fin n, (Finset.univ.filter (fun u => G.Adj v u)).card < Erdos151.H n) →
+      (∀ I : Finset (Fin n), G.IsIndepSet (I : Set (Fin n)) → I.card < Erdos151.H n) →
+      (∀ v : Fin n, ∀ I : Finset (Fin n), G.IsIndepSet (I : Set (Fin n)) →
+        Disjoint (Finset.univ.filter (fun u => G.Adj v u)) I →
+        (∀ a ∈ Finset.univ.filter (fun u => G.Adj v u), ∀ b ∈ I, ¬ G.Adj a b) →
+        (Finset.univ.filter (fun u => G.Adj v u)).card + I.card < Erdos151.H n) →
+      Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n) :
+    ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+      Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  refine c25_target_of_open_gap_ge23_ne26_27_33_to_35 ?_
+  intro n h23 h26 h27 h33 G
+  classical
+  by_cases htri : G.CliqueFree 3
+  · exact c1_target_of_cliqueFree_three n G htri
+  by_cases hdeg : ∃ v : Fin n, Erdos151.H n ≤ (Finset.univ.filter (fun u => G.Adj v u)).card
+  · obtain ⟨v, hv⟩ := hdeg
+    exact c26_target_of_exists_deg_ge_H G v hv
+  by_cases hind : ∃ I : Finset (Fin n), G.IsIndepSet (I : Set (Fin n)) ∧ Erdos151.H n ≤ I.card
+  · obtain ⟨I, hI, hcard⟩ := hind
+    exact c26_target_of_exists_indep_ge_H G I hI hcard
+  by_cases hnhd : ∃ v : Fin n, ∃ I : Finset (Fin n), G.IsIndepSet (I : Set (Fin n)) ∧
+      Disjoint (Finset.univ.filter (fun u => G.Adj v u)) I ∧
+      (∀ a ∈ Finset.univ.filter (fun u => G.Adj v u), ∀ b ∈ I, ¬ G.Adj a b) ∧
+      Erdos151.H n ≤ (Finset.univ.filter (fun u => G.Adj v u)).card + I.card
+  · obtain ⟨v, I, hI, hdisj, hnoedge, hcard⟩ := hnhd
+    exact c26_target_of_exists_nhd_union_indep_ge_H G v I hI hdisj hnoedge hcard
+  refine h_gap h23 h26 h27 h33 G htri ?_ ?_ ?_
+  · intro v
+    by_contra hge
+    exact hdeg ⟨v, by omega⟩
+  · intro I hI
+    by_contra hge
+    exact hind ⟨I, hI, by omega⟩
+  · intro v I hI hdisj hnoedge
+    by_contra hge
+    exact hnhd ⟨v, I, hI, hdisj, hnoedge, by omega⟩
+
+lemma c26_target_of_open_gap_ecc2_clean
+    (h_gap : ∀ {n : ℕ}, 23 ≤ n → n ≠ 26 → n ≠ 27 → ¬ (33 ≤ n ∧ n ≤ 35) →
+      ∀ (G : SimpleGraph (Fin n)), [DecidableRel G.Adj] →
+      ¬ G.CliqueFree 3 →
+      (∀ v : Fin n, (Finset.univ.filter (fun u => G.Adj v u)).card < Erdos151.H n) →
+      (∀ I : Finset (Fin n), G.IsIndepSet (I : Set (Fin n)) → I.card < Erdos151.H n) →
+      (∀ v : Fin n, ∀ I : Finset (Fin n), G.IsIndepSet (I : Set (Fin n)) →
+        Disjoint (Finset.univ.filter (fun u => G.Adj v u)) I →
+        (∀ a ∈ Finset.univ.filter (fun u => G.Adj v u), ∀ b ∈ I, ¬ G.Adj a b) →
+        (Finset.univ.filter (fun u => G.Adj v u)).card + I.card < Erdos151.H n) →
+      (∀ v w : Fin n, Erdos151.H n ≤ (Finset.univ.filter (fun u => G.Adj v u)).card + 1 →
+        G.Adj v w ∨ ∃ u : Fin n, G.Adj v u ∧ G.Adj u w) →
+      Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n) :
+    ∀ (n : ℕ) (G : SimpleGraph (Fin n)),
+      Erdos151.cliqueTransversalNumber G ≤ n - Erdos151.H n := by
+  refine c26_target_of_open_gap_structured ?_
+  intro n h23 h26 h27 h33 G _ htri hdeg hind hnhd
+  by_cases hecc : ∃ v w : Fin n,
+      Erdos151.H n ≤ (Finset.univ.filter (fun u => G.Adj v u)).card + 1 ∧
+      ¬ G.Adj v w ∧
+      (∀ u : Fin n, G.Adj v u → ¬ G.Adj u w)
+  · obtain ⟨v, w, hv, hvw, hdist⟩ := hecc
+    exact c26_target_of_exists_deg_pred_dist_ge_three G v w hvw hdist hv
+  · refine h_gap h23 h26 h27 h33 G htri hdeg hind hnhd ?_
+    intro v w hv
+    by_contra hnot
+    refine hecc ⟨v, w, hv, ?_, ?_⟩
+    · intro hvw
+      exact hnot (Or.inl hvw)
+    · intro u hvu huw
+      exact hnot (Or.inr ⟨u, hvu, huw⟩)
