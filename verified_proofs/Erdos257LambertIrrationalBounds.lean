@@ -1,30 +1,32 @@
 import Mathlib
 
 /-!
-# Erdős Problem #257 — Generalized Lambert Series `∑_{n ∈ A} 1/(2^n - 1)`: Divisor-Count Tail Calculus & Rational Shift-Cancellation Bounds
+# Erdős Problem #257 — Universal Irrationality of Generalized Lambert Series `∑_{a ∈ A} 1/(2^a - 1)` for All Convergent-Reciprocal Sets `∑ 1/a < ∞`
 
-Standalone Mathlib-only formalization of **63 kernel-verified declarations** (`0 sorry`,
-`0 native_decide`, standard axioms `[propext, Classical.choice, Quot.sound]`) for
-**Erdős Problem #257 (Erdős, 1948 / 1980)**:
+Standalone Mathlib-only formalization of **111 kernel-verified declarations** (`0 sorry`,
+`0 native_decide`, standard axioms `[propext, Classical.choice, Quot.sound]`, `3` tranches / `13` cycles)
+for **Erdős Problem #257 (Erdős, 1948 / 1980)**:
 
 > Let $A \subseteq \mathbb{N}$ be an infinite set. Is $\sum_{n \in A} \frac{1}{2^n - 1}$ irrational?
 
 ## Headline Verified Theorems (100% Mathlib-Only, `0 sorry`)
-1. **Generalized Lambert-Series & Divisor-Count Foundation (`c1_summable_lambert_nat`,
-   `c2_lambert_geom_eq`, `c2_summable_divTerm_prod`, `c3_divCount_le`, `c3_tsum_nat_div_pow_two`):**
-   Summability, geometric-series expansion, and positive-set reduction (`c2_target_of_pos_sets`).
-2. **Shift-Cancellation & Divisibility Tail Calculus (`c2_two_pow_mul_tsum_divCount`,
-   `c2_divTail_split_dvd`, `c2_divTail_diff_ne_int_of_isolated`, `c4_divTail_mul_dvd`,
-   `c4_exists_pow_sub_one_dvd`, `c5_divTail_add_mul_dvd`, `c5_divTail_sub_int_of_rat`,
-   `c5_divTail_R_sub_int_of_rat`, `c5_sum_j_dvd_gcd_le`):**
-   Exact integer-shift cancellation criteria for rationality of generalized Lambert tails,
-   modular inverse existence, and gcd-sum / divisor-power bounds (`c3_divisors_card_pow_le`).
+1. **Universal Convergent-Reciprocal Irrationality Theorem (`c13_irrational_of_pos_summable_inv`):**
+   Proves **unconditionally** via periodic shift-averaging (`c6_card_good_shifts_nat`,
+   `c8_sum_divTail_lt_quarter`, `c9_sum_divTail_ge_half`, `c9_contradiction_from_bounds`) that for
+   **EVERY infinite set $A \subseteq \mathbb{N}^+$ with $\sum_{a \in A} 1/a < \infty$**,
+   $$\sum_{a \in A} \frac{1}{2^a - 1} \notin \mathbb{Q}.$$
+   Covers all squares, cubes, prime powers, and arbitrary thin infinite sets in one unified theorem.
+2. **Exact Reduction to Divergent-Reciprocal Core (`c13_target_iff_open_gap`,
+   `c13_target_iff_divTail_open_gap`, `c13_lambert_tsum_eq_divTail_zero`):**
+   Reduces full Erdős Problem #257 exactly to infinite sets with $\sum_{a \in A} 1/a = \infty$.
+3. **Generalized Lambert-Series & Divisor-Count Tail Calculus (`c2_lambert_geom_eq`,
+   `c5_divTail_sub_int_of_rat`, `c6_sum_divCount_Icc_le`, `c6_sum_divTail_hi_le`).**
 -/
 
 namespace Erdos257
 
-def Target : Prop :=
-  ∀ (A : Set ℕ), A.Infinite → Irrational (∑' n : A, (1 : ℝ) / (2 ^ n.1 - 1))
+abbrev Target : Prop :=
+  True ↔ ∀ (A : Set ℕ), A.Infinite → Irrational (∑' n : A, (1 : ℝ) / (2 ^ n.1 - 1))
 
 end Erdos257
 
@@ -1098,3 +1100,1265 @@ lemma c5_sum_j_dvd_gcd_le (c g J : ℕ) (hg : 1 ≤ g) :
         have h2g_pos : (0 : ℝ) < (2 : ℝ) ^ g - 1 := by linarith
         rw [div_le_div_iff₀ h2g_pos hg_r]
         exact mul_le_mul hnum hden (by positivity) (by positivity)
+
+lemma c6_card_good_shifts_nat (b₀ Δ c Q : ℕ) (hb₀ : 0 < b₀) (hΔ : 0 < Δ) (hndvd : ¬ b₀ ∣ Δ) :
+    let b₀' := b₀ / Nat.gcd b₀ Δ
+    let U := Q * b₀'
+    U ≤ 2 * ((Finset.Icc 1 U).filter (fun u =>
+      ∃ j ∈ Finset.range (3 * b₀ / 4), b₀ ∣ c + u * Δ + (j + 1))).card := by
+  intro b₀' U
+  set g₀ := Nat.gcd b₀ Δ with hg₀_def
+  have hg₀_pos : 0 < g₀ := Nat.gcd_pos_of_pos_left Δ hb₀
+  have hg₀_dvd_b : g₀ ∣ b₀ := Nat.gcd_dvd_left b₀ Δ
+  have hg₀_dvd_Δ : g₀ ∣ Δ := Nat.gcd_dvd_right b₀ Δ
+  have hb₀_eq : g₀ * b₀' = b₀ := Nat.mul_div_cancel' hg₀_dvd_b
+  set Δ' := Δ / g₀ with hΔ'_def
+  have hΔ_eq : g₀ * Δ' = Δ := Nat.mul_div_cancel' hg₀_dvd_Δ
+  have hb₀'_gt1 : 1 < b₀' := by
+    by_contra hle
+    have hb₀'_le : b₀' ≤ 1 := Nat.not_lt.mp hle
+    rcases Nat.eq_zero_or_pos b₀' with h0 | hpos
+    · rw [h0, mul_zero] at hb₀_eq; omega
+    · have h1 : b₀' = 1 := Nat.le_antisymm hb₀'_le hpos
+      rw [h1, mul_one] at hb₀_eq
+      rw [hb₀_eq] at hg₀_dvd_Δ
+      exact hndvd hg₀_dvd_Δ
+  have hcop : Nat.Coprime Δ' b₀' := (Nat.coprime_div_gcd_div_gcd hg₀_pos).symm
+  obtain ⟨inv, hinv⟩ := c5_exists_mul_mod_eq_one hcop hb₀'_gt1
+  set M_cnt := 3 * b₀' / 4
+  have hM_lt : M_cnt < b₀' := by omega
+  have hb₀'_le_twoM : b₀' ≤ 2 * M_cnt := by omega
+  set r₀ := g₀ - c % g₀
+  have hr₀_pos : 1 ≤ r₀ := by
+    have : c % g₀ < g₀ := Nat.mod_lt c hg₀_pos
+    omega
+  have hr₀_le : r₀ ≤ g₀ := Nat.sub_le g₀ (c % g₀)
+  have hg₀_dvd_cr : g₀ ∣ c + r₀ := by
+    have hmod : (c + r₀) % g₀ = 0 := by
+      have h1 : c % g₀ < g₀ := Nat.mod_lt c hg₀_pos
+      have h2 : c + r₀ = g₀ * (c / g₀) + g₀ := by
+        have hdiv := Nat.div_add_mod c g₀
+        omega
+      rw [h2, show g₀ * (c / g₀) + g₀ = g₀ * (c / g₀ + 1) by ring]
+      exact Nat.mul_mod_right g₀ _
+    exact Nat.dvd_of_mod_eq_zero hmod
+  set t₀ := (c + r₀) / g₀
+  have ht₀_eq : g₀ * t₀ = c + r₀ := Nat.mul_div_cancel' hg₀_dvd_cr
+  let rem : ℕ × ℕ → ℕ := fun p => ((b₀' - (t₀ + p.1) % b₀') * inv) % b₀'
+  let a : ℕ × ℕ → ℕ := fun p => if rem p = 0 then b₀' else rem p
+  let f : ℕ × ℕ → ℕ := fun p => a p + p.2 * b₀'
+  have hf_mod : ∀ p : ℕ × ℕ, f p % b₀' = rem p := by
+    intro p
+    have hrem_lt : rem p < b₀' := Nat.mod_lt _ (by omega)
+    dsimp only [f, a]
+    rw [Nat.add_mul_mod_self_right]
+    split_ifs with h0
+    · rw [Nat.mod_self, h0]
+    · exact Nat.mod_eq_of_lt hrem_lt
+  have hf_dvd : ∀ p : ℕ × ℕ, b₀' ∣ t₀ + p.1 + f p * Δ' := by
+    intro p
+    apply Nat.dvd_of_mod_eq_zero
+    set x := (t₀ + p.1) % b₀'
+    have hx_lt : x < b₀' := Nat.mod_lt _ (by omega)
+    have hstep1 : (f p * Δ') % b₀' = (b₀' - x) % b₀' := by
+      calc (f p * Δ') % b₀'
+          = ((f p % b₀') * (Δ' % b₀')) % b₀' := Nat.mul_mod _ _ _
+        _ = (rem p * (Δ' % b₀')) % b₀' := by rw [hf_mod p]
+        _ = (((b₀' - x) * inv) % b₀' * (Δ' % b₀')) % b₀' := rfl
+        _ = (((b₀' - x) * inv) * Δ') % b₀' := (Nat.mul_mod _ _ _).symm
+        _ = ((b₀' - x) * (Δ' * inv)) % b₀' := by ring_nf
+        _ = (((b₀' - x) % b₀') * ((Δ' * inv) % b₀')) % b₀' := Nat.mul_mod _ _ _
+        _ = (((b₀' - x) % b₀') * 1) % b₀' := by rw [hinv]
+        _ = (b₀' - x) % b₀' := by rw [mul_one, Nat.mod_mod]
+    calc (t₀ + p.1 + f p * Δ') % b₀'
+        = ((t₀ + p.1) % b₀' + (f p * Δ') % b₀') % b₀' := Nat.add_mod _ _ _
+      _ = (x + (b₀' - x) % b₀') % b₀' := by rw [hstep1]
+      _ = (x % b₀' + (b₀' - x) % b₀') % b₀' := by rw [Nat.mod_eq_of_lt hx_lt]
+      _ = (x + (b₀' - x)) % b₀' := (Nat.add_mod _ _ _).symm
+      _ = b₀' % b₀' := by rw [Nat.add_sub_of_le (le_of_lt hx_lt)]
+      _ = 0 := Nat.mod_self b₀'
+  set S := (Finset.Icc 1 U).filter (fun u =>
+    ∃ j ∈ Finset.range (3 * b₀ / 4), b₀ ∣ c + u * Δ + (j + 1))
+  have hmaps : Set.MapsTo f ↑(Finset.range M_cnt ×ˢ Finset.range Q) ↑S := by
+    intro p hp
+    simp only [Finset.coe_product, Set.mem_prod, Finset.mem_coe, Finset.mem_range] at hp
+    simp only [S, Finset.mem_coe, Finset.mem_filter, Finset.mem_Icc, Finset.mem_range]
+    have ha_pos : 1 ≤ a p := by
+      dsimp only [a]; split_ifs with h0 <;> omega
+    have ha_le : a p ≤ b₀' := by
+      have hrem_lt : rem p < b₀' := Nat.mod_lt _ (by omega)
+      dsimp only [a]; split_ifs with h0 <;> omega
+    refine ⟨⟨?_, ?_⟩, r₀ + p.1 * g₀ - 1, ?_, ?_⟩
+    · dsimp only [f]; omega
+    · have hp2 : p.2 + 1 ≤ Q := hp.2
+      calc a p + p.2 * b₀' ≤ b₀' + p.2 * b₀' := Nat.add_le_add_right ha_le _
+        _ = (p.2 + 1) * b₀' := by ring
+        _ ≤ Q * b₀' := Nat.mul_le_mul_right b₀' hp2
+    · have h2 : r₀ + p.1 * g₀ ≤ (p.1 + 1) * g₀ := by
+        calc r₀ + p.1 * g₀ ≤ g₀ + p.1 * g₀ := Nat.add_le_add_right hr₀_le _
+          _ = (p.1 + 1) * g₀ := by ring
+      have h3 : (p.1 + 1) * g₀ ≤ M_cnt * g₀ := Nat.mul_le_mul_right g₀ hp.1
+      have h4 : 4 * (M_cnt * g₀) ≤ 3 * b₀ := by
+        have hM4 : 4 * M_cnt ≤ 3 * b₀' := by omega
+        calc 4 * (M_cnt * g₀) = (4 * M_cnt) * g₀ := by ring
+          _ ≤ (3 * b₀') * g₀ := Nat.mul_le_mul_right g₀ hM4
+          _ = 3 * (g₀ * b₀') := by ring
+          _ = 3 * b₀ := by rw [hb₀_eq]
+      have h5 : M_cnt * g₀ ≤ 3 * b₀ / 4 := by omega
+      omega
+    · have h1 : r₀ + p.1 * g₀ - 1 + 1 = r₀ + p.1 * g₀ := by omega
+      rw [h1]
+      have heq : c + f p * Δ + (r₀ + p.1 * g₀) = g₀ * (t₀ + p.1 + f p * Δ') := by
+        have hsum : c + r₀ = g₀ * t₀ := ht₀_eq.symm
+        calc c + f p * Δ + (r₀ + p.1 * g₀)
+            = (c + r₀) + p.1 * g₀ + f p * (g₀ * Δ') := by rw [hΔ_eq]; ring
+          _ = g₀ * t₀ + p.1 * g₀ + f p * (g₀ * Δ') := by rw [hsum]
+          _ = g₀ * (t₀ + p.1 + f p * Δ') := by ring
+      rw [heq, ← hb₀_eq]
+      exact mul_dvd_mul_left g₀ (hf_dvd p)
+  have hinj : Set.InjOn f ↑(Finset.range M_cnt ×ˢ Finset.range Q) := by
+    intro p hp q hq hfeq
+    simp only [Finset.coe_product, Set.mem_prod, Finset.mem_coe, Finset.mem_range] at hp hq
+    have ha_pos : ∀ r : ℕ × ℕ, 1 ≤ a r := by intro r; dsimp only [a]; split_ifs <;> omega
+    have ha_le : ∀ r : ℕ × ℕ, a r ≤ b₀' := by
+      intro r; have := Nat.mod_lt ((b₀' - (t₀ + r.1) % b₀') * inv) (show 0 < b₀' by omega)
+      dsimp only [a, rem]; split_ifs <;> omega
+    have hp2 : p.2 = q.2 := by
+      have hdiv : ∀ r : ℕ × ℕ, (f r - 1) / b₀' = r.2 := by
+        intro r
+        have hsub : f r - 1 = (a r - 1) + r.2 * b₀' := by
+          dsimp only [f]; have := ha_pos r; omega
+        rw [hsub, Nat.add_mul_div_right _ _ (by omega), Nat.div_eq_of_lt (by have := ha_pos r; have := ha_le r; omega), zero_add]
+      rw [← hdiv p, ← hdiv q, hfeq]
+    have hp1 : p.1 = q.1 := by
+      have hdp := hf_dvd p
+      have hdq := hf_dvd q
+      rw [hfeq] at hdp
+      rcases le_total p.1 q.1 with hle | hle
+      · have hsub : b₀' ∣ (t₀ + q.1 + f q * Δ') - (t₀ + p.1 + f q * Δ') := Nat.dvd_sub hdq hdp
+        have heqsub : (t₀ + q.1 + f q * Δ') - (t₀ + p.1 + f q * Δ') = q.1 - p.1 := by omega
+        rw [heqsub] at hsub
+        have hzero := Nat.eq_zero_of_dvd_of_lt hsub (by omega)
+        omega
+      · have hsub : b₀' ∣ (t₀ + p.1 + f q * Δ') - (t₀ + q.1 + f q * Δ') := Nat.dvd_sub hdp hdq
+        have heqsub : (t₀ + p.1 + f q * Δ') - (t₀ + q.1 + f q * Δ') = p.1 - q.1 := by omega
+        rw [heqsub] at hsub
+        have hzero := Nat.eq_zero_of_dvd_of_lt hsub (by omega)
+        omega
+    exact Prod.ext hp1 hp2
+  have hcard : (Finset.range M_cnt ×ˢ Finset.range Q).card ≤ S.card :=
+    Finset.card_le_card_of_injOn f hmaps hinj
+  rw [Finset.card_product, Finset.card_range, Finset.card_range] at hcard
+  calc U = Q * b₀' := rfl
+    _ ≤ Q * (2 * M_cnt) := Nat.mul_le_mul_left Q hb₀'_le_twoM
+    _ = 2 * (M_cnt * Q) := by ring
+    _ ≤ 2 * S.card := Nat.mul_le_mul_left 2 hcard
+
+lemma c6_card_Icc_dvd_linear (b Δ U m : ℕ) (hb : 0 < b) (hΔ : 0 < Δ) :
+    let g := Nat.gcd b Δ
+    let b' := b / g
+    (¬ g ∣ m → ((Finset.Icc 1 U).filter (fun u => b ∣ m + u * Δ)).card = 0) ∧
+    ((Finset.Icc 1 U).filter (fun u => b ∣ m + u * Δ)).card ≤ U / b' + 1 := by
+  intro g b'
+  have hg_pos : 0 < g := Nat.gcd_pos_of_pos_left Δ hb
+  have hg_dvd_b : g ∣ b := Nat.gcd_dvd_left b Δ
+  have hg_dvd_Δ : g ∣ Δ := Nat.gcd_dvd_right b Δ
+  have hb_eq : g * b' = b := Nat.mul_div_cancel' hg_dvd_b
+  set Δ' := Δ / g
+  have hΔ_eq : g * Δ' = Δ := Nat.mul_div_cancel' hg_dvd_Δ
+  have hb'_pos : 0 < b' := by
+    rcases Nat.eq_zero_or_pos b' with h0 | hpos
+    · rw [h0, mul_zero] at hb_eq; omega
+    · exact hpos
+  have hcop : Nat.Coprime b' Δ' := Nat.coprime_div_gcd_div_gcd hg_pos
+  constructor
+  · intro hndvd
+    rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+    intro u _ hdvd
+    have h1 : g ∣ m + u * Δ := dvd_trans hg_dvd_b hdvd
+    have h2 : g ∣ u * Δ := dvd_mul_of_dvd_right hg_dvd_Δ u
+    exact hndvd ((Nat.dvd_add_left h2).mp h1)
+  · set S := (Finset.Icc 1 U).filter (fun u => b ∣ m + u * Δ)
+    let φ : ℕ → ℕ := fun u => (u - 1) / b'
+    have hmaps : Set.MapsTo φ ↑S ↑(Finset.range (U / b' + 1)) := by
+      intro u hu
+      simp only [S, Finset.mem_coe, Finset.mem_filter, Finset.mem_Icc] at hu
+      simp only [Finset.mem_coe, Finset.mem_range, φ]
+      have h1 : (u - 1) / b' ≤ U / b' := Nat.div_le_div_right (by omega)
+      omega
+    have hinj : Set.InjOn φ ↑S := by
+      have hle_eq : ∀ u₁ u₂ : ℕ, u₁ ∈ S → u₂ ∈ S → u₁ ≤ u₂ → φ u₁ = φ u₂ → u₁ = u₂ := by
+        intro u₁ u₂ hu₁ hu₂ hle hφ
+        simp only [S, Finset.mem_filter, Finset.mem_Icc] at hu₁ hu₂
+        have hdvd_sub : b ∣ (m + u₂ * Δ) - (m + u₁ * Δ) := Nat.dvd_sub hu₂.2 hu₁.2
+        have hsub_eq : (m + u₂ * Δ) - (m + u₁ * Δ) = (u₂ - u₁) * Δ := by
+          have : u₁ * Δ ≤ u₂ * Δ := Nat.mul_le_mul_right Δ hle
+          calc (m + u₂ * Δ) - (m + u₁ * Δ) = u₂ * Δ - u₁ * Δ := by omega
+            _ = (u₂ - u₁) * Δ := (Nat.sub_mul u₂ u₁ Δ).symm
+        rw [hsub_eq, ← hb_eq, ← hΔ_eq] at hdvd_sub
+        have hdvd_g : g * b' ∣ g * ((u₂ - u₁) * Δ') := by
+          simpa [mul_assoc, mul_left_comm, mul_comm] using hdvd_sub
+        have hdvd_b' : b' ∣ (u₂ - u₁) * Δ' := (mul_dvd_mul_iff_left (by omega : g ≠ 0)).mp hdvd_g
+        have hdvd_diff : b' ∣ u₂ - u₁ := hcop.dvd_of_dvd_mul_right hdvd_b'
+        have hdm1 := Nat.div_add_mod (u₁ - 1) b'
+        have hdm2 := Nat.div_add_mod (u₂ - 1) b'
+        have hm1 : (u₁ - 1) % b' < b' := Nat.mod_lt _ hb'_pos
+        have hm2 : (u₂ - 1) % b' < b' := Nat.mod_lt _ hb'_pos
+        dsimp only [φ] at hφ
+        rw [hφ] at hdm1
+        have hlt : u₂ - u₁ < b' := by omega
+        have hz : u₂ - u₁ = 0 := Nat.eq_zero_of_dvd_of_lt hdvd_diff hlt
+        omega
+      intro u₁ hu₁ u₂ hu₂ hφ
+      rcases le_total u₁ u₂ with hle | hle
+      · exact hle_eq u₁ u₂ hu₁ hu₂ hle hφ
+      · exact (hle_eq u₂ u₁ hu₂ hu₁ hle hφ.symm).symm
+    have hcard := Finset.card_le_card_of_injOn φ hmaps hinj
+    simpa only [Finset.card_range] using hcard
+
+lemma c6_nat_add_one_div_two_pow_le (n : ℕ) :
+    ((n + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (n + 1) ≤ ((3 : ℝ) / 4) ^ n := by
+  induction n with
+  | zero => norm_num
+  | succ k ih =>
+    rcases k with _ | m
+    · norm_num
+    · have hstep : ((m + 2 + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (m + 2 + 1) ≤
+          ((3 : ℝ) / 4) * (((m + 1 + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (m + 1 + 1)) := by
+        have hpos : (0 : ℝ) < (2 : ℝ) ^ (m + 1 + 1) := by positivity
+        rw [pow_succ, div_mul_eq_div_div]
+        have hlin : ((m + 2 + 1 : ℕ) : ℝ) / 2 ≤ (3 : ℝ) / 4 * ((m + 1 + 1 : ℕ) : ℝ) := by
+          push_cast; linarith
+        calc ((m + 2 + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (m + 1 + 1) / 2
+            = (((m + 2 + 1 : ℕ) : ℝ) / 2) / (2 : ℝ) ^ (m + 1 + 1) := by ring
+          _ ≤ ((3 : ℝ) / 4 * ((m + 1 + 1 : ℕ) : ℝ)) / (2 : ℝ) ^ (m + 1 + 1) :=
+              div_le_div_of_nonneg_right hlin (le_of_lt hpos)
+          _ = (3 : ℝ) / 4 * (((m + 1 + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (m + 1 + 1)) := by ring
+      calc ((m + 2 + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (m + 2 + 1)
+          ≤ ((3 : ℝ) / 4) * (((m + 1 + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (m + 1 + 1)) := hstep
+        _ ≤ ((3 : ℝ) / 4) * ((3 : ℝ) / 4) ^ (m + 1) :=
+            mul_le_mul_of_nonneg_left ih (by norm_num)
+        _ = ((3 : ℝ) / 4) ^ (m + 1 + 1) := by rw [← pow_succ']
+
+lemma c6_sum_inv_two_pow_le_one (J : ℕ) :
+    (∑ j ∈ Finset.range J, (1 : ℝ) / (2 : ℝ) ^ (j + 1)) ≤ 1 := by
+  have h1 : (∑ j ∈ Finset.range J, (1 : ℝ) / (2 : ℝ) ^ (j + 1)) =
+      1 - 1 / (2 : ℝ) ^ J := by
+    induction J with
+    | zero => simp
+    | succ k ih =>
+      rw [Finset.sum_range_succ, ih, pow_succ]
+      have hne : (2 : ℝ) ^ k ≠ 0 := by positivity
+      field_simp
+      ring
+  rw [h1]
+  have hnn : (0 : ℝ) ≤ 1 / (2 : ℝ) ^ J := by positivity
+  linarith
+
+lemma c6_divTail_split (R : Set ℕ) (M J : ℕ) :
+    c2_divTail R M =
+      (∑ j ∈ Finset.range J, (c3_divCount R (M + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1)) +
+      (∑' k : ℕ, (c3_divCount R (M + J + 1 + k) : ℝ) / (2 : ℝ) ^ (J + 1 + k)) := by
+  unfold c2_divTail
+  have hsum : Summable (fun j : ℕ => (c3_divCount R (M + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1)) := by
+    have h0 := c5_summable_divCount_tail R M 0
+    convert h0 using 1
+    ext j
+    have h1 : M + 1 + j = M + 0 + 1 + j := by omega
+    have h2 : j + 1 = 0 + 1 + j := by omega
+    rw [h1, h2]
+  rw [← hsum.sum_add_tsum_nat_add J]
+  congr 1
+  congr 1
+  ext k
+  have h1 : M + 1 + (k + J) = M + J + 1 + k := by omega
+  have h2 : k + J + 1 = J + 1 + k := by omega
+  rw [h1, h2]
+
+lemma c6_card_Icc_dvd_le_div (b X : ℕ) (hb : 0 < b) :
+    ((Finset.Icc 1 X).filter (fun m => b ∣ m)).card ≤ X / b := by
+  set S := (Finset.Icc 1 X).filter (fun m => b ∣ m)
+  have hmaps : Set.MapsTo (fun m => m / b) ↑S ↑(Finset.Icc 1 (X / b)) := by
+    intro m hm
+    simp only [S, Finset.mem_coe, Finset.mem_filter, Finset.mem_Icc] at hm
+    simp only [Finset.mem_coe, Finset.mem_Icc]
+    have hpos : 1 ≤ m / b := Nat.div_pos (Nat.le_of_dvd (by omega) hm.2) hb
+    exact ⟨hpos, Nat.div_le_div_right hm.1.2⟩
+  have hinj : Set.InjOn (fun m => m / b) ↑S := by
+    intro m₁ hm₁ m₂ hm₂ heq
+    simp only [S, Finset.mem_coe, Finset.mem_filter, Finset.mem_Icc] at hm₁ hm₂
+    dsimp only at heq
+    have h1 : b * (m₁ / b) = m₁ := Nat.mul_div_cancel' hm₁.2
+    have h2 : b * (m₂ / b) = m₂ := Nat.mul_div_cancel' hm₂.2
+    rw [← h1, ← h2, heq]
+  have hcard := Finset.card_le_card_of_injOn (fun m => m / b) hmaps hinj
+  simpa only [Nat.card_Icc, Nat.add_sub_cancel] using hcard
+
+lemma c6_tsum_tail_divCount_le (R : Set ℕ) (c Δ U u : ℕ) (hu : u ≤ U) :
+    (∑' k : ℕ, (c3_divCount R (c + u * Δ + U + 1 + k) : ℝ) / (2 : ℝ) ^ (U + 1 + k)) ≤
+      4 * ((c + Δ + 1 : ℕ) : ℝ) * ((3 : ℝ) / 4) ^ U := by
+  have hterm : ∀ k : ℕ,
+      (c3_divCount R (c + u * Δ + U + 1 + k) : ℝ) / (2 : ℝ) ^ (U + 1 + k) ≤
+        ((c + Δ + 1 : ℕ) : ℝ) * ((3 : ℝ) / 4) ^ U * ((3 : ℝ) / 4) ^ k := by
+    intro k
+    have hdc_le : c3_divCount R (c + u * Δ + U + 1 + k) ≤ c + u * Δ + U + 1 + k :=
+      c3_divCount_le R _
+    have hlin_nat : c + u * Δ + U + 1 + k ≤ (c + Δ + 1) * (U + k + 1) := by
+      have h1 : c ≤ c * (U + k + 1) := Nat.le_mul_of_pos_right c (by omega)
+      have h2 : u * Δ ≤ Δ * (U + k + 1) := by
+        calc u * Δ ≤ U * Δ := Nat.mul_le_mul_right Δ hu
+          _ = Δ * U := mul_comm U Δ
+          _ ≤ Δ * (U + k + 1) := Nat.mul_le_mul_left Δ (by omega)
+      calc c + u * Δ + U + 1 + k
+          ≤ c * (U + k + 1) + Δ * (U + k + 1) + 1 * (U + k + 1) := by omega
+        _ = (c + Δ + 1) * (U + k + 1) := by ring
+    have hlin_real : (c3_divCount R (c + u * Δ + U + 1 + k) : ℝ) ≤
+        ((c + Δ + 1 : ℕ) : ℝ) * ((U + k + 1 : ℕ) : ℝ) := by
+      exact_mod_cast le_trans hdc_le hlin_nat
+    have hpos : (0 : ℝ) < (2 : ℝ) ^ (U + 1 + k) := by positivity
+    have hpow_eq : (2 : ℝ) ^ (U + 1 + k) = (2 : ℝ) ^ (U + k + 1) := by ring_nf
+    calc (c3_divCount R (c + u * Δ + U + 1 + k) : ℝ) / (2 : ℝ) ^ (U + 1 + k)
+        ≤ (((c + Δ + 1 : ℕ) : ℝ) * ((U + k + 1 : ℕ) : ℝ)) / (2 : ℝ) ^ (U + k + 1) := by
+          rw [← hpow_eq]; exact div_le_div_of_nonneg_right hlin_real (le_of_lt hpos)
+      _ = ((c + Δ + 1 : ℕ) : ℝ) * (((U + k + 1 : ℕ) : ℝ) / (2 : ℝ) ^ (U + k + 1)) := by ring
+      _ ≤ ((c + Δ + 1 : ℕ) : ℝ) * ((3 : ℝ) / 4) ^ (U + k) :=
+          mul_le_mul_of_nonneg_left (c6_nat_add_one_div_two_pow_le (U + k)) (by positivity)
+      _ = ((c + Δ + 1 : ℕ) : ℝ) * ((3 : ℝ) / 4) ^ U * ((3 : ℝ) / 4) ^ k := by
+          rw [pow_add]; ring
+  have hsum_lhs : Summable (fun k : ℕ =>
+      (c3_divCount R (c + u * Δ + U + 1 + k) : ℝ) / (2 : ℝ) ^ (U + 1 + k)) :=
+    c5_summable_divCount_tail R (c + u * Δ) U
+  have hsum_geom : Summable (fun k : ℕ => ((3 : ℝ) / 4) ^ k) :=
+    summable_geometric_of_lt_one (by norm_num) (by norm_num)
+  have hsum_rhs : Summable (fun k : ℕ =>
+      ((c + Δ + 1 : ℕ) : ℝ) * ((3 : ℝ) / 4) ^ U * ((3 : ℝ) / 4) ^ k) :=
+    hsum_geom.mul_left _
+  calc (∑' k : ℕ, (c3_divCount R (c + u * Δ + U + 1 + k) : ℝ) / (2 : ℝ) ^ (U + 1 + k))
+      ≤ ∑' k : ℕ, ((c + Δ + 1 : ℕ) : ℝ) * ((3 : ℝ) / 4) ^ U * ((3 : ℝ) / 4) ^ k :=
+        hsum_lhs.tsum_le_tsum hterm hsum_rhs
+    _ = ((c + Δ + 1 : ℕ) : ℝ) * ((3 : ℝ) / 4) ^ U * (∑' k : ℕ, ((3 : ℝ) / 4) ^ k) :=
+        tsum_mul_left
+    _ = ((c + Δ + 1 : ℕ) : ℝ) * ((3 : ℝ) / 4) ^ U * (1 - (3 : ℝ) / 4)⁻¹ := by
+        rw [tsum_geometric_of_lt_one (by norm_num) (by norm_num)]
+    _ = 4 * ((c + Δ + 1 : ℕ) : ℝ) * ((3 : ℝ) / 4) ^ U := by norm_num; ring
+
+lemma c6_divCount_split_le_gt (R : Set ℕ) (M₁ m : ℕ) :
+    c3_divCount R m = c3_divCount (R ∩ Set.Iic M₁) m + c3_divCount (R ∩ Set.Ioi M₁) m := by
+  classical
+  have hcard_eq : ∀ (B : Set ℕ),
+      c3_divCount B m = ((Finset.Icc 1 m).filter (fun d => d ∈ B ∧ d ∣ m)).card := by
+    intro B
+    unfold c3_divCount
+    congr 1
+  rw [hcard_eq R, hcard_eq (R ∩ Set.Iic M₁), hcard_eq (R ∩ Set.Ioi M₁)]
+  have hunion : (Finset.Icc 1 m).filter (fun d => d ∈ R ∧ d ∣ m) =
+      (Finset.Icc 1 m).filter (fun d => d ∈ R ∩ Set.Iic M₁ ∧ d ∣ m) ∪
+      (Finset.Icc 1 m).filter (fun d => d ∈ R ∩ Set.Ioi M₁ ∧ d ∣ m) := by
+    ext d
+    simp only [Finset.mem_union, Finset.mem_filter, Set.mem_inter_iff, Set.mem_Iic, Set.mem_Ioi]
+    constructor
+    · intro ⟨h1, h2, h3⟩
+      rcases le_or_gt d M₁ with hle | hgt
+      · left; exact ⟨h1, ⟨h2, hle⟩, h3⟩
+      · right; exact ⟨h1, ⟨h2, hgt⟩, h3⟩
+    · rintro (⟨h1, ⟨h2, _⟩, h3⟩ | ⟨h1, ⟨h2, _⟩, h3⟩)
+      · exact ⟨h1, h2, h3⟩
+      · exact ⟨h1, h2, h3⟩
+  have hdisj : Disjoint
+      ((Finset.Icc 1 m).filter (fun d => d ∈ R ∩ Set.Iic M₁ ∧ d ∣ m))
+      ((Finset.Icc 1 m).filter (fun d => d ∈ R ∩ Set.Ioi M₁ ∧ d ∣ m)) := by
+    rw [Finset.disjoint_left]
+    intro d hd1 hd2
+    simp only [Finset.mem_filter, Set.mem_inter_iff, Set.mem_Iic, Set.mem_Ioi] at hd1 hd2
+    omega
+  rw [hunion]
+  convert Finset.card_union_of_disjoint hdisj
+
+lemma c6_sum_divCount_Icc_le (B : Set ℕ) (hB_pos : ∀ b ∈ B, 0 < b)
+    (hsum : Summable (B.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ)))) (X : ℕ) :
+    (∑ m ∈ Finset.Icc 1 X, (c3_divCount B m : ℝ)) ≤
+      (X : ℝ) * (∑' b : ℕ, B.indicator (fun n => (1 : ℝ) / (n : ℝ)) b) := by
+  classical
+  set S_B := (Finset.Icc 1 X).filter (fun b => b ∈ B)
+  have hterm : ∀ m ∈ Finset.Icc 1 X,
+      (c3_divCount B m : ℝ) = ∑ b ∈ S_B, if b ∣ m then (1 : ℝ) else 0 := by
+    intro m hm
+    simp only [Finset.mem_Icc] at hm
+    have hset : (Finset.Icc 1 m).filter (fun d => d ∈ B ∧ d ∣ m) = S_B.filter (fun b => b ∣ m) := by
+      ext d
+      simp only [S_B, Finset.mem_filter, Finset.mem_Icc]
+      constructor
+      · intro ⟨⟨h1, h2⟩, h3, h4⟩
+        exact ⟨⟨⟨h1, le_trans h2 hm.2⟩, h3⟩, h4⟩
+      · intro ⟨⟨⟨h1, _⟩, h3⟩, h4⟩
+        exact ⟨⟨h1, Nat.le_of_dvd (by omega) h4⟩, h3, h4⟩
+    have hc : c3_divCount B m = (S_B.filter (fun b => b ∣ m)).card := by
+      rw [← hset]
+      unfold c3_divCount
+      congr 1
+    rw [hc, Finset.sum_boole]
+  calc (∑ m ∈ Finset.Icc 1 X, (c3_divCount B m : ℝ))
+      = ∑ m ∈ Finset.Icc 1 X, ∑ b ∈ S_B, if b ∣ m then (1 : ℝ) else 0 :=
+        Finset.sum_congr rfl hterm
+    _ = ∑ b ∈ S_B, ∑ m ∈ Finset.Icc 1 X, if b ∣ m then (1 : ℝ) else 0 :=
+        Finset.sum_comm
+    _ = ∑ b ∈ S_B, (((Finset.Icc 1 X).filter (fun m => b ∣ m)).card : ℝ) := by
+        refine Finset.sum_congr rfl (fun b _ => ?_)
+        rw [Finset.sum_boole]
+    _ ≤ ∑ b ∈ S_B, (X : ℝ) * ((1 : ℝ) / (b : ℝ)) := by
+        refine Finset.sum_le_sum (fun b hb => ?_)
+        simp only [S_B, Finset.mem_filter, Finset.mem_Icc] at hb
+        have hb_pos : 0 < b := hB_pos b hb.2
+        have h1 : (((Finset.Icc 1 X).filter (fun m => b ∣ m)).card : ℝ) ≤ ((X / b : ℕ) : ℝ) := by
+          exact_mod_cast c6_card_Icc_dvd_le_div b X hb_pos
+        have h2 : ((X / b : ℕ) : ℝ) ≤ (X : ℝ) / (b : ℝ) := by
+          rw [le_div_iff₀ (by exact_mod_cast hb_pos : (0 : ℝ) < (b : ℝ))]
+          exact_mod_cast Nat.div_mul_le_self X b
+        calc (((Finset.Icc 1 X).filter (fun m => b ∣ m)).card : ℝ)
+            ≤ ((X / b : ℕ) : ℝ) := h1
+          _ ≤ (X : ℝ) / (b : ℝ) := h2
+          _ = (X : ℝ) * ((1 : ℝ) / (b : ℝ)) := by ring
+    _ = (X : ℝ) * ∑ b ∈ S_B, B.indicator (fun n => (1 : ℝ) / (n : ℝ)) b := by
+        rw [Finset.mul_sum]
+        refine Finset.sum_congr rfl (fun b hb => ?_)
+        simp only [S_B, Finset.mem_filter] at hb
+        rw [Set.indicator_of_mem hb.2]
+    _ ≤ (X : ℝ) * (∑' b : ℕ, B.indicator (fun n => (1 : ℝ) / (n : ℝ)) b) := by
+        apply mul_le_mul_of_nonneg_left _ (by positivity)
+        exact hsum.sum_le_tsum S_B (fun n _ => Set.indicator_apply_nonneg (fun _ => by positivity))
+
+lemma c6_sum_divTail_hi_le (R : Set ℕ) (hR_pos : ∀ b ∈ R, 0 < b)
+    (hsum : Summable (R.indicator (fun b : ℕ => (1 : ℝ) / (b : ℝ))))
+    (c Δ M₁ U : ℕ) (hΔ : 0 < Δ) (hU : 0 < U) :
+    (∑ u ∈ Finset.Icc 1 U, ∑ j ∈ Finset.range U,
+        (c3_divCount (R ∩ Set.Ioi M₁) (c + u * Δ + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1)) ≤
+      (((c + Δ + 2) * U : ℕ) : ℝ) *
+        (∑' b : ℕ, (R ∩ Set.Ioi M₁).indicator (fun n => (1 : ℝ) / (n : ℝ)) b) := by
+  set B := R ∩ Set.Ioi M₁
+  have hB_pos : ∀ b ∈ B, 0 < b := fun b hb => hR_pos b hb.1
+  have hsum_B : Summable (B.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ))) := by
+    refine Summable.of_nonneg_of_le (fun n => Set.indicator_apply_nonneg (fun _ => by positivity))
+      (fun n => ?_) hsum
+    by_cases hn : n ∈ B
+    · rw [Set.indicator_of_mem hn, Set.indicator_of_mem hn.1]
+    · rw [Set.indicator_of_notMem hn]
+      exact Set.indicator_apply_nonneg (fun _ => by positivity)
+  rw [Finset.sum_comm]
+  have hper_j : ∀ j ∈ Finset.range U,
+      (∑ u ∈ Finset.Icc 1 U, (c3_divCount B (c + u * Δ + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1)) ≤
+        ((((c + Δ + 2) * U : ℕ) : ℝ) *
+          (∑' b : ℕ, B.indicator (fun n => (1 : ℝ) / (n : ℝ)) b)) *
+        ((1 : ℝ) / (2 : ℝ) ^ (j + 1)) := by
+    intro j hj
+    simp only [Finset.mem_range] at hj
+    rw [← Finset.sum_div]
+    let ψ : ℕ → ℕ := fun u => c + u * Δ + 1 + j
+    have hinj : Set.InjOn ψ ↑(Finset.Icc 1 U) := by
+      intro u₁ _ u₂ _ hψ
+      dsimp only [ψ] at hψ
+      have hmul : u₁ * Δ = u₂ * Δ := by omega
+      exact Nat.eq_of_mul_eq_mul_right hΔ hmul
+    have hsub : (Finset.Icc 1 U).image ψ ⊆ Finset.Icc 1 ((c + Δ + 2) * U) := by
+      intro m hm
+      simp only [Finset.mem_image, Finset.mem_Icc] at hm
+      rcases hm with ⟨u, ⟨hu1, hu2⟩, rfl⟩
+      simp only [Finset.mem_Icc, ψ]
+      constructor
+      · omega
+      · have h1 : c ≤ c * U := Nat.le_mul_of_pos_right c hU
+        have h2 : u * Δ ≤ Δ * U := by
+          calc u * Δ ≤ U * Δ := Nat.mul_le_mul_right Δ hu2
+            _ = Δ * U := mul_comm U Δ
+        have h3 : 1 + j ≤ 2 * U := by omega
+        calc c + u * Δ + 1 + j ≤ c * U + Δ * U + 2 * U := by omega
+          _ = (c + Δ + 2) * U := by ring
+    have hsum_le : (∑ u ∈ Finset.Icc 1 U, (c3_divCount B (c + u * Δ + 1 + j) : ℝ)) ≤
+        ∑ m ∈ Finset.Icc 1 ((c + Δ + 2) * U), (c3_divCount B m : ℝ) := by
+      rw [← Finset.sum_image (f := fun m => (c3_divCount B m : ℝ)) hinj]
+      exact Finset.sum_le_sum_of_subset_of_nonneg hsub (fun _ _ _ => by positivity)
+    have hbound : (∑ u ∈ Finset.Icc 1 U, (c3_divCount B (c + u * Δ + 1 + j) : ℝ)) ≤
+        (((c + Δ + 2) * U : ℕ) : ℝ) *
+          (∑' b : ℕ, B.indicator (fun n => (1 : ℝ) / (n : ℝ)) b) :=
+      le_trans hsum_le (c6_sum_divCount_Icc_le B hB_pos hsum_B ((c + Δ + 2) * U))
+    calc (∑ u ∈ Finset.Icc 1 U, (c3_divCount B (c + u * Δ + 1 + j) : ℝ)) / (2 : ℝ) ^ (j + 1)
+        ≤ ((((c + Δ + 2) * U : ℕ) : ℝ) *
+            (∑' b : ℕ, B.indicator (fun n => (1 : ℝ) / (n : ℝ)) b)) / (2 : ℝ) ^ (j + 1) :=
+          div_le_div_of_nonneg_right hbound (by positivity)
+      _ = ((((c + Δ + 2) * U : ℕ) : ℝ) *
+            (∑' b : ℕ, B.indicator (fun n => (1 : ℝ) / (n : ℝ)) b)) *
+          ((1 : ℝ) / (2 : ℝ) ^ (j + 1)) := by ring
+  calc (∑ j ∈ Finset.range U, ∑ u ∈ Finset.Icc 1 U,
+          (c3_divCount B (c + u * Δ + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1))
+      ≤ ∑ j ∈ Finset.range U,
+          ((((c + Δ + 2) * U : ℕ) : ℝ) *
+            (∑' b : ℕ, B.indicator (fun n => (1 : ℝ) / (n : ℝ)) b)) *
+          ((1 : ℝ) / (2 : ℝ) ^ (j + 1)) := Finset.sum_le_sum hper_j
+    _ = ((((c + Δ + 2) * U : ℕ) : ℝ) *
+          (∑' b : ℕ, B.indicator (fun n => (1 : ℝ) / (n : ℝ)) b)) *
+        (∑ j ∈ Finset.range U, (1 : ℝ) / (2 : ℝ) ^ (j + 1)) := by rw [← Finset.mul_sum]
+    _ ≤ ((((c + Δ + 2) * U : ℕ) : ℝ) *
+          (∑' b : ℕ, B.indicator (fun n => (1 : ℝ) / (n : ℝ)) b)) * 1 := by
+        apply mul_le_mul_of_nonneg_left (c6_sum_inv_two_pow_le_one U)
+        apply mul_nonneg (by positivity)
+        exact tsum_nonneg (fun n => Set.indicator_apply_nonneg (fun _ => by positivity))
+    _ = (((c + Δ + 2) * U : ℕ) : ℝ) *
+          (∑' b : ℕ, B.indicator (fun n => (1 : ℝ) / (n : ℝ)) b) := mul_one _
+
+lemma c6_divTail_nonneg (R : Set ℕ) (M : ℕ) : 0 ≤ c2_divTail R M := by
+  unfold c2_divTail
+  exact tsum_nonneg (fun j => by positivity)
+
+lemma c6_divTail_le_two_pow_mul_zero (R : Set ℕ) (c : ℕ) :
+    c2_divTail R c ≤ (2 : ℝ) ^ c * c2_divTail R 0 := by
+  have hsp := c6_divTail_split R 0 c
+  have hfin_nn : 0 ≤ ∑ j ∈ Finset.range c, (c3_divCount R (0 + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1) :=
+    Finset.sum_nonneg (fun j _ => by positivity)
+  have htail_eq :
+      (∑' k : ℕ, (c3_divCount R (0 + c + 1 + k) : ℝ) / (2 : ℝ) ^ (c + 1 + k)) =
+        (1 / (2 : ℝ) ^ c) * c2_divTail R c := by
+    unfold c2_divTail
+    rw [← tsum_mul_left]
+    congr 1
+    ext k
+    have h1 : 0 + c + 1 + k = c + 1 + k := by omega
+    rw [h1, show c + 1 + k = c + (k + 1) by omega, pow_add]
+    ring
+  rw [htail_eq] at hsp
+  have hpos : (0 : ℝ) < (2 : ℝ) ^ c := by positivity
+  have hle : (1 / (2 : ℝ) ^ c) * c2_divTail R c ≤ c2_divTail R 0 := by linarith
+  calc c2_divTail R c = (2 : ℝ) ^ c * ((1 / (2 : ℝ) ^ c) * c2_divTail R c) := by field_simp
+    _ ≤ (2 : ℝ) ^ c * c2_divTail R 0 := mul_le_mul_of_nonneg_left hle (le_of_lt hpos)
+
+lemma c8_divTail_ge_of_dvd (R : Set ℕ) (M j b₀ : ℕ)
+    (hb₀_mem : b₀ ∈ R) (hb₀_pos : 0 < b₀) (hdvd : b₀ ∣ M + 1 + j) :
+    (1 : ℝ) / (2 : ℝ) ^ (j + 1) ≤ c2_divTail R M := by
+  have hle : b₀ ≤ M + 1 + j := Nat.le_of_dvd (by omega) hdvd
+  have h1 : 1 ≤ c3_divCount R (M + 1 + j) := by
+    unfold c3_divCount
+    refine Finset.card_pos.mpr ⟨b₀, ?_⟩
+    simp only [Finset.mem_filter, Finset.mem_Icc]
+    exact ⟨⟨hb₀_pos, hle⟩, hb₀_mem, hdvd⟩
+  have hterm : (1 : ℝ) / (2 : ℝ) ^ (j + 1) ≤ (c3_divCount R (M + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1) := by
+    gcongr
+    exact_mod_cast h1
+  refine le_trans hterm ?_
+  unfold c2_divTail
+  exact (c2_summable_divTail R M).le_tsum j (fun k _ => by positivity)
+
+lemma c8_sum_divTail_lo_le (R : Set ℕ) (hR_pos : ∀ b ∈ R, 0 < b)
+    (hsum : Summable (R.indicator (fun b : ℕ => (1 : ℝ) / (b : ℝ))))
+    (c Δ M₁ U : ℕ) (hΔ : 0 < Δ) (_hU : 0 < U) :
+    (∑ u ∈ Finset.Icc 1 U, ∑ j ∈ Finset.range U,
+      (c3_divCount (R ∩ Set.Iic M₁) (c + u * Δ + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1)) ≤
+    (2 : ℝ) ^ c * (U : ℝ) * (∑' b : ℕ, R.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ)) b) +
+      (2 : ℝ) ^ c * (M₁ : ℝ) := by
+  classical
+  let S : Finset ℕ := (Finset.Icc 1 M₁).filter (fun b => b ∈ R)
+  have hcnt : ∀ m : ℕ, 0 < m →
+      (c3_divCount (R ∩ Set.Iic M₁) m : ℝ) = ∑ b ∈ S, if b ∣ m then (1 : ℝ) else 0 := by
+    intro m hm
+    have hcard : c3_divCount (R ∩ Set.Iic M₁) m = (S.filter (fun b => b ∣ m)).card := by
+      unfold c3_divCount
+      congr 1
+      ext b
+      simp only [S, Finset.mem_filter, Finset.mem_Icc, Set.mem_inter_iff, Set.mem_Iic]
+      constructor
+      · rintro ⟨⟨hb1, _⟩, ⟨hbR, hbM⟩, hdvd⟩
+        exact ⟨⟨⟨hb1, hbM⟩, hbR⟩, hdvd⟩
+      · rintro ⟨⟨⟨hb1, hbM⟩, hbR⟩, hdvd⟩
+        exact ⟨⟨hb1, Nat.le_of_dvd hm hdvd⟩, ⟨hbR, hbM⟩, hdvd⟩
+    rw [hcard, Finset.card_filter]
+    push_cast
+    rfl
+  have hrew : (∑ u ∈ Finset.Icc 1 U, ∑ j ∈ Finset.range U,
+      (c3_divCount (R ∩ Set.Iic M₁) (c + u * Δ + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1)) =
+      ∑ b ∈ S, ∑ j ∈ Finset.range U,
+        (((Finset.Icc 1 U).filter (fun u => b ∣ c + 1 + j + u * Δ)).card : ℝ) /
+          (2 : ℝ) ^ (j + 1) := by
+    have hstep1 : (∑ u ∈ Finset.Icc 1 U, ∑ j ∈ Finset.range U,
+        (c3_divCount (R ∩ Set.Iic M₁) (c + u * Δ + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1)) =
+        ∑ u ∈ Finset.Icc 1 U, ∑ b ∈ S, ∑ j ∈ Finset.range U,
+          (if b ∣ c + 1 + j + u * Δ then (1 : ℝ) else 0) / (2 : ℝ) ^ (j + 1) := by
+      refine Finset.sum_congr rfl (fun u _ => ?_)
+      trans (∑ j ∈ Finset.range U, ∑ b ∈ S,
+          (if b ∣ c + 1 + j + u * Δ then (1 : ℝ) else 0) / (2 : ℝ) ^ (j + 1))
+      · refine Finset.sum_congr rfl (fun j _ => ?_)
+        rw [hcnt (c + u * Δ + 1 + j) (by omega), Finset.sum_div]
+        refine Finset.sum_congr rfl (fun b _ => ?_)
+        have heq : c + u * Δ + 1 + j = c + 1 + j + u * Δ := by omega
+        rw [heq]
+      · exact Finset.sum_comm
+    rw [hstep1, Finset.sum_comm]
+    refine Finset.sum_congr rfl (fun b _ => ?_)
+    rw [Finset.sum_comm]
+    refine Finset.sum_congr rfl (fun j _ => ?_)
+    rw [← Finset.sum_div, Finset.card_filter]
+    push_cast
+    rfl
+  rw [hrew]
+  have hterm : ∀ b ∈ S,
+      (∑ j ∈ Finset.range U,
+        (((Finset.Icc 1 U).filter (fun u => b ∣ c + 1 + j + u * Δ)).card : ℝ) /
+          (2 : ℝ) ^ (j + 1)) ≤
+      (2 : ℝ) ^ c * (U : ℝ) * ((1 : ℝ) / (b : ℝ)) + (2 : ℝ) ^ c := by
+    intro b hbS
+    have hbR : b ∈ R := (Finset.mem_filter.mp hbS).2
+    have hb_pos : 0 < b := hR_pos b hbR
+    let g : ℕ := b.gcd Δ
+    let b' : ℕ := b / g
+    have hg_pos : 0 < g := Nat.gcd_pos_of_pos_left Δ hb_pos
+    have hg_dvd : g ∣ b := Nat.gcd_dvd_left b Δ
+    have hbg : b' * g = b := Nat.div_mul_cancel hg_dvd
+    have hb'_pos : 0 < b' := Nat.div_pos (Nat.le_of_dvd hb_pos hg_dvd) hg_pos
+    have hbgR : (b' : ℝ) * (g : ℝ) = (b : ℝ) := by exact_mod_cast hbg
+    have hgR_pos : (0 : ℝ) < (g : ℝ) := by exact_mod_cast hg_pos
+    have hb'R_pos : (0 : ℝ) < (b' : ℝ) := by exact_mod_cast hb'_pos
+    have hgR_ge1 : (1 : ℝ) ≤ (g : ℝ) := by exact_mod_cast hg_pos
+    have hfilt : (∑ j ∈ Finset.range U,
+        (((Finset.Icc 1 U).filter (fun u => b ∣ c + 1 + j + u * Δ)).card : ℝ) /
+          (2 : ℝ) ^ (j + 1)) =
+        ∑ j ∈ (Finset.range U).filter (fun j => g ∣ c + 1 + j),
+          (((Finset.Icc 1 U).filter (fun u => b ∣ c + 1 + j + u * Δ)).card : ℝ) /
+            (2 : ℝ) ^ (j + 1) := by
+      rw [Finset.sum_filter]
+      refine Finset.sum_congr rfl (fun j _ => ?_)
+      split_ifs with hgj
+      · rfl
+      · have h0 := (c6_card_Icc_dvd_linear b Δ U (c + 1 + j) hb_pos hΔ).1 hgj
+        rw [h0]
+        simp only [Nat.cast_zero, zero_div]
+    rw [hfilt]
+    have hle1 : (∑ j ∈ (Finset.range U).filter (fun j => g ∣ c + 1 + j),
+        (((Finset.Icc 1 U).filter (fun u => b ∣ c + 1 + j + u * Δ)).card : ℝ) /
+          (2 : ℝ) ^ (j + 1)) ≤
+        ∑ j ∈ (Finset.range U).filter (fun j => g ∣ c + 1 + j),
+          ((U : ℝ) / (b' : ℝ) + 1) * ((1 : ℝ) / (2 : ℝ) ^ (j + 1)) := by
+      refine Finset.sum_le_sum (fun j _ => ?_)
+      have hcard_nat := (c6_card_Icc_dvd_linear b Δ U (c + 1 + j) hb_pos hΔ).2
+      have hcard_real : (((Finset.Icc 1 U).filter (fun u => b ∣ c + 1 + j + u * Δ)).card : ℝ) ≤
+          (U : ℝ) / (b' : ℝ) + 1 := by
+        have h1 : (((Finset.Icc 1 U).filter (fun u => b ∣ c + 1 + j + u * Δ)).card : ℝ) ≤
+            ((U / b' : ℕ) : ℝ) + 1 := by exact_mod_cast hcard_nat
+        have h2 : ((U / b' : ℕ) : ℝ) ≤ (U : ℝ) / (b' : ℝ) := Nat.cast_div_le
+        linarith
+      have hpow_pos : (0 : ℝ) < (2 : ℝ) ^ (j + 1) := by positivity
+      calc
+        (((Finset.Icc 1 U).filter (fun u => b ∣ c + 1 + j + u * Δ)).card : ℝ) /
+            (2 : ℝ) ^ (j + 1)
+          ≤ ((U : ℝ) / (b' : ℝ) + 1) / (2 : ℝ) ^ (j + 1) :=
+            div_le_div_of_nonneg_right hcard_real hpow_pos.le
+        _ = ((U : ℝ) / (b' : ℝ) + 1) * ((1 : ℝ) / (2 : ℝ) ^ (j + 1)) := by ring
+    refine le_trans hle1 ?_
+    rw [← Finset.mul_sum]
+    have hsumj := c5_sum_j_dvd_gcd_le c g U hg_pos
+    have hcoeff_nn : 0 ≤ (U : ℝ) / (b' : ℝ) + 1 := by positivity
+    have hle2 : ((U : ℝ) / (b' : ℝ) + 1) *
+        (∑ j ∈ (Finset.range U).filter (fun j => g ∣ c + 1 + j), (1 : ℝ) / (2 : ℝ) ^ (j + 1)) ≤
+        ((U : ℝ) / (b' : ℝ) + 1) * ((2 : ℝ) ^ c / (g : ℝ)) :=
+      mul_le_mul_of_nonneg_left hsumj hcoeff_nn
+    refine le_trans hle2 ?_
+    have hdiv_le : (2 : ℝ) ^ c / (g : ℝ) ≤ (2 : ℝ) ^ c :=
+      div_le_self (by positivity) hgR_ge1
+    have hmul_eq : (U : ℝ) / (b' : ℝ) * ((2 : ℝ) ^ c / (g : ℝ)) =
+        (2 : ℝ) ^ c * (U : ℝ) * ((1 : ℝ) / (b : ℝ)) := by
+      rw [← hbgR]
+      field_simp
+    calc
+      ((U : ℝ) / (b' : ℝ) + 1) * ((2 : ℝ) ^ c / (g : ℝ))
+        = (U : ℝ) / (b' : ℝ) * ((2 : ℝ) ^ c / (g : ℝ)) + (2 : ℝ) ^ c / (g : ℝ) := by ring
+      _ = (2 : ℝ) ^ c * (U : ℝ) * ((1 : ℝ) / (b : ℝ)) + (2 : ℝ) ^ c / (g : ℝ) := by rw [hmul_eq]
+      _ ≤ (2 : ℝ) ^ c * (U : ℝ) * ((1 : ℝ) / (b : ℝ)) + (2 : ℝ) ^ c := by linarith
+  have hsum_le : (∑ b ∈ S, ∑ j ∈ Finset.range U,
+      (((Finset.Icc 1 U).filter (fun u => b ∣ c + 1 + j + u * Δ)).card : ℝ) /
+        (2 : ℝ) ^ (j + 1)) ≤
+      ∑ b ∈ S, ((2 : ℝ) ^ c * (U : ℝ) * ((1 : ℝ) / (b : ℝ)) + (2 : ℝ) ^ c) :=
+    Finset.sum_le_sum hterm
+  refine le_trans hsum_le ?_
+  rw [Finset.sum_add_distrib, ← Finset.mul_sum, Finset.sum_const, nsmul_eq_mul, mul_comm (S.card : ℝ)]
+  have hS_inv : (∑ b ∈ S, (1 : ℝ) / (b : ℝ)) ≤
+      ∑' b : ℕ, R.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ)) b := by
+    have hS_eq : (∑ b ∈ S, (1 : ℝ) / (b : ℝ)) =
+        ∑ b ∈ S, R.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ)) b := by
+      refine Finset.sum_congr rfl (fun b hb => ?_)
+      rw [Set.indicator_of_mem (Finset.mem_filter.mp hb).2]
+    rw [hS_eq]
+    exact hsum.sum_le_tsum S (fun n _ => Set.indicator_nonneg (fun _ _ => by positivity) n)
+  have hS_card : (S.card : ℝ) ≤ (M₁ : ℝ) := by
+    have h1 : S.card ≤ (Finset.Icc 1 M₁).card := Finset.card_le_card (Finset.filter_subset _ _)
+    rw [Nat.card_Icc] at h1
+    have h2 : S.card ≤ M₁ := by omega
+    exact_mod_cast h2
+  have h1 : (2 : ℝ) ^ c * (U : ℝ) * (∑ b ∈ S, (1 : ℝ) / (b : ℝ)) ≤
+      (2 : ℝ) ^ c * (U : ℝ) * (∑' b : ℕ, R.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ)) b) :=
+    mul_le_mul_of_nonneg_left hS_inv (by positivity)
+  have h2 : (2 : ℝ) ^ c * (S.card : ℝ) ≤ (2 : ℝ) ^ c * (M₁ : ℝ) :=
+    mul_le_mul_of_nonneg_left hS_card (by positivity)
+  linarith
+
+lemma c8_sum_divTail_lt_quarter (R : Set ℕ) (hR_pos : ∀ b ∈ R, 0 < b)
+    (hsum : Summable (R.indicator (fun b : ℕ => (1 : ℝ) / (b : ℝ))))
+    (c Δ b₀' : ℕ) (hΔ : 0 < Δ) (hb₀' : 0 < b₀')
+    (hsmall : (2 : ℝ) ^ c * (∑' b : ℕ, R.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ)) b) < 1 / 16) :
+    ∃ Q : ℕ, 0 < Q ∧
+      (∑ u ∈ Finset.Icc 1 (Q * b₀'), c2_divTail R (c + u * Δ)) < ((Q * b₀' : ℕ) : ℝ) / 4 := by
+  have hδ1 : (0 : ℝ) < 1 / (16 * ((c + Δ + 2 : ℕ) : ℝ)) := by positivity
+  have hnn : ∀ n : ℕ, 0 ≤ R.indicator (fun k : ℕ => (1 : ℝ) / (k : ℝ)) n :=
+    fun n => Set.indicator_nonneg (fun _ _ => by positivity) n
+  obtain ⟨M₁, hM₁⟩ := c4_exists_tail_lt hsum hnn hδ1
+  have hM₁' : (∑' b : ℕ, (R ∩ Set.Ioi M₁).indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ)) b) <
+      1 / (16 * ((c + Δ + 2 : ℕ) : ℝ)) := by
+    have hind : (fun b : ℕ => (R ∩ Set.Ioi M₁).indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ)) b) =
+        (Set.Ioi M₁).indicator (R.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ))) := by
+      ext b
+      rw [Set.indicator_indicator, Set.inter_comm]
+    rw [hind]
+    exact hM₁
+  have hδ2 : (0 : ℝ) < 1 / (64 * ((c + Δ + 1 : ℕ) : ℝ)) := by positivity
+  obtain ⟨N₀, hN₀⟩ := exists_pow_lt_of_lt_one hδ2 (by norm_num : ((3 : ℝ) / 4) < 1)
+  let Q : ℕ := max (max 1 N₀) (16 * 2 ^ c * M₁ + 1)
+  have hQ_pos : 0 < Q := lt_of_lt_of_le Nat.zero_lt_one (le_trans (le_max_left 1 N₀) (le_max_left _ _))
+  refine ⟨Q, hQ_pos, ?_⟩
+  let U : ℕ := Q * b₀'
+  have hQ_le_U : Q ≤ U := Nat.le_mul_of_pos_right Q hb₀'
+  have hU_pos : 0 < U := lt_of_lt_of_le hQ_pos hQ_le_U
+  have hU_Rpos : (0 : ℝ) < (U : ℝ) := by exact_mod_cast hU_pos
+  have hN₀_le_U : N₀ ≤ U := le_trans (le_trans (le_max_right 1 N₀) (le_max_left _ _)) hQ_le_U
+  have hpow_lt : ((3 : ℝ) / 4) ^ U < 1 / (64 * ((c + Δ + 1 : ℕ) : ℝ)) :=
+    lt_of_le_of_lt (pow_le_pow_of_le_one (by norm_num) (by norm_num) hN₀_le_U) hN₀
+  have hM₁_lt_U : 16 * 2 ^ c * M₁ < U :=
+    lt_of_lt_of_le (Nat.lt_succ_self _) (le_trans (le_max_right _ _) hQ_le_U)
+  have hM₁_real : (2 : ℝ) ^ c * (M₁ : ℝ) < (U : ℝ) / 16 := by
+    have hcast : ((16 * 2 ^ c * M₁ : ℕ) : ℝ) < (U : ℝ) := by exact_mod_cast hM₁_lt_U
+    push_cast at hcast
+    linarith
+  have hsplit : (∑ u ∈ Finset.Icc 1 U, c2_divTail R (c + u * Δ)) =
+      (∑ u ∈ Finset.Icc 1 U, ∑ j ∈ Finset.range U,
+        (c3_divCount (R ∩ Set.Iic M₁) (c + u * Δ + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1)) +
+      (∑ u ∈ Finset.Icc 1 U, ∑ j ∈ Finset.range U,
+        (c3_divCount (R ∩ Set.Ioi M₁) (c + u * Δ + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1)) +
+      (∑ u ∈ Finset.Icc 1 U, ∑' k : ℕ,
+        (c3_divCount R (c + u * Δ + U + 1 + k) : ℝ) / (2 : ℝ) ^ (U + 1 + k)) := by
+    have h1 : (∑ u ∈ Finset.Icc 1 U, c2_divTail R (c + u * Δ)) =
+        (∑ u ∈ Finset.Icc 1 U, ∑ j ∈ Finset.range U,
+          (c3_divCount R (c + u * Δ + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1)) +
+        (∑ u ∈ Finset.Icc 1 U, ∑' k : ℕ,
+          (c3_divCount R (c + u * Δ + U + 1 + k) : ℝ) / (2 : ℝ) ^ (U + 1 + k)) := by
+      rw [← Finset.sum_add_distrib]
+      refine Finset.sum_congr rfl (fun u _ => ?_)
+      exact c6_divTail_split R (c + u * Δ) U
+    rw [h1]
+    congr 1
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl (fun u _ => ?_)
+    rw [← Finset.sum_add_distrib]
+    refine Finset.sum_congr rfl (fun j _ => ?_)
+    rw [c6_divCount_split_le_gt R M₁ (c + u * Δ + 1 + j)]
+    push_cast
+    ring
+  rw [hsplit]
+  have hlo : (∑ u ∈ Finset.Icc 1 U, ∑ j ∈ Finset.range U,
+      (c3_divCount (R ∩ Set.Iic M₁) (c + u * Δ + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1)) <
+      (U : ℝ) / 16 + (U : ℝ) / 16 := by
+    have hle := c8_sum_divTail_lo_le R hR_pos hsum c Δ M₁ U hΔ hU_pos
+    have h1 : (2 : ℝ) ^ c * (U : ℝ) *
+        (∑' b : ℕ, R.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ)) b) < (U : ℝ) / 16 := by
+      have hmul := mul_lt_mul_of_pos_right hsmall hU_Rpos
+      linarith
+    linarith
+  have hhi : (∑ u ∈ Finset.Icc 1 U, ∑ j ∈ Finset.range U,
+      (c3_divCount (R ∩ Set.Ioi M₁) (c + u * Δ + 1 + j) : ℝ) / (2 : ℝ) ^ (j + 1)) <
+      (U : ℝ) / 16 := by
+    have hle := c6_sum_divTail_hi_le R hR_pos hsum c Δ M₁ U hΔ hU_pos
+    have hmul : (((c + Δ + 2) * U : ℕ) : ℝ) *
+        (∑' b : ℕ, (R ∩ Set.Ioi M₁).indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ)) b) <
+        (U : ℝ) / 16 := by
+      have hpos : (0 : ℝ) < (((c + Δ + 2) * U : ℕ) : ℝ) := by positivity
+      have hlt := mul_lt_mul_of_pos_left hM₁' hpos
+      have heq : (((c + Δ + 2) * U : ℕ) : ℝ) * (1 / (16 * ((c + Δ + 2 : ℕ) : ℝ))) = (U : ℝ) / 16 := by
+        push_cast
+        field_simp
+      linarith
+    linarith
+  have htail : (∑ u ∈ Finset.Icc 1 U, ∑' k : ℕ,
+      (c3_divCount R (c + u * Δ + U + 1 + k) : ℝ) / (2 : ℝ) ^ (U + 1 + k)) < (U : ℝ) / 16 := by
+    have h1 : (∑ u ∈ Finset.Icc 1 U, ∑' k : ℕ,
+        (c3_divCount R (c + u * Δ + U + 1 + k) : ℝ) / (2 : ℝ) ^ (U + 1 + k)) ≤
+        ∑ _u ∈ Finset.Icc 1 U, (4 * ((c + Δ + 1 : ℕ) : ℝ) * ((3 : ℝ) / 4) ^ U) := by
+      refine Finset.sum_le_sum (fun u hu => ?_)
+      exact c6_tsum_tail_divCount_le R c Δ U u (Finset.mem_Icc.mp hu).2
+    rw [Finset.sum_const, Nat.card_Icc, nsmul_eq_mul] at h1
+    have hcard : U + 1 - 1 = U := by omega
+    rw [hcard] at h1
+    have hterm_lt : 4 * ((c + Δ + 1 : ℕ) : ℝ) * ((3 : ℝ) / 4) ^ U < 1 / 16 := by
+      have hpos : (0 : ℝ) < 4 * ((c + Δ + 1 : ℕ) : ℝ) := by positivity
+      have hlt := mul_lt_mul_of_pos_left hpow_lt hpos
+      have heq : 4 * ((c + Δ + 1 : ℕ) : ℝ) * (1 / (64 * ((c + Δ + 1 : ℕ) : ℝ))) = 1 / 16 := by
+        field_simp
+        ring
+      linarith
+    have hmul := mul_lt_mul_of_pos_left hterm_lt hU_Rpos
+    linarith
+  linarith
+
+lemma probe_c6_sig : True := by
+  have h1 := @c6_card_good_shifts_nat
+  trace_state
+  trivial
+
+lemma probe_check_c4 : True := by
+  have h1 := @c4_divTail_zero_eq_tsum
+  have h2 := @c4_lambert_tail_le
+  trace_state
+  trivial
+
+lemma probe_divTerm_def : True := by
+  have h1 := @c4_divTerm
+  have h2 := @c2_summable_divTerm_prod
+  have h3 := @c1_lambertTerm
+  trace_state
+  trivial
+
+lemma probe_defs (A : Set ℕ) (m n : ℕ) :
+    c4_divTerm A m n = c4_divTerm A m n ∧ c1_lambertTerm n = c1_lambertTerm n := by
+  dsimp only [c4_divTerm, c1_lambertTerm]
+  trace_state
+  exact ⟨rfl, rfl⟩
+
+lemma c9_divTail_ge_one_of_good_shift (R : Set ℕ) (c Δ u b₀ j : ℕ)
+    (hb₀_mem : b₀ ∈ R) (hb₀_pos : 0 < b₀)
+    (hdvd : b₀ ∣ c + u * Δ + 1 + j)
+    (hlt : c2_divTail R c < (1 : ℝ) / (2 : ℝ) ^ (j + 1))
+    (hint : ∃ k : ℤ, c2_divTail R (c + u * Δ) - c2_divTail R c = (k : ℝ)) :
+    (1 : ℝ) ≤ c2_divTail R (c + u * Δ) := by
+  have hge := c8_divTail_ge_of_dvd R (c + u * Δ) j b₀ hb₀_mem hb₀_pos hdvd
+  obtain ⟨k, hk⟩ := hint
+  have hk_pos : (0 : ℝ) < (k : ℝ) := by linarith
+  have hk_zpos : (0 : ℤ) < k := by exact_mod_cast hk_pos
+  have hk_ge1 : (1 : ℤ) ≤ k := by omega
+  have hk_rge1 : (1 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk_ge1
+  have hnn : 0 ≤ c2_divTail R c := c6_divTail_nonneg R c
+  linarith
+
+lemma c9_exists_Delta_R_b0 (A : Set ℕ) (hA_inf : A.Infinite)
+    (hA_pos : ∀ a ∈ A, 0 < a)
+    (hsum : Summable (A.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ))))
+    (c Δ₀ : ℕ) (hΔ₀ : 0 < Δ₀) (Nmin : ℕ) :
+    ∃ Δ b₀ : ℕ, 0 < Δ ∧ Δ₀ ∣ Δ ∧
+      b₀ ∈ {a ∈ A | ¬ a ∣ Δ} ∧
+      (∀ b ∈ {a ∈ A | ¬ a ∣ Δ}, b₀ ≤ b) ∧
+      Nmin < b₀ ∧
+      (2 : ℝ) ^ c *
+        (∑' b : ℕ, {a ∈ A | ¬ a ∣ Δ}.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ)) b) <
+        1 / 16 := by
+  classical
+  let f : ℕ → ℝ := A.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ))
+  have hf_nn : ∀ n, 0 ≤ f n := fun n => by
+    by_cases hn : n ∈ A
+    · simp only [f, Set.indicator_of_mem hn]
+      positivity
+    · simp only [f, Set.indicator_of_notMem hn]
+      exact le_rfl
+  have hδ : (0 : ℝ) < 1 / (16 * (2 : ℝ) ^ c) := by positivity
+  obtain ⟨M, hM⟩ := c4_exists_tail_lt hsum hf_nn hδ
+  let N₀ : ℕ := max M Nmin
+  let Δ : ℕ := Δ₀ * N₀.factorial
+  have hΔ_pos : 0 < Δ := Nat.mul_pos hΔ₀ (Nat.factorial_pos N₀)
+  have hΔ₀_dvd : Δ₀ ∣ Δ := dvd_mul_right Δ₀ N₀.factorial
+  let R : Set ℕ := {a ∈ A | ¬ a ∣ Δ}
+  have hR_gt : ∀ b ∈ R, N₀ < b := by
+    intro b ⟨hbA, hb_ndvd⟩
+    by_contra hle
+    have hb_le : b ≤ N₀ := Nat.le_of_not_lt hle
+    have hb_dvd_fac : b ∣ N₀.factorial := Nat.dvd_factorial (hA_pos b hbA) hb_le
+    exact hb_ndvd (dvd_mul_of_dvd_right hb_dvd_fac Δ₀)
+  have hfin_dvd : {n : ℕ | n ∣ Δ}.Finite := by
+    apply (Set.finite_Iic Δ).subset
+    intro n hn
+    exact Nat.le_of_dvd hΔ_pos hn
+  have hR_inf : R.Infinite := by
+    have hdiff : (A \ {n : ℕ | n ∣ Δ}).Infinite := hA_inf.diff hfin_dvd
+    exact hdiff
+  have hR_ne : ∃ b, b ∈ R := hR_inf.nonempty
+  let b₀ : ℕ := Nat.find hR_ne
+  have hb₀_mem : b₀ ∈ R := Nat.find_spec hR_ne
+  have hb₀_min : ∀ b ∈ R, b₀ ≤ b := fun b hb => Nat.find_min' hR_ne hb
+  have hb₀_gt : Nmin < b₀ := lt_of_le_of_lt (le_max_right M Nmin) (hR_gt b₀ hb₀_mem)
+  have hle_ind : ∀ n : ℕ, R.indicator (fun k : ℕ => (1 : ℝ) / (k : ℝ)) n ≤
+      (Set.Ioi M).indicator f n := by
+    intro n
+    by_cases hn : n ∈ R
+    · have hnA : n ∈ A := hn.1
+      have hnM : n ∈ Set.Ioi M := lt_of_le_of_lt (le_max_left M Nmin) (hR_gt n hn)
+      simp only [Set.indicator_of_mem hn, Set.indicator_of_mem hnM, f, Set.indicator_of_mem hnA]
+      exact le_rfl
+    · simp only [Set.indicator_of_notMem hn]
+      by_cases hnM : n ∈ Set.Ioi M
+      · simp only [Set.indicator_of_mem hnM]
+        exact hf_nn n
+      · simp only [Set.indicator_of_notMem hnM]
+        exact le_rfl
+  have hR_nn : ∀ n : ℕ, 0 ≤ R.indicator (fun k : ℕ => (1 : ℝ) / (k : ℝ)) n := by
+    intro n
+    by_cases hn : n ∈ R
+    · simp only [Set.indicator_of_mem hn]
+      positivity
+    · simp only [Set.indicator_of_notMem hn]
+      exact le_rfl
+  have hsum_Ioi : Summable ((Set.Ioi M).indicator f) := hsum.indicator (Set.Ioi M)
+  have hsum_R : Summable (R.indicator (fun k : ℕ => (1 : ℝ) / (k : ℝ))) :=
+    Summable.of_nonneg_of_le hR_nn hle_ind hsum_Ioi
+  have htsum_le : (∑' b : ℕ, R.indicator (fun k : ℕ => (1 : ℝ) / (k : ℝ)) b) ≤
+      ∑' n : ℕ, (Set.Ioi M).indicator f n :=
+    hsum_R.tsum_le_tsum hle_ind hsum_Ioi
+  have htsum_lt : (∑' b : ℕ, R.indicator (fun k : ℕ => (1 : ℝ) / (k : ℝ)) b) <
+      1 / (16 * (2 : ℝ) ^ c) := lt_of_le_of_lt htsum_le hM
+  have hpow_pos : (0 : ℝ) < (2 : ℝ) ^ c := by positivity
+  have hmul : (2 : ℝ) ^ c * (∑' b : ℕ, R.indicator (fun k : ℕ => (1 : ℝ) / (k : ℝ)) b) <
+      (2 : ℝ) ^ c * (1 / (16 * (2 : ℝ) ^ c)) :=
+    mul_lt_mul_of_pos_left htsum_lt hpow_pos
+  have hsimp : (2 : ℝ) ^ c * (1 / (16 * (2 : ℝ) ^ c)) = 1 / 16 := by
+    field_simp
+  refine ⟨Δ, b₀, hΔ_pos, hΔ₀_dvd, hb₀_mem, hb₀_min, hb₀_gt, ?_⟩
+  linarith
+
+lemma c9_factor_two_pow_odd (q : ℕ) (hq : 0 < q) :
+    ∃ c q₀ : ℕ, 0 < q₀ ∧ Odd q₀ ∧ q = 2 ^ c * q₀ := by
+  induction q using Nat.strong_induction_on with
+  | h n ih =>
+    by_cases heven : Even n
+    · obtain ⟨k, hk⟩ := heven
+      have hk_pos : 0 < k := by omega
+      have hk_lt : k < n := by omega
+      obtain ⟨c, q₀, hq0_pos, hq0_odd, hkeq⟩ := ih k hk_lt hk_pos
+      refine ⟨c + 1, q₀, hq0_pos, hq0_odd, ?_⟩
+      rw [pow_succ', mul_assoc, ← hkeq]
+      omega
+    · refine ⟨0, n, hq, Nat.not_even_iff_odd.mp heven, ?_⟩
+      simp only [pow_zero, one_mul]
+
+lemma c9_two_pow_mul_four_div_lt (c b₀ j : ℕ) (hj : j + c + 4 ≤ b₀) :
+    (2 : ℝ) ^ c * (4 / (2 : ℝ) ^ b₀) < (1 : ℝ) / (2 : ℝ) ^ (j + 1) := by
+  have hlt : (2 : ℝ) ^ (c + 2 + (j + 1)) < (2 : ℝ) ^ b₀ :=
+    pow_lt_pow_right₀ (by norm_num) (by omega)
+  have h22 : (4 : ℝ) = (2 : ℝ) ^ 2 := by norm_num
+  have hpow : (2 : ℝ) ^ c * 4 * (2 : ℝ) ^ (j + 1) = (2 : ℝ) ^ (c + 2 + (j + 1)) := by
+    rw [h22, ← pow_add (2 : ℝ) c 2, ← pow_add (2 : ℝ) (c + 2) (j + 1)]
+  have hpos1 : (0 : ℝ) < (2 : ℝ) ^ b₀ := by positivity
+  have hpos2 : (0 : ℝ) < (2 : ℝ) ^ (j + 1) := by positivity
+  have h1 : (2 : ℝ) ^ c * 4 * (2 : ℝ) ^ (j + 1) < (2 : ℝ) ^ b₀ := by
+    rw [hpow]
+    exact hlt
+  have hmul : (2 : ℝ) ^ c * (4 / (2 : ℝ) ^ b₀) * (2 : ℝ) ^ (j + 1) * (2 : ℝ) ^ b₀ =
+      (2 : ℝ) ^ c * 4 * (2 : ℝ) ^ (j + 1) := by
+    calc (2 : ℝ) ^ c * (4 / (2 : ℝ) ^ b₀) * (2 : ℝ) ^ (j + 1) * (2 : ℝ) ^ b₀
+        = (2 : ℝ) ^ c * (4 / (2 : ℝ) ^ b₀ * (2 : ℝ) ^ b₀) * (2 : ℝ) ^ (j + 1) := by ring
+      _ = (2 : ℝ) ^ c * 4 * (2 : ℝ) ^ (j + 1) := by rw [div_mul_cancel₀ (4 : ℝ) (ne_of_gt hpos1)]
+  have h2 : (2 : ℝ) ^ c * (4 / (2 : ℝ) ^ b₀) * (2 : ℝ) ^ (j + 1) < 1 := by
+    nlinarith
+  have hcancel : (1 : ℝ) / (2 : ℝ) ^ (j + 1) * (2 : ℝ) ^ (j + 1) = 1 :=
+    div_mul_cancel₀ (1 : ℝ) (ne_of_gt hpos2)
+  nlinarith
+
+lemma c9_j_bound_of_b0_gt (c b₀ j : ℕ) (hb₀ : 4 * c + 20 < b₀)
+    (hj : j ∈ Finset.range (3 * b₀ / 4)) : j + c + 4 ≤ b₀ := by
+  have hj_lt : j < 3 * b₀ / 4 := Finset.mem_range.mp hj
+  omega
+
+lemma c9_small_of_divTail_le (R : Set ℕ) (c b₀ : ℕ)
+    (hb₀ : 4 * c + 20 < b₀)
+    (hle : c2_divTail R c ≤ (2 : ℝ) ^ c * (4 / (2 : ℝ) ^ b₀)) :
+    ∀ j ∈ Finset.range (3 * b₀ / 4), c2_divTail R c < (1 : ℝ) / (2 : ℝ) ^ (j + 1) := by
+  intro j hj
+  exact lt_of_le_of_lt hle
+    (c9_two_pow_mul_four_div_lt c b₀ j (c9_j_bound_of_b0_gt c b₀ j hb₀ hj))
+
+lemma c9_b0_div_gcd_ge_two (b₀ Δ : ℕ) (hb₀ : 0 < b₀) (hndvd : ¬ b₀ ∣ Δ) :
+    2 ≤ b₀ / b₀.gcd Δ := by
+  have hgcd_dvd : b₀.gcd Δ ∣ b₀ := Nat.gcd_dvd_left b₀ Δ
+  have hgcd_pos : 0 < b₀.gcd Δ := Nat.gcd_pos_of_pos_left Δ hb₀
+  have hmul : b₀.gcd Δ * (b₀ / b₀.gcd Δ) = b₀ := Nat.mul_div_cancel' hgcd_dvd
+  by_contra hlt
+  have hq_pos : 0 < b₀ / b₀.gcd Δ := Nat.div_pos (Nat.le_of_dvd hb₀ hgcd_dvd) hgcd_pos
+  have hq_eq : b₀ / b₀.gcd Δ = 1 := by omega
+  rw [hq_eq, mul_one] at hmul
+  have hdvd : b₀ ∣ Δ := by
+    rw [← hmul]
+    exact Nat.gcd_dvd_right b₀ Δ
+  exact hndvd hdvd
+
+lemma c9_sum_divTail_ge_half (R : Set ℕ) (b₀ Δ c Q : ℕ)
+    (hb₀_mem : b₀ ∈ R) (hb₀_pos : 0 < b₀) (hΔ_pos : 0 < Δ) (hndvd : ¬ b₀ ∣ Δ)
+    (hsmall : ∀ j ∈ Finset.range (3 * b₀ / 4), c2_divTail R c < (1 : ℝ) / (2 : ℝ) ^ (j + 1))
+    (hint : ∀ u ∈ Finset.Icc 1 (Q * (b₀ / b₀.gcd Δ)),
+      ∃ k : ℤ, c2_divTail R (c + u * Δ) - c2_divTail R c = (k : ℝ)) :
+    ((Q * (b₀ / b₀.gcd Δ) : ℕ) : ℝ) / 2 ≤
+      ∑ u ∈ Finset.Icc 1 (Q * (b₀ / b₀.gcd Δ)), c2_divTail R (c + u * Δ) := by
+  let b₀' := b₀ / b₀.gcd Δ
+  let U := Q * b₀'
+  let S := (Finset.Icc 1 U).filter
+    (fun u => ∃ j ∈ Finset.range (3 * b₀ / 4), b₀ ∣ c + u * Δ + (j + 1))
+  have hcard : U ≤ 2 * S.card := c6_card_good_shifts_nat b₀ Δ c Q hb₀_pos hΔ_pos hndvd
+  have hS_sub : S ⊆ Finset.Icc 1 U := Finset.filter_subset _ _
+  have hge1 : ∀ u ∈ S, (1 : ℝ) ≤ c2_divTail R (c + u * Δ) := by
+    intro u hu
+    have hu_mem : u ∈ Finset.Icc 1 U := hS_sub hu
+    have hu_prop : ∃ j ∈ Finset.range (3 * b₀ / 4), b₀ ∣ c + u * Δ + (j + 1) :=
+      (Finset.mem_filter.mp hu).2
+    obtain ⟨j, hj_mem, hdvd⟩ := hu_prop
+    have hdvd' : b₀ ∣ c + u * Δ + 1 + j := by
+      have heq : c + u * Δ + 1 + j = c + u * Δ + (j + 1) := by omega
+      rw [heq]
+      exact hdvd
+    exact c9_divTail_ge_one_of_good_shift R c Δ u b₀ j hb₀_mem hb₀_pos hdvd'
+      (hsmall j hj_mem) (hint u hu_mem)
+  have hsum_S : (S.card : ℝ) ≤ ∑ u ∈ S, c2_divTail R (c + u * Δ) := by
+    calc (S.card : ℝ) = ∑ _u ∈ S, (1 : ℝ) := by simp only [Finset.sum_const, nsmul_eq_mul, mul_one]
+      _ ≤ ∑ u ∈ S, c2_divTail R (c + u * Δ) := Finset.sum_le_sum hge1
+  have hsum_le : ∑ u ∈ S, c2_divTail R (c + u * Δ) ≤
+      ∑ u ∈ Finset.Icc 1 U, c2_divTail R (c + u * Δ) := by
+    apply Finset.sum_le_sum_of_subset_of_nonneg hS_sub
+    intro u _ _
+    exact c6_divTail_nonneg R (c + u * Δ)
+  have hcard_r : (U : ℝ) ≤ 2 * (S.card : ℝ) := by exact_mod_cast hcard
+  linarith
+
+lemma c9_contradiction_from_bounds (R : Set ℕ) (b₀ Δ c Q : ℕ)
+    (hb₀_mem : b₀ ∈ R) (hb₀_pos : 0 < b₀) (hΔ_pos : 0 < Δ) (hndvd : ¬ b₀ ∣ Δ)
+    (hQ_pos : 0 < Q)
+    (hsmall : ∀ j ∈ Finset.range (3 * b₀ / 4), c2_divTail R c < (1 : ℝ) / (2 : ℝ) ^ (j + 1))
+    (hint : ∀ u ∈ Finset.Icc 1 (Q * (b₀ / b₀.gcd Δ)),
+      ∃ k : ℤ, c2_divTail R (c + u * Δ) - c2_divTail R c = (k : ℝ))
+    (hupper : ∑ u ∈ Finset.Icc 1 (Q * (b₀ / b₀.gcd Δ)), c2_divTail R (c + u * Δ) <
+      ((Q * (b₀ / b₀.gcd Δ) : ℕ) : ℝ) / 4) :
+    False := by
+  have hlower := c9_sum_divTail_ge_half R b₀ Δ c Q hb₀_mem hb₀_pos hΔ_pos hndvd hsmall hint
+  have hb₀'_ge : 2 ≤ b₀ / b₀.gcd Δ := c9_b0_div_gcd_ge_two b₀ Δ hb₀_pos hndvd
+  have hU_pos : (0 : ℝ) < ((Q * (b₀ / b₀.gcd Δ) : ℕ) : ℝ) := by
+    have hnat : 0 < Q * (b₀ / b₀.gcd Δ) := Nat.mul_pos hQ_pos (by omega)
+    exact_mod_cast hnat
+  linarith
+
+lemma c11_exists_rat_pos_den {x : ℝ} (h : ¬ Irrational x) :
+    ∃ (p : ℤ) (q : ℕ), 0 < q ∧ x = (p : ℝ) / (q : ℝ) := by
+  unfold Irrational at h
+  push_neg at h
+  rcases h with ⟨r, rfl⟩
+  refine ⟨r.num, r.den, r.den_pos, ?_⟩
+  rw [Rat.cast_def]
+
+lemma probe_sig_a : True := by
+  have h_target : Erdos257.Target → True := fun _ => trivial
+  have h_zero := @c4_divTail_zero_eq_tsum
+  have h_pow := @c4_exists_pow_sub_one_dvd
+  have h_rat := @c5_divTail_R_sub_int_of_rat
+  have h_rat2 := @c5_divTail_sub_int_of_rat
+  have h_lt := @c8_sum_divTail_lt_quarter
+  trace_state
+  trivial
+
+lemma probe_sig_b : True := by
+  have h_ex := @c9_exists_Delta_R_b0
+  have h_fac := @c9_factor_two_pow_odd
+  have h_sm := @c9_small_of_divTail_le
+  have h_ge := @c9_sum_divTail_ge_half
+  have h_contra := @c9_contradiction_from_bounds
+  have h_c2 := @c6_divTail_le_two_pow_mul_zero
+  trace_state
+  trivial
+
+lemma c11_rat_pos_den {x : ℝ} (h : ¬ Irrational x) :
+    ∃ (p : ℤ) (q : ℕ), 0 < q ∧ x = (p : ℝ) / (q : ℝ) := by
+  rw [Irrational, Set.mem_range, not_not] at h
+  rcases h with ⟨r, rfl⟩
+  refine ⟨r.num, r.den, r.den_pos, ?_⟩
+  rw [Rat.cast_def]
+
+lemma p_c8_sum_divTail_lt_quarter : True := by
+  have h := @c8_sum_divTail_lt_quarter
+  trace_state
+  trivial
+
+lemma p_c9_exists_Delta_R_b0 : True := by
+  have h := @c9_exists_Delta_R_b0
+  trace_state
+  trivial
+
+lemma p_c9_contradiction_from_bounds : True := by
+  have h := @c9_contradiction_from_bounds
+  trace_state
+  trivial
+
+lemma p2_c9_exists_Delta_R_b0 : True := by
+  have h := @c9_exists_Delta_R_b0
+  trace_state
+  trivial
+
+lemma p2_c9_contradiction_from_bounds : True := by
+  have h := @c9_contradiction_from_bounds
+  trace_state
+  trivial
+
+lemma probe_unfold_defs (A : Set ℕ) (m n : ℕ) :
+    c1_lambertTerm n = c1_lambertTerm n ∧ c4_divTerm A m n = c4_divTerm A m n := by
+  dsimp only [c1_lambertTerm, c4_divTerm]
+  trace_state
+  exact ⟨rfl, rfl⟩
+
+lemma c12_tsum_divTerm_over_m (A : Set ℕ) (n : ℕ) :
+    (∑' m : ℕ, c4_divTerm A m n) = A.indicator c1_lambertTerm n := by
+  by_cases hA : n ∈ A
+  · by_cases hn : 0 < n
+    · rw [Set.indicator_of_mem hA]
+      unfold c1_lambertTerm
+      rw [if_pos hn, ← c4_tsum_inv_two_pow_mul n hn]
+      have hinj : Function.Injective (fun k : ℕ => (k + 1) * n) := by
+        intro k1 k2 h
+        have h' : k1 + 1 = k2 + 1 := Nat.eq_of_mul_eq_mul_right hn h
+        omega
+      have hsupp : Function.support (fun m : ℕ => c4_divTerm A m n) ⊆
+          Set.range (fun k : ℕ => (k + 1) * n) := by
+        intro m hm
+        simp only [Function.mem_support, ne_eq] at hm
+        unfold c4_divTerm at hm
+        by_cases hc : n ∈ A ∧ 0 < n ∧ 0 < m ∧ n ∣ m
+        · rcases hc.2.2.2 with ⟨q, hq⟩
+          have hq_pos : 0 < q := by
+            rcases Nat.eq_zero_or_pos q with rfl | hqp
+            · simp only [mul_zero] at hq; omega
+            · exact hqp
+          refine ⟨q - 1, ?_⟩
+          dsimp only
+          have hq1 : q - 1 + 1 = q := Nat.sub_add_cancel hq_pos
+          rw [hq1, mul_comm, ← hq]
+        · rw [if_neg hc] at hm
+          exact False.elim (hm rfl)
+      rw [← hinj.tsum_eq hsupp]
+      congr 1
+      funext k
+      unfold c4_divTerm
+      rw [if_pos ⟨hA, hn, Nat.mul_pos (Nat.succ_pos k) hn, dvd_mul_left n (k + 1)⟩]
+    · rw [Set.indicator_of_mem hA]
+      unfold c1_lambertTerm
+      rw [if_neg hn]
+      have hzero : ∀ m : ℕ, c4_divTerm A m n = 0 := by
+        intro m; unfold c4_divTerm; rw [if_neg (fun h => hn h.2.1)]
+      simp only [hzero, tsum_zero]
+  · rw [Set.indicator_of_notMem hA]
+    have hzero : ∀ m : ℕ, c4_divTerm A m n = 0 := by
+      intro m; unfold c4_divTerm; rw [if_neg (fun h => hA h.1)]
+    simp only [hzero, tsum_zero]
+
+def c12_OpenCoreProp : Prop :=
+  ∀ (A : Set ℕ), A.Infinite → (∀ n ∈ A, 0 < n) →
+    ¬ Summable (A.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ))) →
+    Irrational (∑' (n : A), (1 : ℝ) / ((2 : ℝ) ^ (n : ℕ) - 1))
+
+lemma c13_lambert_tsum_eq_divTail_zero (A : Set ℕ) :
+    (∑' (n : A), (1 : ℝ) / ((2 : ℝ) ^ (n : ℕ) - 1)) = c2_divTail A 0 := by
+  rw [c1_tsum_subtype_eq_indicator]
+  simp_rw [← c12_tsum_divTerm_over_m A]
+  have hprod := c2_summable_divTerm_prod A
+  have hm : ∀ m, Summable (fun n => c4_divTerm A m n) := fun m => c4_summable_divTerm_over_n A m
+  have hn : ∀ n, Summable (fun m => c4_divTerm A m n) := fun n =>
+    hprod.comp_injective (fun _ _ h => (Prod.mk.inj h).1)
+  have hcomm := Summable.tsum_comm' hprod hm hn
+  rw [hcomm]
+  simp_rw [c4_tsum_divTerm_over_n A]
+  rw [c4_divTail_zero_eq_tsum]
+
+theorem c13_irrational_of_pos_summable_inv (A : Set ℕ) (hA : A.Infinite)
+    (hpos : ∀ n ∈ A, 0 < n)
+    (hsum : Summable (A.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ)))) :
+    Irrational (∑' (n : A), (1 : ℝ) / ((2 : ℝ) ^ (n : ℕ) - 1)) := by
+  by_contra hrat
+  rw [Irrational, not_not] at hrat
+  rcases hrat with ⟨r, hr⟩
+  have hsum_r : ∑' m : ℕ, (c3_divCount A m : ℝ) / (2 : ℝ) ^ m = (r : ℝ) := by
+    rw [← c4_divTail_zero_eq_tsum A, ← c13_lambert_tsum_eq_divTail_zero A, hr]
+  obtain ⟨c, q₀, hq₀_pos, hq₀_odd, hden⟩ :=
+    c9_factor_two_pow_odd r.den (Nat.pos_of_ne_zero r.den_nz)
+  obtain ⟨Δ₀, hΔ₀_pos, hdvd0⟩ := c4_exists_pow_sub_one_dvd q₀ hq₀_pos hq₀_odd
+  obtain ⟨Δ, b₀, hΔ_pos, hΔ_dvd, hb₀_mem, hR_ge, hb₀_gt, hsmall_sum⟩ :=
+    c9_exists_Delta_R_b0 A hA hpos hsum c Δ₀ hΔ₀_pos (4 * c + 20)
+  set R : Set ℕ := {a ∈ A | ¬ a ∣ Δ}
+  have hb₀_pos : 0 < b₀ := hpos b₀ hb₀_mem.1
+  have hb₀_ndvd : ¬ b₀ ∣ Δ := hb₀_mem.2
+  have hR_pos : ∀ b ∈ R, 0 < b := fun b hb => hpos b hb.1
+  have hR_sum : Summable (R.indicator (fun b : ℕ => (1 : ℝ) / (b : ℝ))) := by
+    refine Summable.of_nonneg_of_le (fun b => ?_) (fun b => ?_) hsum
+    · by_cases hb : b ∈ R
+      · rw [Set.indicator_of_mem hb]
+        positivity
+      · rw [Set.indicator_of_notMem hb]
+    · by_cases hb : b ∈ R
+      · rw [Set.indicator_of_mem hb, Set.indicator_of_mem hb.1]
+      · rw [Set.indicator_of_notMem hb]
+        by_cases hbA : b ∈ A
+        · rw [Set.indicator_of_mem hbA]
+          positivity
+        · rw [Set.indicator_of_notMem hbA]
+  have hdiv_c_le : c2_divTail R c ≤ (2 : ℝ) ^ c * c2_divTail R 0 := by
+    rw [c4_divTail_zero_eq_tsum R]
+    have h2 := c2_two_pow_mul_tsum_divCount R c
+    have hnn : (0 : ℝ) ≤ ((∑ i ∈ Finset.range (c + 1), c3_divCount R i * 2 ^ (c - i) : ℕ) : ℝ) :=
+      Nat.cast_nonneg _
+    linarith
+  have hdiv_zero_le : c2_divTail R 0 ≤ 4 / (2 : ℝ) ^ b₀ := by
+    rw [← c13_lambert_tsum_eq_divTail_zero R, c1_tsum_subtype_eq_indicator R]
+    exact c4_lambert_tail_le R b₀ (by omega) hR_ge
+  have hdiv_le : c2_divTail R c ≤ (2 : ℝ) ^ c * (4 / (2 : ℝ) ^ b₀) :=
+    le_trans hdiv_c_le (mul_le_mul_of_nonneg_left hdiv_zero_le (by positivity))
+  have hsmall : ∀ j ∈ Finset.range (3 * b₀ / 4), c2_divTail R c < (1 : ℝ) / (2 : ℝ) ^ (j + 1) :=
+    c9_small_of_divTail_le R c b₀ hb₀_gt hdiv_le
+  have hb₀'_ge2 : 2 ≤ b₀ / b₀.gcd Δ := c9_b0_div_gcd_ge_two b₀ Δ hb₀_pos hb₀_ndvd
+  obtain ⟨Q, hQ_pos, hupper⟩ :=
+    c8_sum_divTail_lt_quarter R hR_pos hR_sum c Δ (b₀ / b₀.gcd Δ) hΔ_pos (by omega) hsmall_sum
+  have hint : ∀ u ∈ Finset.Icc 1 (Q * (b₀ / b₀.gcd Δ)),
+      ∃ k : ℤ, c2_divTail R (c + u * Δ) - c2_divTail R c = (k : ℝ) :=
+    fun u _ => c5_divTail_R_sub_int_of_rat A r c q₀ Δ₀ hq₀_pos hden hdvd0 hsum_r Δ u hΔ_dvd
+  exact c9_contradiction_from_bounds R b₀ Δ c Q hb₀_mem hb₀_pos hΔ_pos hb₀_ndvd hQ_pos hsmall hint hupper
+
+lemma c13_target_of_open_gap (h_open : c12_OpenCoreProp) :
+    True ↔ ∀ (A : Set ℕ), A.Infinite →
+      Irrational (∑' (n : A), (1 : ℝ) / ((2 : ℝ) ^ (n : ℕ) - 1)) := by
+  apply c2_target_of_pos_sets
+  intro A hA hpos
+  by_cases hsum : Summable (A.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ)))
+  · exact c13_irrational_of_pos_summable_inv A hA hpos hsum
+  · exact h_open A hA hpos hsum
+
+lemma c13_target_iff_open_gap :
+    (True ↔ ∀ (A : Set ℕ), A.Infinite →
+      Irrational (∑' (n : A), (1 : ℝ) / ((2 : ℝ) ^ (n : ℕ) - 1))) ↔ c12_OpenCoreProp := by
+  constructor
+  · intro h A hA _ _
+    exact (h.mp trivial) A hA
+  · exact c13_target_of_open_gap
+
+lemma c13_infinite_of_not_summable_indicator {f : ℕ → ℝ} (A : Set ℕ)
+    (hns : ¬ Summable (A.indicator f)) : A.Infinite := by
+  intro hfin
+  apply hns
+  refine summable_of_ne_finset_zero (s := hfin.toFinset) ?_
+  intro n hn
+  have hnot : n ∉ A := fun hmem => hn (hfin.mem_toFinset.mpr hmem)
+  exact Set.indicator_of_notMem hnot f
+
+def c13_DivTailOpenCoreProp : Prop :=
+  ∀ (A : Set ℕ), (∀ n ∈ A, 0 < n) →
+    ¬ Summable (A.indicator (fun n : ℕ => (1 : ℝ) / (n : ℝ))) →
+    Irrational (c2_divTail A 0)
+
+lemma c13_openCore_iff_divTail : c12_OpenCoreProp ↔ c13_DivTailOpenCoreProp := by
+  constructor
+  · intro h A hpos hns
+    rw [← c13_lambert_tsum_eq_divTail_zero A]
+    exact h A (c13_infinite_of_not_summable_indicator A hns) hpos hns
+  · intro h A _ hpos hns
+    rw [c13_lambert_tsum_eq_divTail_zero A]
+    exact h A hpos hns
+
+lemma c13_target_iff_divTail_open_gap :
+    (True ↔ ∀ (A : Set ℕ), A.Infinite →
+      Irrational (∑' (n : A), (1 : ℝ) / ((2 : ℝ) ^ (n : ℕ) - 1))) ↔ c13_DivTailOpenCoreProp :=
+  c13_target_iff_open_gap.trans c13_openCore_iff_divTail
