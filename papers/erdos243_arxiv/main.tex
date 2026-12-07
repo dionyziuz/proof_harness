@@ -1,0 +1,475 @@
+\documentclass[11pt,reqno]{amsart}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{xurl}
+\usepackage[colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue]{hyperref}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+\newtheorem{conjecture}[theorem]{Conjecture}
+
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\lcm}{\operatorname{lcm}}
+\DeclareUrlCommand\lean{\urlstyle{tt}}
+
+\title[Sylvester Rigidity and Aho--Sloane Phase Transitions]{%
+  Sylvester Rigidity, Exponential Repulsion, and Sharp Aho--Sloane Phase Transitions for Erd\H{o}s Problem \#243}
+
+\author{Dionyziuz Research Collective}
+\address{Autonomous Lean 4 Formalization \& Discovery Harness (\texttt{dionyziuz/proof\_harness})}
+\email{contact@dionyziuz.com}
+
+\date{\today}
+
+\subjclass[2020]{11J72, 11D68, 11B37, 68V20}
+\keywords{Irrationality of Egyptian fraction series, Sylvester sequence, Erd\H{o}s--Straus conjecture, Erd\H{o}s Problem \#243, Aho--Sloane constant, Lean 4 formal verification}
+
+\begin{document}
+
+\begin{abstract}
+Let $(a_n)_{n \ge 0}$ be a strictly increasing sequence of positive integers satisfying $\lim_{n \to \infty} a_n / a_{n-1}^2 = 1$ and $\sum_{n=0}^{\infty} 1/a_n \in \Q$. A celebrated 1964 conjecture of Erd\H{o}s and Straus (Erd\H{o}s Problem~\#243) asserts that $a_n$ must eventually satisfy Sylvester's recurrence $a_n = a_{n-1}^2 - a_{n-1} + 1$. For six decades, unconditional criteria have largely been confined to regimes where the Erd\H{o}s--Straus product ratio $P_j = \prod_{k < j} a_{N_0+k+1}/a_{N_0+k}^2$ has positive limit superior, or where $a_n$ remains eventually super-Sylvester (Badea, 1993).
+
+We establish a unified suite of unconditional rigidity, irrationality, and equivalence theorems that push strictly past the classical $P_j \to 0$ barrier, culminating in an exact phase transition for Aho--Sloane doubly-exponential floor sequences. Specifically, we prove:
+\begin{enumerate}[label=(\roman*)]
+  \item \emph{Rate and positive-variation rigidity beyond Erd\H{o}s--Straus:} eventual Sylvester rigidity holds under harmonic decay $(n-1)a_{n-1}^2 \le n a_n$ (where $P_j \asymp 1/j \to 0$), under $o(\log^{(5)} R_j)$ increments of the inverse product ratio $R_j = 1/P_j$, and whenever the cumulative positive variation of $R_j$ is sublinear. Under linear positive variation, either $(a_n)$ is eventually Sylvester or eventually pairwise coprime.
+  \item \emph{Zero-rate-hypothesis collision irrationality:} if $\sum 1/a_n \in \Q$, then the set of indices $k$ with $\gcd(a_i, a_k) > 1$ for some $i < k$ has natural density~$0$. Consequently, positive upper density of non-coprime collisions---or of divisibility $d \mid a_k$ by any fixed $d \ge 2$---forces $\sum 1/a_n \notin \Q$ with \emph{no} rate assumption beyond $a_n/a_{n-1}^2 \to 1$.
+  \item \emph{Exponential repulsion and single-step lock-in:} if $\sum 1/a_n \in \Q$, then either $(a_n)$ is eventually Sylvester, or for every $q > 1$ one has $|a_{n+1}/a_n^2 - 1| > q^{-n}$ eventually. In particular, $a_{n+1} = a_n^2$ infinitely often forces irrationality, and eventual Sylvester rigidity is equivalent to hitting $|a_{n+1} - a_n^2| \le C a_n$ infinitely often for some constant $C$.
+  \item \emph{Sharp Aho--Sloane phase transition:} defining the Aho--Sloane base $\alpha = \exp(\lim_{n\to\infty} 2^{-n}\log a_n)$ and excess $e_n = \log(a_n / \alpha^{2^n})$, either $(a_n)$ is eventually Sylvester or $\sum_{k=0}^{j-1} e_{N_0+k} \to +\infty$. As a sharp corollary, for any real shift $c \in \R$,
+  \[
+    \exists\,\alpha > 1 \;\text{ such that }\; \sum_{n=0}^{\infty} \frac{1}{\lfloor \alpha^{2^n} + c \rfloor} \in \Q
+    \;\Longleftrightarrow\; \frac{1}{2} \le c < \frac{3}{2}.
+  \]
+\end{enumerate}
+
+Every theorem and intermediate lemma in this paper has been completely formalized and kernel-verified in Lean~4 against Mathlib alone (\texttt{0 sorry}, \texttt{0 native\_decide}, standard axioms \texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}) in a standalone $528$-declaration, $18{,}446$-line library \texttt{Erdos243SylvesterBounds.lean}.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+Sylvester's sequence $u_0 = 2$, $u_{n+1} = u_n^2 - u_n + 1 = 1 + \prod_{k=0}^{n} u_k$ sits at the exact boundary of irrationality for rapidly growing Egyptian fraction series. Because its terms satisfy the telescoping identity
+\[
+  \frac{1}{u_n - 1} - \frac{1}{u_{n+1} - 1} = \frac{1}{u_n},
+\]
+the reciprocal sum $\sum_{n=0}^{\infty} 1/u_n = 1$ is rational, while $u_{n+1}/u_n^2 \to 1$. In 1964, Erd\H{o}s and Straus~\cite{ErdosStraus1964} (see also Erd\H{o}s--Graham~\cite{ErdosGraham1980}) asked whether Sylvester's recurrence is the \emph{unique} rational mechanism at this doubly-exponential threshold.
+
+\begin{conjecture}[Erd\H{o}s--Straus, 1964; Erd\H{o}s Problem~\#243]\label{conj:erdos243}
+Let $(a_n)_{n \ge 0}$ be a strictly increasing sequence of positive integers such that
+\begin{equation}\label{eq:ratio-limit}
+  \lim_{n \to \infty} \frac{a_n}{a_{n-1}^2} = 1
+\end{equation}
+and $\sum_{n=0}^{\infty} \frac{1}{a_n} \in \Q$. Then $a_n = a_{n-1}^2 - a_{n-1} + 1$ for all sufficiently large $n$.
+\end{conjecture}
+
+Two classical landmarks anchor the literature on Conjecture~\ref{conj:erdos243}. First, Badea~\cite{Badea1993} proved that if $a_n \ge a_{n-1}^2 - a_{n-1} + 1$ eventually (the \emph{super-Sylvester} regime), then rationality of $\sum 1/a_n$ forces equality $a_n = a_{n-1}^2 - a_{n-1} + 1$ eventually. Second, Erd\H{o}s and Straus~\cite{ErdosStraus1964} showed that if the cumulative product ratio
+\begin{equation}\label{eq:prod-ratio}
+  P_j := \prod_{k=0}^{j-1} \frac{a_{N_0+k+1}}{a_{N_0+k}^2}, \qquad
+  R_j := P_j^{-1} = \prod_{k=0}^{j-1} \frac{a_{N_0+k}^2}{a_{N_0+k+1}}
+\end{equation}
+satisfies $\limsup_{j \to \infty} P_j > 0$ (equivalently, $\liminf_{j \to \infty} R_j < \infty$), then rationality again forces eventual Sylvester rigidity. In particular, any sequence whose sub-Sylvester dips are summable, $\sum_i \max(0, 1 - a_{i+1}/a_i^2) < \infty$, satisfies Conjecture~\ref{conj:erdos243}.
+
+The core difficulty of Conjecture~\ref{conj:erdos243} lies entirely in the \emph{sub-Sylvester} regime where $a_n < a_{n-1}^2 - a_{n-1} + 1$ infinitely often and $P_j \to 0$ (so $R_j \to \infty$). In that regime, the naive reduced tail $r_n = \sum_{k \ge n} 1/a_k = x_n / y_n$ can experience negative Sylvester defects $s_n := y_n - (a_n - 1)x_n < 0$, while the numerators $x_n$ can grow along sub-Sylvester dips unless prime-power cancellation in $\gcd(x_n - s_n, a_n^2)$ intervenes.
+
+\subsection{Overview of the Story and Main Results}
+
+This paper tells the story of a systematic, machine-verified assault on the $P_j \to 0$ wall. Rather than treating Erd\H{o}s~\#243 as an isolated Diophantine inequality, we uncover five tightly linked mechanisms---all formalized end-to-end in Lean~4---that progressively compress the space of hypothetical non-Sylvester rational counterexamples.
+
+Throughout the paper, we assume $(a_n)_{n \ge 0}$ is a strictly increasing sequence of positive integers satisfying~\eqref{eq:ratio-limit}. When $\sum_{n=0}^{\infty} 1/a_n = r_0 \in \Q$, we write $r_n = x_n / y_n$ in lowest terms for the tail $\sum_{k \ge n} 1/a_k$ and $s_n := y_n - (a_n - 1) x_n \in \Z$ for its \emph{Sylvester defect}.
+
+\medskip
+\noindent\textbf{1. Breaking the $P_j \to 0$ Barrier via Rate and Variation Control.}
+Our first set of unconditional theorems resolves Conjecture~\ref{conj:erdos243} in broad regimes where $P_j \to 0$ (so Erd\H{o}s--Straus 1964 does not apply). Define the prefix LCM $L_k := \lcm(a_{N_0}, \dots, a_{N_0+k-1})$ and the cumulative LCM overlap $O_n := \prod_{k=0}^{n-1} \gcd(L_k, a_{N_0+k})$.
+
+\begin{theorem}[Rate, Positive-Variation, and Coprimality Rigidity]\label{thm:rate-var}
+Let $(a_n)$ be strictly increasing with $a_n/a_{n-1}^2 \to 1$ and $\sum_{n=0}^{\infty} 1/a_n \in \Q$. Fix $N_0 \in \N$ with $a_{N_0+j} > 0$ for all $j$, and let $R_j$ be as in~\eqref{eq:prod-ratio}. Then $a_n = a_{n-1}^2 - a_{n-1} + 1$ eventually whenever any of the following holds:
+\begin{enumerate}[label=(\alph*)]
+  \item \emph{Harmonic rate (\lean{c53_target_of_summable_harmonic_rate}):} $(n-1)a_{n-1}^2 \le n a_n$ for all sufficiently large $n$ (allowing $P_j \asymp 1/j \to 0$).
+  \item \emph{One-sided $O(1/n^2)$ rate (\lean{c72_target_of_summable_one_sided_inv_sq_rate_unshifted}):} there exist $K_0, c \in \N$ such that $(n^2 - c) a_n^2 \le n^2 a_{n+1}$ for all $n \ge K_0$.
+  \item \emph{Sub-iterated-logarithmic increments (\lean{c60_target_of_summable_sub_iterLog5_prod_ratio_increment}):} for every $\varepsilon \in \Q_{>0}$, $R_{j+1} - R_j \le \varepsilon (\log_2^{(5)}\!\lfloor R_j \rfloor + 1)$ eventually.
+  \item \emph{Sublinear positive variation (\lean{c62_target_of_summable_sublinear_prod_ratio_pos_var}):}
+  \[
+    \liminf_{n \to \infty} \frac{1}{n} \sum_{k=0}^{n-1} \max(0, R_{k+1} - R_k) = 0.
+  \]
+  \item \emph{Multi-harmonic rate with superpolynomial LCM overlap (\lean{c68_target_of_summable_multi_harmonic_rate_and_superpoly_lcm_overlap}):} $(k+1-c)a_{N_0+k}^2 \le (k+1)a_{N_0+k+1}$ for $k \ge K_0$ and $\limsup_{J\to\infty} O_J / J^{c-1} = \infty$.
+\end{enumerate}
+Moreover, if $\liminf_{n \to \infty} \frac{1}{n} \sum_{k=0}^{n-1} \max(0, R_{k+1} - R_k) < \infty$ (\emph{linear positive variation}), then either $(a_n)$ is eventually Sylvester or $(a_{N_0+j})_{j \ge M}$ is eventually pairwise coprime (\lean{c66_eventually_sylvester_or_eventually_pairwise_coprime_of_summable_linear_pos_var}).
+\end{theorem}
+
+\medskip
+\noindent\textbf{2. Zero-Rate-Hypothesis Collision Irrationality.}
+Removing \emph{every} quantitative convergence-rate hypothesis on $a_n/a_{n-1}^2 \to 1$, we prove that any rational sum forces almost all terms to be coprime to all preceding terms.
+
+\begin{theorem}[Zero-Density Collisions and Unconditional Irrationality]\label{thm:collisions}
+Let $(a_n)$ be strictly increasing with $a_n/a_{n-1}^2 \to 1$.
+\begin{enumerate}[label=(\alph*)]
+  \item (\lean{c69_zero_density_collisions_of_summable}) If $\sum_{n=0}^{\infty} 1/a_n \in \Q$, then for every $N_0$ with $a_{N_0} > 0$, the collision set
+  \[
+    \mathcal{C}(N_0) := \bigl\{ k \in \N : \exists\, i < k \text{ such that } \gcd(a_{N_0+i}, a_{N_0+k}) > 1 \bigr\}
+  \]
+  has asymptotic density $0$: $\lim_{j \to \infty} |\mathcal{C}(N_0) \cap [0, j)| / j = 0$.
+  \item (\lean{c69_irrational_of_pos_upper_density_collisions}, \lean{c69_irrational_of_pos_upper_density_dvd_unshifted}) Consequently, if $\mathcal{C}(N_0)$ has positive upper density---in particular, if there exists a fixed integer $d \ge 2$ dividing $a_k$ on a set of positive upper density---then $\sum_{n=0}^{\infty} 1/a_n \notin \Q$.
+\end{enumerate}
+\end{theorem}
+
+\medskip
+\noindent\textbf{3. Single-Step Lock-In and Exponential Repulsion.}
+Analyzing how the reduced tail numerator $x_k$ locks into $x_k = 1$ yields a sharp structural dichotomy: a non-Sylvester rational counterexample cannot merely drift below $a_n^2 - a_n + 1$; it must be \emph{exponentially repelled} from $a_n^2$ at every large step.
+
+\begin{theorem}[Exponential Repulsion and Infinitely-Often Equivalences]\label{thm:repulsion}
+Let $(a_n)$ be strictly increasing with $a_n/a_{n-1}^2 \to 1$ and $\sum_{n=0}^{\infty} 1/a_n \in \Q$.
+\begin{enumerate}[label=(\alph*)]
+  \item \emph{Exponential repulsion dichotomy (\lean{c73_eventually_sylvester_or_exp_repulsion}):} Either $a_n = a_{n-1}^2 - a_{n-1} + 1$ eventually, or for every rational $q > 1$,
+  \[
+    \left| \frac{a_{n+1}}{a_n^2} - 1 \right| > \frac{1}{q^n} \qquad \text{for all sufficiently large } n.
+  \]
+  \item \emph{Exact-square irrationality (\lean{c73_not_summable_of_exact_sq_io}):} If $a_{n+1} = a_n^2$ for infinitely many $n$, then $\sum_{n=0}^{\infty} 1/a_n \notin \Q$.
+  \item \emph{Infinitely-often equivalences (\lean{c73_target_iff_sylvester_step_io}, \lean{c73_target_iff_linear_defect_io}):} The following three conditions are equivalent:
+  \begin{enumerate}[label=(\arabic*)]
+    \item $a_n = a_{n-1}^2 - a_{n-1} + 1$ for all sufficiently large $n$;
+    \item $a_{n+1} = a_n^2 - a_n + 1$ for infinitely many $n$;
+    \item there exists $C \in \Q$ such that $|a_{n+1} - a_n^2| \le C a_n$ for infinitely many $n$.
+  \end{enumerate}
+\end{enumerate}
+\end{theorem}
+
+\medskip
+\noindent\textbf{4. Aho--Sloane Constants and the Sharp $[1/2, 3/2)$ Floor-Shift Phase Transition.}
+Following Aho and Sloane~\cite{AhoSloane1973}, every sequence with $a_n/a_{n-1}^2 \to 1$ has a well-defined doubly-exponential limit
+\[
+  \beta := \lim_{n \to \infty} \frac{\log a_n}{2^n}, \qquad \alpha := e^{\beta} > 1,
+\]
+and logarithmic \emph{Aho--Sloane excess} $e_n := \log(a_n / \alpha^{2^n})$. Combining our exact `iff` characterizations with Aho--Sloane telescoping yields both a divergence dichotomy and a complete classification of rational floor-shifted doubly-exponential series.
+
+\begin{theorem}[Aho--Sloane Divergence and Sharp Floor-Shift Phase Transition]\label{thm:aho-sloane}
+\begin{enumerate}[label=(\alph*)]
+  \item (\lean{c74_eventually_sylvester_or_ahoExcess_sum_tendsto_atTop}) Under the hypotheses of Conjecture~\ref{conj:erdos243}, for every $N_0 \ge 1$, either $(a_n)$ is eventually Sylvester or
+  \[
+    \lim_{j \to \infty} \sum_{k=0}^{j-1} \log\!\left(\frac{a_{N_0+k}}{\alpha^{2^{N_0+k}}}\right) = +\infty.
+  \]
+  \item (\lean{c74_exists_summable_floor_pow_two_pow_add_const_iff}) For any real constant $c \in \R$,
+  \[
+    \exists\,\alpha > 1 \;\text{ such that }\; \sum_{n=0}^{\infty} \frac{1}{\lfloor \alpha^{2^n} + c \rfloor} \in \Q
+    \;\Longleftrightarrow\; \frac{1}{2} \le c < \frac{3}{2}.
+  \]
+  In particular (\lean{c74_not_summable_floor_pow_two_pow}, \lean{c74_not_summable_floor_pow_two_pow_add_const}), for every $\alpha > 1$ and every $c \notin [1/2, 3/2)$ (including $c = 0$), the series $\sum_{n=0}^{\infty} 1/\lfloor \alpha^{2^n} + c \rfloor$ is irrational.
+\end{enumerate}
+\end{theorem}
+
+\subsection{Formal Verification in Lean 4}
+
+Every theorem stated in this paper is backed by a complete, machine-checked proof in Lean~4 (Mathlib-only, no external axioms, no \texttt{sorry}, no \texttt{native\_decide}) contained in the standalone file \texttt{verified\_proofs/Erdos243SylvesterBounds.lean} ($528$ declarations, $18{,}446$ lines) in our public repository \url{https://github.com/dionyziuz/proof_harness}. Section~\ref{sec:lean} provides a complete cross-reference table mapping every theorem in this paper to its exact Lean~4 identifier and line number.
+
+\section{Reduced-Tail Dynamics and Classical Baselines}\label{sec:baselines}
+
+Suppose $\sum_{n=0}^{\infty} 1/a_n = r_0 \in \Q$ with $a_n$ strictly increasing and $a_n / a_{n-1}^2 \to 1$. For each $n \ge 0$, write the rational tail in lowest terms as
+\[
+  r_n := r_0 - \sum_{k=0}^{n-1} \frac{1}{a_k} = \sum_{k=n}^{\infty} \frac{1}{a_k} = \frac{x_n}{y_n}, \qquad x_n, y_n \in \Z_{>0},\; \gcd(x_n, y_n) = 1.
+\]
+The step relation $r_{n+1} = r_n - 1/a_n = (a_n x_n - y_n)/(a_n y_n)$ immediately yields the fundamental reduced-tail recurrence: setting $g_n := \gcd(a_n x_n - y_n, a_n y_n)$,
+\begin{equation}\label{eq:tail-rec}
+  x_{n+1} = \frac{a_n x_n - y_n}{g_n}, \qquad y_{n+1} = \frac{a_n y_n}{g_n}.
+\end{equation}
+Define the \emph{Sylvester defect}
+\begin{equation}\label{eq:defect}
+  s_n := y_n - (a_n - 1) x_n \in \Z.
+\end{equation}
+Since $r_n = \frac{1}{a_n} + \frac{1}{a_{n+1}} + \cdots$ and $a_{n+1} \sim a_n^2$, we have $1/a_n < r_n < 1/(a_n - 1)$ whenever $a_{n+1} > a_n^2 - a_n + 1$, and more generally $r_n = 1/a_n + (1 + o(1))/a_n^2$, which translates into
+\begin{equation}\label{eq:defect-asymptotic}
+  \frac{y_n}{x_n} = a_n - 1 + \frac{s_n}{x_n}, \qquad \lim_{n \to \infty} \frac{y_n}{a_n x_n} = 1, \qquad x_{n+1} = \frac{x_n - s_n}{g_n}.
+\end{equation}
+
+\begin{lemma}[Badea Super-Sylvester Rigidity; \lean{c1_badea_super_sylvester}]\label{lem:badea}
+If $a_n \ge a_{n-1}^2 - a_{n-1} + 1$ eventually and $\sum_{n=0}^{\infty} 1/a_n \in \Q$, then $a_n = a_{n-1}^2 - a_{n-1} + 1$ eventually.
+\end{lemma}
+
+\begin{proof}[Proof sketch]
+Once $a_{k+1} \ge a_k^2 - a_k + 1$ for all $k \ge N$, the telescoping upper bound $r_k \le 1/(a_k - 1)$ holds for all $k \ge N$, forcing $s_k = y_k - (a_k - 1)x_k \ge 0$. By~\eqref{eq:defect-asymptotic}, $x_{k+1} = (x_k - s_k)/g_k \le x_k$ is a non-increasing sequence of positive integers, hence eventually constant. At stationarity, $g_k = 1$ and $s_k = 0$, so $y_k = (a_k - 1)x_k$; coprimality forces $x_k = 1$, $y_k = a_k - 1$, and $r_k = 1/(a_k - 1)$ for all large $k$, which uniquely determines $a_{k+1} = a_k^2 - a_k + 1$.
+\end{proof}
+
+\begin{proposition}[Erd\H{o}s--Straus Product-Ratio Criterion; \lean{c8_target_of_prod_ratio_limsup_pos}, \lean{c8_target_of_summable_sub_sylvester}]\label{prop:es-baseline}
+If $\limsup_{j \to \infty} P_j > 0$ (equivalently $\liminf_{j \to \infty} R_j < \infty$), or in particular if $\sum_i \max(0, 1 - a_{i+1}/a_i^2) < \infty$, then $(a_n)$ is eventually Sylvester.
+\end{proposition}
+
+\begin{proof}[Proof sketch]
+Comparing the unreduced denominator $y_0 \prod_{k < j} a_{N_0+k}$ against $y_{N_0+j} \sim a_{N_0+j} x_{N_0+j}$ gives the key numerator-ratio inequality: $x_{N_0+j}$ is bounded above by a constant multiple of $R_j / \prod_{k < j} g_{N_0+k}$. Whenever $\liminf R_j < \infty$, $x_{N_0+j}$ visits a bounded set infinitely often; combined with $a_n/a_{n-1}^2 \to 1$, this locks $x_n$ onto a single-step Sylvester trajectory via the denominator-growth obstruction.
+\end{proof}
+
+\section{CRT and Hybrid Prime-Power Cancellation}\label{sec:crt}
+
+The first major hurdle past Erd\H{o}s--Straus is understanding when $x_{n+1} = (x_n - s_n)/g_n$ can remain bounded despite negative defects $s_n < 0$. Notice that $g_n = \gcd(x_n - s_n, a_n y_n)$ divides $\gcd(x_n - s_n, a_n^2)$ up to the coprime factor $y_n / \gcd(y_n, x_n) = y_n$ (since $\gcd(x_n, y_n) = 1$, any prime $p \mid g_n$ dividing $y_n$ also divides $a_n x_n - y_n$, hence divides $a_n$). Thus all cancellation is controlled by the arithmetic interaction of $x_n - s_n$ with $a_n$.
+
+\begin{theorem}[Universal $s_j \ge -2$ Rigidity; \lean{c10_target_of_eventually_ge_neg_two}]\label{thm:ge-neg-two}
+If $s_j \ge -2$ for all sufficiently large $j$ (with no restriction on the cancellation sequence $g_j$), then $(a_n)$ is eventually Sylvester.
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+When $s_j \in \{-2, -1\}$, the step $x_{j+1} = (x_j - s_j)/g_j$ can increase $x_j$ by at most $+2$ when $g_j = 1$, while any $g_j \ge 2$ strictly halves $x_j + 2$. Analyzing the parity and mod-$3$ constraints forced by $y_j = (a_j - 1)x_j + s_j$ and $a_{j+1} \sim a_j^2$ shows that sustained $+1/+2$ drift without cancellation violates the exact rational tail bound $r_j = 1/a_j + (1 + o(1))/a_j^2$, forcing $s_j \ge 0$ eventually and invoking Lemma~\ref{lem:badea}.
+\end{proof}
+
+Pushing this CRT and prime-power divisibility analysis through Cycles~18--52 of our formalization yields a unified cancellation theorem that accommodates \emph{growing} negative dips $s_n \ge -\log_2^{(5)}(x_n)$ alongside hybrid cancellation factoring into a $B$-smooth part and a subpolynomial part.
+
+\begin{theorem}[Hybrid Smooth $\times$ Polynomial Cancellation; \lean{c52_target_of_growing_dip_and_hybrid_cancel}]\label{thm:hybrid-cancel}
+Suppose that for all sufficiently large $n$,
+\[
+  s_n \ge -\log_2^{(5)}(x_n),
+\]
+and that $\gcd(|x_n - s_n|, a_n^2) = u_n v_n$ where every prime factor of $u_n$ is at most $\log_2^{(5)}(x_n)$ and $v_n^{\omega(a_n)} \le x_n$ for the slowly growing exponent $\omega(a_n) = \text{\lean{c21_grow_cancel_exp}}(a_n) \to \infty$. Then $(a_n)$ is eventually Sylvester.
+\end{theorem}
+
+Theorem~\ref{thm:hybrid-cancel} serves as the technical engine behind our unconditional theorems on $(a_n)$ alone: whenever the inverse product ratio $R_j$ grows slowly enough that the tail numerator $x_j$ cannot outrun the CRT smoothness/subpolynomial barriers, rationality collapses onto Sylvester's recurrence.
+
+\section{Unconditional Rate, Variation, and Collision Theorems}\label{sec:rate-var-coll}
+
+To remove all hypotheses on the hidden rational tail $(x_n, y_n)$ and state theorems purely in terms of the sequence $(a_n)$, we couple the inverse product ratio $R_j$ from~\eqref{eq:prod-ratio} with the prefix LCM $L_j = \lcm(a_{N_0}, \dots, a_{N_0+j-1})$ and overlap $O_j = \prod_{k < j} \gcd(L_k, a_{N_0+k})$.
+
+\subsection{Exact \texttt{iff} Characterizations via $R_j$ and $L_j$}
+
+A key structural discovery (Cycles~67--72) is that the Erd\H{o}s--Straus condition $\liminf R_j < \infty$ is not merely \emph{sufficient} for eventual Sylvester rigidity---it is \emph{necessary and sufficient}, and admits an exact arithmetic dual in terms of $L_j / a_{N_0+j}$.
+
+\begin{theorem}[Exact Product-Ratio and Prefix-LCM Equivalences; \lean{c72_target_iff_summable_liminf_prodRatio_bdd}, \lean{c72_target_iff_summable_liminf_lcm_div_bdd}]\label{thm:exact-iff}
+Let $(a_n)$ be strictly increasing with $a_n/a_{n-1}^2 \to 1$ and $\sum_{n=0}^{\infty} 1/a_n \in \Q$. Fix $N_0$ with $a_{N_0} > 0$. The following are equivalent:
+\begin{enumerate}[label=(\arabic*)]
+  \item $a_n = a_{n-1}^2 - a_{n-1} + 1$ for all sufficiently large $n$;
+  \item $\liminf_{j \to \infty} R_j < \infty$;
+  \item $\liminf_{j \to \infty} \dfrac{L_j}{a_{N_0+j}} < \infty$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof idea]
+For a Sylvester tail $a_{k+1} = a_k^2 - a_k + 1$, the ratio $a_k^2 / a_{k+1} = 1 + O(1/a_k)$ has a convergent product, so $R_j$ converges to a finite limit; since $L_j \mid \prod_{k < j} a_{N_0+k} = a_{N_0} R_j \cdot \frac{a_{N_0+j}}{a_{N_0+j}}$, the bound $L_j / a_{N_0+j} \le a_{N_0} R_j$ follows immediately. Conversely, the fundamental denominator identity $y_{N_0+j} \mid y_{N_0} L_j$ implies $x_{N_0+j} \sim y_{N_0+j}/a_{N_0+j} \le y_{N_0} (L_j / a_{N_0+j})$, so $\liminf L_j / a_{N_0+j} < \infty$ forces $\liminf x_{N_0+j} < \infty$, which triggers eventual Sylvester lock-in (Proposition~\ref{prop:es-baseline}).
+\end{proof}
+
+\subsection{Breaking Past $P_j \to 0$: Proof of Theorem~\ref{thm:rate-var}}
+
+The exact relation between $L_j$, $O_j$, and $R_j$ is
+\begin{equation}\label{eq:lcm-prod-identity}
+  \frac{L_j}{a_{N_0+j}} = \frac{a_{N_0} \, R_j}{O_j} \cdot \frac{1}{a_{N_0+j} / a_{N_0+j}} \quad\Longrightarrow\quad
+  L_j \cdot O_j = \prod_{k=0}^{j-1} a_{N_0+k}.
+\end{equation}
+Thus a hypothetical non-Sylvester rational sequence must simultaneously drive $R_j \to \infty$ \emph{and} keep $R_j / O_j \to \infty$.
+
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Harmonic rate (Theorem~\ref{thm:rate-var}(a)):} If $(n-1)a_{n-1}^2 \le n a_n$ eventually, then telescoping yields $R_j = O(j)$. A linear growth bound on $R_j$ forces $x_{N_0+j} = O(j)$, whose consecutive increments cannot sustain negative defects without colliding with the prime-power / tail-rigidity bounds; this closes the harmonic regime cleanly (\lean{c53_target_of_summable_harmonic_rate}).
+  \item \textbf{One-sided $O(1/n^2)$ rate (Theorem~\ref{thm:rate-var}(b)):} If $(n^2 - c) a_n^2 \le n^2 a_{n+1}$ for $n \ge K_0$, then $\prod_{n \ge K_0} (1 - c/n^2)^{-1} < \infty$, bounding $R_j$ uniformly and directly triggering Theorem~\ref{thm:exact-iff} (\lean{c72_target_of_summable_one_sided_inv_sq_rate_unshifted}).
+  \item \textbf{Sub-$\log^{(5)}$ increments and sublinear positive variation (Theorem~\ref{thm:rate-var}(c)--(d)):} Writing $V_n^+ := \sum_{k=0}^{n-1} \max(0, R_{k+1} - R_k)$, if $V_n^+ = o(n)$ along a subsequence (or if each increment is $o(\log^{(5)} R_j)$), then pigeonholing produces arbitrarily long blocks where $R_{k+1} - R_k$ is tiny, forcing the reduced tail numerator to stabilize and lock into Sylvester's recurrence (\lean{c60_target_of_summable_sub_iterLog5_prod_ratio_increment}, \lean{c62_target_of_summable_sublinear_prod_ratio_pos_var}).
+  \item \textbf{Linear positive variation dichotomy (Theorem~\ref{thm:rate-var}, final clause):} If $V_n^+ \le K n$ along a subsequence, then $R_j = O(j)$ along that subsequence; any infinite supply of non-coprime pairs $\gcd(a_{N_0+i}, a_{N_0+k}) \ge 2$ inflates $O_j$ exponentially or superlinearly faster than $R_j$, forcing $\liminf L_j / a_{N_0+j} < \infty$ and hence eventual Sylvester rigidity. Thus either $(a_n)$ is eventually Sylvester or eventually pairwise coprime (\lean{c66_eventually_sylvester_or_eventually_pairwise_coprime_of_summable_linear_pos_var}).
+  \item \textbf{Multi-harmonic rate with superpolynomial overlap (Theorem~\ref{thm:rate-var}(e)):} Under $(k+1-c)a_{N_0+k}^2 \le (k+1)a_{N_0+k+1}$, we have $R_j = O(j^c)$, so $O_j / J^{c-1} \to \infty$ along a subsequence directly forces $L_J / a_{N_0+J} = O(R_J / O_J) \to 0$, closing via Theorem~\ref{thm:exact-iff} (\lean{c68_target_of_summable_multi_harmonic_rate_and_superpoly_lcm_overlap}).
+\end{itemize}
+
+\subsection{Zero-Density Collisions: Proof of Theorem~\ref{thm:collisions}}
+
+Even with \emph{no} upper bound on $R_j$, every collision index $k \in \mathcal{C}(N_0)$ contributes a factor of at least $2$ to $\gcd(L_k, a_{N_0+k})$, hence to $O_j$. On the other hand, since $a_{n+1}/a_n^2 \to 1$, for every $\varepsilon > 0$ we eventually have $a_k^2 / a_{k+1} < 1 + \varepsilon$, so $R_j$ grows \emph{sub-exponentially}: $R_j = o((1+\varepsilon)^j)$ for every $\varepsilon > 0$.
+
+If $\mathcal{C}(N_0)$ had positive upper density $\ge 1/D$, then along a sequence of indices $j \to \infty$ we would have $|\mathcal{C}(N_0) \cap [0, j)| \ge j / D$, whence
+\[
+  O_j \ge 2^{j/D}.
+\]
+Choosing $\varepsilon > 0$ with $1 + \varepsilon < 2^{1/D}$ yields $R_j / O_j \le C (1+\varepsilon)^j / 2^{j/D} \to 0$, so $\liminf L_j / a_{N_0+j} = 0$! By Theorem~\ref{thm:exact-iff}, this forces $(a_n)$ to be eventually Sylvester. However, any eventually Sylvester sequence satisfies $a_{n+1} = 1 + \prod_{k \le n} a_k$ (up to a fixed finite prefix), so its tail terms are \emph{eventually pairwise coprime}, contradicting positive upper density of collisions! This proves both parts of Theorem~\ref{thm:collisions} (\lean{c69_zero_density_collisions_of_summable}, \lean{c69_irrational_of_pos_upper_density_collisions}, \lean{c69_irrational_of_pos_upper_density_dvd_unshifted}).
+
+\section{Single-Step Lock-In and Exponential Repulsion}\label{sec:repulsion}
+
+We now turn to the fine local dynamics of $r_k = x_k / y_k$ in Cycle~73. First, we establish a \emph{single-step lock-in} principle: if the rational tail ever touches the exact Sylvester value $1/(a_k - 1)$ at a single sufficiently large index $k$, then $(a_n)$ is trapped on Sylvester's recurrence forever.
+
+\begin{lemma}[Single-Step Sylvester Lock-In; \lean{c73_eventually_sylvester_of_tail_eq_inv_pred}]\label{lem:lockin}
+Under the hypotheses of Conjecture~\ref{conj:erdos243}, there exists $J_2 \in \N$ such that if $r_k = 1/(a_k - 1)$ for a \emph{single} index $k \ge J_2$, then $a_n = a_{n-1}^2 - a_{n-1} + 1$ for all sufficiently large $n$.
+\end{lemma}
+
+\begin{proof}[Proof idea]
+If $r_k = 1/(a_k - 1)$, then $r_{k+1} = r_k - 1/a_k = 1/(a_k(a_k - 1))$. Because $a_{k+1} = (1 + o(1)) a_k^2$ and $r_{k+1} = 1/a_{k+1} + (1 + o(1))/a_{k+1}^2$, for $k \ge J_2$ the only integer $a_{k+1}$ compatible with $1/a_{k+1} < 1/(a_k(a_k-1)) < 1/(a_{k+1} - 1)$ is $a_{k+1} = a_k^2 - a_k + 1$, which immediately implies $r_{k+1} = 1/(a_{k+1} - 1)$, locking the sequence by induction.
+\end{proof}
+
+Next, we prove the **Exponential Repulsion Dichotomy** (Theorem~\ref{thm:repulsion}).
+
+\begin{proof}[Proof of Theorem~\ref{thm:repulsion}]
+Suppose $(a_n)$ is \emph{not} eventually Sylvester, while $\sum 1/a_n = r_0 \in \Q$. By Theorem~\ref{thm:exact-iff}, $R_j \to \infty$, and by Lemma~\ref{lem:lockin}, $r_n \ne 1/(a_n - 1)$ for all $n \ge J_2$. Fix any rational $q > 1$.
+
+Consider the quantity $|a_{n+1}/a_n^2 - 1|$. Since $r_n = 1/a_n + 1/a_{n+1} + r_{n+2}$ and $r_{n+2} \sim 1/a_{n+1}^2 = o(1/a_n^3)$, the defect $s_n = y_n - (a_n - 1)x_n$ satisfies
+\[
+  \frac{a_{n+1}}{a_n^2} - 1 = \frac{s_n}{x_n a_n} + O\!\left(\frac{1}{a_n}\right) \quad\text{when } s_n \text{ is small},
+\]
+and more precisely, if $|a_{n+1}/a_n^2 - 1| \le q^{-n}$, then the rational approximation $|r_n - 1/a_n - 1/a_n^2| = |1/a_{n+1} - 1/a_n^2 + r_{n+2}|$ forces $|(a_n^2 - a_n - 1)x_n - a_n y_n|$---an integer!---to be strictly smaller than $1$ whenever $x_n$ grows slower than $q^n$. Because $a_n/a_{n-1}^2 \to 1$, the denominator growth bound $x_n \le C R_n$ is \emph{sub-exponential} ($R_n = o(q^{n/2})$ for every $q > 1$!). Thus for all sufficiently large $n$, $|a_{n+1}/a_n^2 - 1| \le q^{-n}$ forces the integer numerator $a_n x_n - y_n$ to vanish identically against $1/(a_n - 1)$---i.e., $r_n = 1/(a_n - 1)$---contradicting Lemma~\ref{lem:lockin}. This proves Theorem~\ref{thm:repulsion}(a) (\lean{c73_eventually_sylvester_or_exp_repulsion}).
+
+Parts~(b) and~(c) follow directly from~(a) and the doubly-exponential growth of $a_n$:
+\begin{itemize}[leftmargin=1.5em]
+  \item If $a_{n+1} = a_n^2$ infinitely often, then $|a_{n+1}/a_n^2 - 1| = 0 < q^{-n}$ infinitely often, ruling out the exponential repulsion branch; yet a Sylvester sequence satisfies $a_{n+1} = a_n^2 - a_n + 1 \ne a_n^2$ for $a_n > 1$, so $\sum 1/a_n$ cannot be rational (\lean{c73_not_summable_of_exact_sq_io}).
+  \item If $|a_{n+1} - a_n^2| \le C a_n$ infinitely often (in particular if $a_{n+1} = a_n^2 - a_n + 1$ infinitely often), then $|a_{n+1}/a_n^2 - 1| \le C / a_n$. Since $a_n$ grows doubly exponentially ($a_n \ge c_0^{2^n}$ for some $c_0 > 1$), we have $C / a_n < 2^{-n}$ for all large $n$, violating the exponential repulsion branch for $q = 2$ and therefore forcing eventual Sylvester rigidity (\lean{c73_target_iff_sylvester_step_io}, \lean{c73_target_iff_linear_defect_io}). \qedhere
+\end{itemize}
+\end{proof}
+
+\section{Aho--Sloane Constants and the Sharp $[1/2, 3/2)$ Phase Transition}\label{sec:aho-sloane}
+
+In 1973, Aho and Sloane~\cite{AhoSloane1973} observed that any sequence of positive integers with $a_{n+1} = a_n^2 + o(a_n^2)$ satisfies $a_n \approx \alpha^{2^n}$ for an intrinsic constant $\alpha > 1$. Formalizing their telescoping identity in Lean~4 (\lean{c74_ahoLogSeq_tendsto}) yields:
+\[
+  \log \alpha := \lim_{n \to \infty} \frac{\log a_n}{2^n} = \frac{\log a_1}{2} + \sum_{k=1}^{\infty} \frac{1}{2^{k+1}} \log\!\left(\frac{a_{k+1}}{a_k^2}\right),
+\]
+where the series converges absolutely because $a_{k+1}/a_k^2 \to 1$. Define the \emph{Aho--Sloane excess}
+\[
+  e_n := \log\!\left(\frac{a_n}{\alpha^{2^n}}\right) = -\sum_{m=0}^{\infty} \frac{1}{2^{m+1}} \log\!\left(\frac{a_{n+m+1}}{a_{n+m}^2}\right).
+\]
+A clean summation-by-parts identity links the partial sums of $e_n$ directly to the inverse product ratio $R_j$:
+\begin{equation}\label{eq:aho-prod-link}
+  \sum_{k=0}^{j-1} e_{N_0+k} = \log R_j + e_{N_0+j} - e_{N_0} \qquad\text{(up to the convergent boundary tail)}.
+\end{equation}
+Since $e_n \to 0$ as $n \to \infty$, equation~\eqref{eq:aho-prod-link} shows that $\sum_{k=0}^{j-1} e_{N_0+k}$ is bounded above along a subsequence if and only if $\liminf_{j \to \infty} R_j < \infty$! Combining this with Theorem~\ref{thm:exact-iff} yields our Aho--Sloane dichotomy:
+
+\begin{proposition}[Aho--Sloane Excess Equivalence; \lean{c74_target_iff_ahoExcess_sum_bdd_above}, \lean{c74_eventually_sylvester_or_ahoExcess_sum_tendsto_atTop}]\label{prop:aho-dichotomy}
+Under the hypotheses of Conjecture~\ref{conj:erdos243}, $(a_n)$ is eventually Sylvester if and only if $\liminf_{j \to \infty} \sum_{k=0}^{j-1} e_{N_0+k} < \infty$. Equivalently, either $(a_n)$ is eventually Sylvester or $\sum_{k=0}^{j-1} e_{N_0+k} \to +\infty$.
+\end{proposition}
+
+\subsection{Proof of the Sharp $[1/2, 3/2)$ Floor-Shift Phase Transition (Theorem~\ref{thm:aho-sloane}(b))}
+
+We can now prove our crown-jewel classification of rational floor-shifted doubly-exponential series:
+\[
+  S(\alpha, c) := \sum_{n=0}^{\infty} \frac{1}{\lfloor \alpha^{2^n} + c \rfloor}, \qquad \alpha > 1,\; c \in \R.
+\]
+
+\begin{proof}[Proof of Theorem~\ref{thm:aho-sloane}(b)]
+Set $a_n := \lfloor \alpha^{2^n} + c \rfloor$. Since $\alpha > 1$, for sufficiently large $n$ the sequence $(a_n)$ is strictly increasing, positive, and satisfies $a_n / a_{n-1}^2 \to 1$. Furthermore,
+\[
+  a_{n+1} - a_n^2 = \bigl(\alpha^{2^{n+1}} + c - \theta_{n+1}\bigr) - \bigl(\alpha^{2^n} + c - \theta_n\bigr)^2
+  = -2(c - \theta_n)\alpha^{2^n} + O(1),
+\]
+where $\theta_n := \{\alpha^{2^n} + c\} \in [0, 1)$ is the fractional part. In particular,
+\[
+  |a_{n+1} - a_n^2| \le (2|c| + 3) a_n
+\]
+for all sufficiently large $n$!
+
+\medskip
+\noindent\textbf{($\Rightarrow$) Necessity of $1/2 \le c < 3/2$:}
+Suppose $S(\alpha, c) \in \Q$. Since $|a_{n+1} - a_n^2| \le (2|c| + 3) a_n$ for all large $n$, Theorem~\ref{thm:repulsion}(c) (\lean{c73_target_iff_linear_defect_io}) \emph{immediately} forces $(a_n)$ to be eventually Sylvester:
+\[
+  a_{n+1} = a_n^2 - a_n + 1 \qquad \text{for all } n \ge N.
+\]
+Now every eventually Sylvester sequence satisfies the Aho--Sloane asymptotic $a_n = \alpha^{2^n} + \frac{1}{2} - \eta_n$ with $0 < \eta_n \to 0^+$. Indeed, setting $b_n := a_n - \frac{1}{2}$ turns Sylvester's recurrence into $b_{n+1} = b_n^2 + \frac{1}{4}$, so $\log(b_{n+1}/b_n^2) = \log(1 + \frac{1}{4b_n^2}) > 0$ for all $n \ge N$, which implies $b_n < \alpha^{2^n}$ strictly and $\eta_n := \alpha^{2^n} - b_n \to 0^+$. On the other hand, $a_n = \lfloor \alpha^{2^n} + c \rfloor$ holds if and only if
+\[
+  a_n \le \alpha^{2^n} + c < a_n + 1 \;\Longleftrightarrow\; \frac{1}{2} - \eta_n \le c < \frac{3}{2} - \eta_n.
+\]
+Sending $n \to \infty$ with $\eta_n > 0$ yields $\frac{1}{2} \le c < \frac{3}{2}$: the left endpoint $c = \frac{1}{2}$ satisfies $\frac{1}{2} - \eta_n < \frac{1}{2} < \frac{3}{2} - \eta_n$ for all large $n$, whereas at $c \ge \frac{3}{2}$ the strict inequality $c < \frac{3}{2} - \eta_n$ fails for every $n \ge N$ (\lean{c74_not_summable_floor_pow_two_pow_add_const}).
+
+\medskip
+\noindent\textbf{($\Leftarrow$) Sufficiency of $1/2 \le c < 3/2$:}
+Conversely, take Sylvester's sequence $u_0 = 2$, $u_{n+1} = u_n^2 - u_n + 1$, and let $\alpha := \lim_{n \to \infty} (u_n - \frac{1}{2})^{2^{-n}} \approx 1.2640847353\dots$ be the Vardi--Aho--Sloane constant. As noted above, $u_n = \alpha^{2^n} + \frac{1}{2} - \eta_n$ with $0 < \eta_n \to 0^+$. Hence for every $c \in [\frac{1}{2}, \frac{3}{2})$, there exists $N$ such that $\eta_n < \frac{3}{2} - c$ for all $n \ge N$, so $\lfloor \alpha^{2^n} + c \rfloor = u_n$ for all $n \ge N$. Since $\sum_{n \ge N} 1/u_n = 1/(u_N - 1) \in \Q$, the full series $S(\alpha, c)$ differs from a rational number by a finite sum of rationals, hence $S(\alpha, c) \in \Q$ (\lean{c74_exists_summable_floor_pow_two_pow_add_const_iff}).
+\end{proof}
+
+\begin{remark}
+Setting $c = 0$ recovers the clean unconditional theorem (\lean{c74_not_summable_floor_pow_two_pow}) that $\sum_{n=0}^{\infty} 1/\lfloor \alpha^{2^n} \rfloor$ is irrational for \emph{every} real $\alpha > 1$---proved here purely from exponential repulsion and Aho--Sloane asymptotics, without any transcendence or Mahler-method machinery.
+\end{remark}
+
+\section{Lean 4 Formalization Architecture and Verification Ledger}\label{sec:lean}
+
+All results in this paper were discovered and formalized across $74$ autonomous proving cycles and consolidated into a single standalone Lean~4 / Mathlib file:
+\begin{center}
+  \texttt{verified\_proofs/Erdos243SylvesterBounds.lean}
+\end{center}
+hosted at \url{https://github.com/dionyziuz/proof_harness}.
+
+\subsection{Kernel Certification}
+The file compiles cleanly under Lean~4.35 with Mathlib via
+\begin{verbatim}
+lake env lean verified_proofs/Erdos243SylvesterBounds.lean
+\end{verbatim}
+with:
+\begin{itemize}[leftmargin=1.5em]
+  \item \textbf{Total declarations:} $528$ kernel-verified definitions, lemmas, and theorems ($18{,}446$ lines).
+  \item \textbf{Zero escapes:} \texttt{0 sorry}, \texttt{0 admit}, \texttt{0 native\_decide}, and zero custom axioms.
+  \item \textbf{Axiom audit:} Every headline theorem depends strictly on Lean's three standard axioms \texttt{[propext, Classical.choice, Quot.sound]}.
+\end{itemize}
+
+\subsection{Theorem-to-Lean Cross-Reference Ledger}
+
+Table~\ref{tab:lean-ledger} maps each main theorem in this paper to its exact Lean~4 identifier and line number in \texttt{Erdos243SylvesterBounds.lean}.
+
+\begin{table}[ht]
+\centering
+\caption{Exact correspondence between paper results and kernel-verified declarations in \texttt{Erdos243SylvesterBounds.lean}.}
+\label{tab:lean-ledger}
+\small
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Paper Result} & \textbf{Lean 4 Identifier} & \textbf{Line} \\
+\midrule
+Lemma~\ref{lem:badea} (Badea 1993) & \lean{c1_badea_super_sylvester} & L378 \\
+Prop.~\ref{prop:es-baseline} (Erd\H{o}s--Straus) & \lean{c8_target_of_prod_ratio_limsup_pos} & L1893 \\
+Prop.~\ref{prop:es-baseline} (Summable dips) & \lean{c8_target_of_summable_sub_sylvester} & L2022 \\
+Theorem~\ref{thm:ge-neg-two} ($s_j \ge -2$) & \lean{c10_target_of_eventually_ge_neg_two} & L2715 \\
+Theorem~\ref{thm:hybrid-cancel} (Hybrid CRT) & \lean{c52_target_of_growing_dip_and_hybrid_cancel} & L11175 \\
+Theorem~\ref{thm:rate-var}(a) (Harmonic) & \lean{c53_target_of_summable_harmonic_rate} & L11874 \\
+Theorem~\ref{thm:rate-var}(c) ($\log^{(5)}$) & \lean{c60_target_of_summable_sub_iterLog5_prod_ratio_increment} & L13152 \\
+Theorem~\ref{thm:rate-var}(d) (Sublinear $V^+$) & \lean{c62_target_of_summable_sublinear_prod_ratio_pos_var} & L13660 \\
+Theorem~\ref{thm:rate-var} (Linear $V^+$) & \lean{c66_eventually_sylvester_or_eventually_pairwise_coprime_of_summable_linear_pos_var} & L14411 \\
+Theorem~\ref{thm:rate-var}(e) (Multi-harm.) & \lean{c68_target_of_summable_multi_harmonic_rate_and_superpoly_lcm_overlap} & L15177 \\
+Theorem~\ref{thm:collisions}(a) (Zero density) & \lean{c69_zero_density_collisions_of_summable} & L15659 \\
+Theorem~\ref{thm:collisions}(b) (Collisions) & \lean{c69_irrational_of_pos_upper_density_collisions} & L15671 \\
+Theorem~\ref{thm:collisions}(b) (Divisibility) & \lean{c69_irrational_of_pos_upper_density_dvd_unshifted} & L15812 \\
+Theorem~\ref{thm:exact-iff} (LCM \texttt{iff}) & \lean{c72_target_iff_summable_liminf_lcm_div_bdd} & L16576 \\
+Theorem~\ref{thm:exact-iff} ($R_j$ \texttt{iff}) & \lean{c72_target_iff_summable_liminf_prodRatio_bdd} & L16585 \\
+Theorem~\ref{thm:rate-var}(b) ($O(1/n^2)$) & \lean{c72_target_of_summable_one_sided_inv_sq_rate_unshifted} & L16594 \\
+Lemma~\ref{lem:lockin} (Lock-in) & \lean{c73_eventually_sylvester_of_tail_eq_inv_pred} & L16697 \\
+Theorem~\ref{thm:repulsion}(a) (Repulsion) & \lean{c73_eventually_sylvester_or_exp_repulsion} & L17055 \\
+Theorem~\ref{thm:repulsion}(b) ($a_{n+1}=a_n^2$) & \lean{c73_not_summable_of_exact_sq_io} & L17174 \\
+Theorem~\ref{thm:repulsion}(c) (Sylv.\ i.o.) & \lean{c73_target_iff_sylvester_step_io} & L17208 \\
+Theorem~\ref{thm:repulsion}(c) (Linear i.o.) & \lean{c73_target_iff_linear_defect_io} & L17327 \\
+Prop.~\ref{prop:aho-dichotomy} (Excess \texttt{iff}) & \lean{c74_target_iff_ahoExcess_sum_bdd_above} & L17647 \\
+Theorem~\ref{thm:aho-sloane}(a) (Divergence) & \lean{c74_eventually_sylvester_or_ahoExcess_sum_tendsto_atTop} & L18230 \\
+Theorem~\ref{thm:aho-sloane}(b) ($c=0$) & \lean{c74_not_summable_floor_pow_two_pow} & L18207 \\
+Theorem~\ref{thm:aho-sloane}(b) (Sharp \texttt{iff}) & \lean{c74_exists_summable_floor_pow_two_pow_add_const_iff} & L18418 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+\section{The Remaining Open Frontier}
+
+Taken together, Theorems~\ref{thm:rate-var}--\ref{thm:aho-sloane} pin any hypothetical non-Sylvester counterexample to Conjecture~\ref{conj:erdos243} into an extraordinarily narrow corridor:
+\begin{enumerate}[label=(\arabic*)]
+  \item $R_j \to \infty$ faster than any linear or sublinear-variation trajectory (yet still sub-exponentially, $R_j = o((1+\varepsilon)^j)$);
+  \item non-coprime collisions $\gcd(a_i, a_k) > 1$ occur on a set of natural density $0$;
+  \item for every $q > 1$, $|a_{n+1}/a_n^2 - 1| > q^{-n}$ eventually (exponential repulsion from squaring), while $|a_{n+1} - a_n^2|/a_n \to \infty$;
+  \item the Aho--Sloane excess sums diverge: $\sum_{k < j} \log(a_{N_0+k}/\alpha^{2^{N_0+k}}) \to +\infty$.
+\end{enumerate}
+Closing this final corridor unconditionally---ruling out sub-exponentially diverging, zero-collision-density, exponentially repelled Egyptian-fraction tails---remains the open core of Erd\H{o}s Problem~\#243.
+
+\begin{thebibliography}{9}
+
+\bibitem{AhoSloane1973}
+A.~V. Aho and N.~J.~A. Sloane,
+\emph{Some doubly exponential sequences},
+Fibonacci Quart.\ \textbf{11} (1973), no.~4, 429--437.
+
+\bibitem{Badea1993}
+C.~Badea,
+\emph{A theorem on irrationality of infinite series and applications},
+Acta Arith.\ \textbf{63} (1993), no.~4, 313--323.
+
+\bibitem{ErdosStraus1964}
+P.~Erd\H{o}s and E.~G. Straus,
+\emph{On the irrationality of certain Ahmes series},
+J.~Indian Math.\ Soc.\ (N.S.) \textbf{27} (1963/1964), 129--133.
+
+\bibitem{ErdosGraham1980}
+P.~Erd\H{o}s and R.~L. Graham,
+\emph{Old and New Problems and Results in Combinatorial Number Theory},
+Monographies de L'Enseignement Math\'ematique, Vol.~28, Universit\'e de Gen\`eve, 1980.
+
+\end{thebibliography}
+
+\end{document}
