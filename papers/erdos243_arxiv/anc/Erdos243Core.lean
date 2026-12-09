@@ -17,7 +17,7 @@ Erdős Problem #243 (Erdős–Graham 1980, p. 64; Erdős–Straus 1964):
   `Nat.floor` / `1/0 = 0` edge cases (`c74_`).
 
 Pinned build: `leanprover/lean4:v4.35.0-rc2`, Mathlib rev `065356127b1dc0016f66b7283ce0ce2c4055aa55`.
-Verified with `lake env lean -DwarningAsError=true anc/Erdos243Core.lean` (`0 sorry`, `0 native_decide`,
+Verified via `cd anc && lake exe cache get && lake build` (`0 sorry`, `0 native_decide`,
 standard axioms `[propext, Classical.choice, Quot.sound]` only).
 -/
 
@@ -4426,7 +4426,7 @@ lemma c73_eventually_sylvester_of_tail_eq_inv_pred
     (htend : Filter.Tendsto (fun n => (a n : ℝ) / (a (n - 1) : ℝ) ^ 2) Filter.atTop (nhds 1)) :
     ∃ J2 : ℕ, ∀ k ≥ J2,
       c18_tail_rat a r0 k = 1 / ((a k : ℚ) - 1) →
-        ∀ᶠ n in Filter.atTop, a n = a (n - 1) ^ 2 - a (n - 1) + 1 := by
+        ∀ n ≥ k, a (n + 1) = a n ^ 2 - a n + 1 := by
   rcases c17_quad_sandwich_of_tendsto_one a ha htend with ⟨N1, hN1⟩
   rcases c70_eventually_tail_rat_le_two_div a ha r0 hsum htend 0 with ⟨N2, hN2⟩
   refine ⟨max N1 N2, fun k hk hrk => ?_⟩
@@ -4447,14 +4447,11 @@ lemma c73_eventually_sylvester_of_tail_eq_inv_pred
     induction d with
     | zero => simpa only [add_zero] using hrk
     | succ d ih => exact (hstep (k + d) (by omega) ih).2
-  rw [Filter.eventually_atTop]
-  refine ⟨k + 1, fun n hn => ?_⟩
-  have hprev : k + (n - 1 - k) = n - 1 := by omega
-  have hnext : (n - 1) + 1 = n := by omega
-  have hrm : c18_tail_rat a r0 (n - 1) = 1 / ((a (n - 1) : ℚ) - 1) := by
-    rw [← hprev]; exact htail (n - 1 - k)
-  have heq := (hstep (n - 1) (by omega) hrm).1
-  rwa [hnext] at heq
+  intro n hn
+  have hprev : k + (n - k) = n := by omega
+  have hrm : c18_tail_rat a r0 n = 1 / ((a n : ℚ) - 1) := by
+    rw [← hprev]; exact htail (n - k)
+  exact (hstep n hn hrm).1
 
 def c73_sylDefect (a : ℕ → ℕ) (n : ℕ) : ℤ :=
   (a (n + 1) : ℤ) - ((a n : ℤ) ^ 2 - (a n : ℤ) + 1)
@@ -4668,7 +4665,10 @@ private lemma c73_eventually_sylvester_or_defect_exp_repulsion
         rw [← Rat.num_div_den (c18_tail_rat a r0 (1 + j))]
         field_simp
         linarith
-      exact hsyl (hJ2 (1 + j) hj2 hr_eq)
+      exact hsyl (Filter.eventually_atTop.mpr ⟨1 + j + 1, fun m hm => by
+        have hm1 : (m - 1) + 1 = m := by omega
+        have heq := hJ2 (1 + j) hj2 hr_eq (m - 1) (by omega)
+        rwa [hm1] at heq⟩)
     have hbd_nat : a (1 + j) * a (1 + j + 1) ≤
         9 * y0 * ((c73_sylDefect a (1 + j)).natAbs + 1) * c67_prefixLcm a 1 j := by
       have h1 := hJ1 j hj1
@@ -6132,4 +6132,39 @@ lemma c74_eventually_sylvester_or_ahoExcess_sum_tendsto_atTop_pos (a : ℕ → �
         simp only [zero_add, add_comm]
       rw [hsplit]
       have hge := hJ (j - 1) (by omega)
+      linarith
+
+/-- Positive-sequence version of Proposition 5.2 (Aho–Sloane excess equivalence) allowing any
+    `N0 ≥ 0` (removing the `1 ≤ N0` guard inherited from `StrictMono (a : ℕ → ℕ)`). -/
+lemma c74_target_iff_ahoExcess_sum_bdd_above_pos (a : ℕ → ℕ) (ha : StrictMono a)
+    (_hpos0 : 0 < a 0)
+    (htend : Filter.Tendsto (fun n => (a n : ℝ) / (a (n - 1) : ℝ) ^ 2) Filter.atTop (nhds 1))
+    (hsum : Summable (fun n => (1 : ℚ) / (a n : ℚ))) (N0 : ℕ) :
+    (∀ᶠ n in Filter.atTop, a n = a (n - 1) ^ 2 - a (n - 1) + 1) ↔
+      ∃ M : ℝ, ∀ K : ℕ, ∃ j ≥ K, ∑ k ∈ Finset.range j, c74_ahoExcess a (N0 + k) ≤ M := by
+  cases N0 with
+  | succ m =>
+    exact c74_target_iff_ahoExcess_sum_bdd_above a ha htend hsum (m + 1) (Nat.succ_pos m)
+  | zero =>
+    rw [c74_target_iff_ahoExcess_sum_bdd_above a ha htend hsum 1 le_rfl]
+    have hsplit : ∀ j : ℕ, 1 ≤ j →
+        ∑ k ∈ Finset.range j, c74_ahoExcess a (0 + k) =
+          c74_ahoExcess a 0 + ∑ k ∈ Finset.range (j - 1), c74_ahoExcess a (1 + k) := by
+      intro j hj
+      have hj_eq : j = (j - 1) + 1 := by omega
+      conv_lhs => rw [hj_eq, Finset.sum_range_succ']
+      simp only [zero_add, add_comm]
+    constructor
+    · rintro ⟨M, hM⟩
+      refine ⟨M + c74_ahoExcess a 0, fun K => ?_⟩
+      rcases hM K with ⟨j, hj, hle⟩
+      refine ⟨j + 1, by omega, ?_⟩
+      rw [hsplit (j + 1) (by omega)]
+      simp only [Nat.add_sub_cancel]
+      linarith
+    · rintro ⟨M, hM⟩
+      refine ⟨M - c74_ahoExcess a 0, fun K => ?_⟩
+      rcases hM (K + 1) with ⟨j, hj, hle⟩
+      refine ⟨j - 1, by omega, ?_⟩
+      rw [hsplit j (by omega)] at hle
       linarith
