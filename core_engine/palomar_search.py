@@ -66,14 +66,27 @@ def _timeout_sec() -> float:
         return 12.0
 
 
+_ALLOWED_URL_PREFIXES = (
+    "https://data.palomar-registry.org/",
+    "https://raw.githubusercontent.com/",
+)
+
+
 def _http_get_text(url: str) -> str:
+    if not any(url.startswith(p) for p in _ALLOWED_URL_PREFIXES):
+        raise ValueError(f"Disallowed Palomar fetch URL host: {url!r}")
     now = time.monotonic()
     cached = _HTTP_CACHE.get(url)
     if cached and (now - cached[0]) < _CACHE_TTL_SEC:
         return cached[1]
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=_timeout_sec()) as resp:
-        text = resp.read().decode("utf-8", errors="replace")
+    try:
+        from .kernel import trusted_host_network_call
+    except Exception:
+        from contextlib import nullcontext as trusted_host_network_call  # type: ignore[assignment]
+    with trusted_host_network_call():
+        with urllib.request.urlopen(req, timeout=_timeout_sec()) as resp:
+            text = resp.read().decode("utf-8", errors="replace")
     _HTTP_CACHE[url] = (now, text)
     return text
 
@@ -341,6 +354,8 @@ def read_palomar_lean(
     elif fl.lower() in {"solution", "solution.lean"}:
         rel_path = str(form.get("solution_path") or "Solution.lean")
     else:
+        if "://" in fl or "\\" in fl or ".." in Path(fl).parts or fl.startswith("/"):
+            return f"[Invalid relative file path for read_palomar_lean: {fl!r}]"
         rel_path = fl.lstrip("/")
 
     # Handle project_path prefix if challenge_path/solution_path isn't already prefixed

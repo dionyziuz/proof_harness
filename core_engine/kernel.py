@@ -18,6 +18,7 @@ import socket as _socket_mod
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Dict, Iterable, Optional, Set, Tuple
 
@@ -57,6 +58,19 @@ _SANDBOX_NET_MSG = (
 def _in_sandboxed_exec() -> bool:
     """True iff the current thread is executing model code with network blocked."""
     return bool(getattr(_sandbox_state, "in_sandboxed_exec", False))
+
+
+@contextmanager
+def trusted_host_network_call():
+    """Temporarily suspends the REPL socket guard inside a trusted host-side tool closure
+    (e.g. Palomar Registry read-only search) while keeping model code's AST denylist and
+    arbitrary socket calls 100% blocked."""
+    prev = getattr(_sandbox_state, "in_sandboxed_exec", False)
+    _sandbox_state.in_sandboxed_exec = False
+    try:
+        yield
+    finally:
+        _sandbox_state.in_sandboxed_exec = prev
 
 
 def _install_socket_guard() -> None:

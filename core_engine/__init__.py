@@ -58,6 +58,13 @@ from .lean_prover import (
     strip_lean_comments,
     verify_lean4_kernel,
 )
+from .palomar_search import (
+    cite_palomar_entry,
+    format_palomar_attributions,
+    load_palomar_attributions,
+    read_palomar_lean,
+    search_palomar_registry,
+)
 from .lean_harness_guards import (
     check_signature_drift,
     classify_lean_failure_triage,
@@ -99,6 +106,11 @@ __all__ = [
     "ALLOWED_CORE_AXIOMS",
     "extract_lean_declarations",
     "strip_lean_comments",
+    "search_palomar_registry",
+    "read_palomar_lean",
+    "cite_palomar_entry",
+    "load_palomar_attributions",
+    "format_palomar_attributions",
     "ProofResult",
     "ProverSolveResult",
     "TCSSolveResult",

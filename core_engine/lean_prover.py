@@ -225,10 +225,12 @@ class LeanCompliantKernel(ProverCompliantKernel):
         *args: Any,
         required_theorems: Optional[List[str]] = None,
         lake_dir: Optional[Path] = None,
+        allow_palomar: Optional[bool] = None,
         **kwargs: Any,
     ) -> None:
         self.required_theorems: List[str] = list(required_theorems or [])
         self.lake_dir: Optional[Path] = lake_dir
+        self.allow_palomar: Optional[bool] = allow_palomar
         self.last_verified_lean_result: Optional[LeanKernelValidationResult] = None
         self.verified_helper_lemmas: Dict[str, str] = {}
         super().__init__(*args, **kwargs)
@@ -333,6 +335,11 @@ class LeanCompliantKernel(ProverCompliantKernel):
                 work_dir=_active_work_dir(),
             )
 
+        def _palomar_allowed() -> bool:
+            if self.allow_palomar is not None:
+                return bool(self.allow_palomar)
+            return True
+
         def _repl_search_palomar_registry(
             query: str,
             arxiv: str = "",
@@ -340,6 +347,8 @@ class LeanCompliantKernel(ProverCompliantKernel):
             trust: str = "high",
             limit: int = 10,
         ) -> str:
+            if not _palomar_allowed():
+                return "[Palomar Search disabled for this kernel (allow_palomar=False)]"
             return _search_palomar_registry(
                 query=query,
                 arxiv=arxiv,
@@ -357,6 +366,8 @@ class LeanCompliantKernel(ProverCompliantKernel):
             usage: str = "technique_inspiration",
             notes: str = "",
         ) -> str:
+            if not _palomar_allowed():
+                return "[Palomar Search disabled for this kernel (allow_palomar=False)]"
             return _read_palomar_lean(
                 palomar_id=palomar_id,
                 file=file,
@@ -372,6 +383,8 @@ class LeanCompliantKernel(ProverCompliantKernel):
             usage: str = "adapted_lemma",
             notes: str = "",
         ) -> Dict[str, Any]:
+            if not _palomar_allowed():
+                return {"error": "Palomar Search disabled for this kernel (allow_palomar=False)"}
             return _cite_palomar_entry(
                 palomar_id=palomar_id,
                 usage=usage,
