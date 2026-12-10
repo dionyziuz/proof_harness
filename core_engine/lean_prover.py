@@ -71,6 +71,13 @@ from .lean_runner import (
 from .prover import MathProver
 from .prover_kernel import ProverCompliantKernel, TCSCompliantKernel
 from .prover_types import AuditResult, ProofResult, ProverSolveResult, TCSSolveResult
+from .palomar_search import (
+    cite_palomar_entry as _cite_palomar_entry,
+    format_palomar_attributions as _format_palomar_attributions,
+    load_palomar_attributions as _load_palomar_attributions,
+    read_palomar_lean as _read_palomar_lean,
+    search_palomar_registry as _search_palomar_registry,
+)
 from .reference_lib import (
     format_reference_libs_briefing as _format_ref_libs_briefing,
     list_shared_packs as _list_ref_shared_packs,
@@ -149,6 +156,18 @@ CRITICAL LEAN 4 FORMAL VERIFICATION RULES:
      final turn after repairing diagnostics), output your complete, self-contained Lean 4
      source inside a single ```lean ... ``` code block containing all required theorems.
    - Passing the 5-Gate Lean 4 compiler + `#print axioms` audit is a 100% deterministic Certified Hit!
+
+6. Palomar Registry Lean 4 Search & Mandatory Attribution:
+   - You have live read access to the public Palomar Registry (`search_palomar_registry`,
+     `read_palomar_lean`, `cite_palomar_entry`, `list_palomar_attributions`) covering thousands
+     of machine-checked Lean 4 formalizations across all mathematical domains.
+   - Every `read_palomar_lean` call automatically logs provenance and SPDX license metadata to
+     `palomar_attributions.json` in the active work directory.
+   - If you adapt a helper lemma or proof pattern from a permissive-licensed (MIT/Apache-2.0/BSD/CC0)
+     Palomar entry, call `cite_palomar_entry(palomar_id, usage="adapted_lemma", notes="...")` and
+     add a brief `/- Adapted from PALOMAR-... (Author, License) -/` comment above it.
+   - NEVER copy code verbatim from copyleft (`GPL`/`AGPL`/`LGPL`) or unknown-license entries;
+     use them only for high-level mathematical ideas and cite them cleanly.
 """
 
 LEAN_STAGE0_AUDITOR_PROMPT = """You are the Stage-0 Formal Problem-Formulation & Axiom Purity Auditor.
@@ -314,6 +333,58 @@ class LeanCompliantKernel(ProverCompliantKernel):
                 work_dir=_active_work_dir(),
             )
 
+        def _repl_search_palomar_registry(
+            query: str,
+            arxiv: str = "",
+            msc: str = "",
+            trust: str = "high",
+            limit: int = 10,
+        ) -> str:
+            return _search_palomar_registry(
+                query=query,
+                arxiv=arxiv,
+                msc=msc,
+                trust=trust,
+                limit=limit,
+                work_dir=_active_work_dir(),
+            )
+
+        def _repl_read_palomar_lean(
+            palomar_id: str,
+            file: str = "Challenge",
+            start_line: int = 1,
+            max_lines: int = 140,
+            usage: str = "technique_inspiration",
+            notes: str = "",
+        ) -> str:
+            return _read_palomar_lean(
+                palomar_id=palomar_id,
+                file=file,
+                start_line=start_line,
+                max_lines=max_lines,
+                work_dir=_active_work_dir(),
+                usage=usage,
+                notes=notes,
+            )
+
+        def _repl_cite_palomar_entry(
+            palomar_id: str,
+            usage: str = "adapted_lemma",
+            notes: str = "",
+        ) -> Dict[str, Any]:
+            return _cite_palomar_entry(
+                palomar_id=palomar_id,
+                usage=usage,
+                notes=notes,
+                work_dir=_active_work_dir(),
+            )
+
+        def _repl_list_palomar_attributions() -> List[Dict[str, Any]]:
+            return _load_palomar_attributions(_active_work_dir())
+
+        def _repl_format_palomar_attributions(fmt: str = "all") -> str:
+            return _format_palomar_attributions(_active_work_dir(), fmt=fmt)
+
         def _repl_register_obstruction(
             dead_route: str, witness_or_no_go: str, banned_pattern: str = ""
         ) -> Dict[str, Any]:
@@ -356,6 +427,11 @@ class LeanCompliantKernel(ProverCompliantKernel):
             "search_verified_library": _repl_search_verified_library,
             "search_reference_library": _repl_search_reference_library,
             "read_reference_module": _repl_read_reference_module,
+            "search_palomar_registry": _repl_search_palomar_registry,
+            "read_palomar_lean": _repl_read_palomar_lean,
+            "cite_palomar_entry": _repl_cite_palomar_entry,
+            "list_palomar_attributions": _repl_list_palomar_attributions,
+            "format_palomar_attributions": _repl_format_palomar_attributions,
             "list_shared_packs": _repl_list_shared_packs,
             "register_obstruction": _repl_register_obstruction,
             "list_obstructions": _repl_list_obstructions,
@@ -835,7 +911,9 @@ class LeanProver(MathProver):
                         f"{task_prompt}{req_banner}{harness_guards_briefing}{ref_lib_briefing}{lit_briefing}{heuristics_briefing}\n\n"
                         "Use the Python REPL (`verify_lean4_kernel(lean_src)`, `verify_lemma(lemma_src)`, "
                         "`search_verified_library('keyword')`, `search_reference_library('keyword')`, "
-                        "`read_reference_module('Lib.Module')`, `save_computational_witness(key, summary, data)`) "
+                        "`read_reference_module('Lib.Module')`, `search_palomar_registry('query')`, "
+                        "`read_palomar_lean('PALOMAR-...', file='Challenge'|'Solution')`, "
+                        "`save_computational_witness(key, summary, data)`) "
                         "to test and verify your Lean 4 formalization interactively, then output the complete, "
                         "certified ```lean ... ``` file."
                     ),
