@@ -1,4 +1,4 @@
-# Climbing Sideways: What 130+ Autonomous Cycles Taught Us About Building AI Harnesses That Discover New Math
+# Climbing Sideways: What 137 Human-Guided Cycles Taught Us About Building AI Harnesses That Discover New Math
 
 ### *A computer-science field guide to long-horizon reasoning loops, compiler-verified memory, lateral pivoting, and human-in-the-loop governance — without the hype.*
 
@@ -8,11 +8,11 @@ If you hand a frontier language model a 45-year-old open math problem and ask it
 
 Even if you give it a code interpreter and let it loop for an hour, it usually falls into a different failure mode: **sunk-cost perseveration**. It commits to a flawed intermediate idea early, spends tens of thousands of tokens patching cracks in that same idea, and either overflows its context window or gives up completely.
 
-Over the past few months, while building and running [**Proof-Harness (`proof_harness`)**](https://github.com/dionyziuz/proof_harness) — an open-source neuro-symbolic theorem-proving harness built around Lean 4, Python, and frontier reasoning models — we ran long-horizon autonomous campaigns on dozens of open Erdős problems.
+Over the past few months, while building and running [**Proof-Harness (`proof_harness`)**](https://github.com/dionyziuz/proof_harness) — an open-source neuro-symbolic theorem-proving harness built around Lean 4, Python, and frontier reasoning models — we ran long-horizon, human-in-the-loop proving campaigns on dozens of open Erdős problems.
 
 Let's be completely honest up front: **our harness has not solved a famous 45-year-old open Erdős conjecture from start to finish.** What it *has* done — repeatedly, and with 100% machine-checked rigor — is discover **genuinely new, beyond-literature partial theorems, structural dichotomies, and sharp phase transitions** that neither the model alone nor a short agent run could ever have found.
 
-Two campaigns in particular — **Erdős Problem #243** (74 autonomous cycles) and **Erdős Problem #263** (63+ cycles and counting) — taught us almost everything we now know about how to architect long-horizon AI discovery systems.
+Two campaigns in particular — **Erdős Problem #243** (74 cycles) and **Erdős Problem #263** (63 cycles) — taught us almost everything we now know about how to architect long-horizon AI discovery systems.
 
 This is not a deep math post. It is a **computer science and systems-engineering post** about what actually separates a noisy LLM loop from a discovery engine — including the mistakes we made along the way, like the time we realized our own audit prompt was telling the AI to quit right before its biggest breakthroughs.
 
@@ -91,7 +91,7 @@ The night we deployed that prompt upgrade, both live slots stopped recommending 
 Three "unsexy" systems rules quietly do half the heavy lifting:
 
 - **Explicit Negative-Knowledge Ledgers (`Retired Traps & HARD BANS`):** Every refuted approach and dead-end hypothesis is written into a compact banned list in `STEERING_GUIDANCE.md`. Without this, long-running agents suffer from amnesia and re-discover the same broken idea 20 cycles later.
-- **One Door at a Time:** Every tranche locks onto **one** concrete active door. Letting an autonomous prover pursue three loosely related subgoals at once produces disconnected islands of lemmas that never wire together.
+- **One Door at a Time:** Every tranche locks onto **one** concrete active door. Letting a prover loop pursue three loosely related subgoals at once produces disconnected islands of lemmas that never wire together.
 - **Hard Context Budgets (`< 15 KB` steering):** Every end-of-tranche audit actively *prunes* `STEERING_GUIDANCE.md`. Older retired traps get compressed to one-line bullets. If your steering doc grows unboundedly, attention degrades and the agent loses focus.
 
 ### 6. The Analytical Toy-Setting Gate
@@ -100,7 +100,7 @@ When a prover stalls for two consecutive cycles trying to prove a heavily quanti
 Instead, the harness triggers an **Analytical Toy-Setting Gate**: stop attacking the general case and first prove (`0 sorry`) the **smallest concrete, non-vacuous toy version** where naive bounds already fail. Once the Lean kernel certifies the exact cancellation mechanism in miniature, lifting it to general parameters becomes dramatically easier.
 
 ### 7. Human-in-the-Loop Governance & Open-Source Prior-Art Hygiene
-Autonomous does **not** mean unattended. The human researcher plays four irreplaceable roles that current LLMs still struggle with:
+Long-running does **not** mean unattended. The human researcher plays four irreplaceable roles that current LLMs still struggle with:
 
 1. **Live Literature & Crowding Checks:** LLMs have stale training cutoffs. On one of our other campaigns (Erdős #151), a live literature check revealed an April 2026 paper that had already surpassed our asymptotic bound. Catching that saved days of wasted compute and let us immediately rotate the slot to a fresher problem.
 2. **Permissive Formal Reuse with Attribution:** Why re-prove classical scaffolding from scratch? By searching open registries like the **Palomar Registry** (`MIT` / `Apache-2.0` Lean 4 libraries) and auto-logging provenance to `palomar_attributions.json`, the harness can adapt verified building blocks cleanly while keeping attribution airtight.
