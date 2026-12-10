@@ -52,18 +52,19 @@ Formal proof search in Lean 4 is expensive. Guessing a false lemma and trying to
 
 We enforce a mandatory **Turn-1 `<15s` Python falsification gate**: before writing a single line of Lean, the agent must run a quick Python script testing its proposed lemma on *both* positive target examples and **negative controls** (cases where naive bounds must fail). If a counterexample pops out in 0.2 seconds, the idea dies immediately and goes straight into the negative-knowledge ledger.
 
-### 3. Multi-Timescale Control Loops (Turns → Cycles → Synthesis → Deep Audits)
-One of the biggest architectural mistakes in agent design is running one flat loop at one level of abstraction. A developer typing code inside an IDE is in a different cognitive mode from a tech lead reviewing a sprint.
+### 3. Multi-Timescale Control Loops (Turns → Cycles → Synthesis → Deep Audits → Human Supervision)
+One of the biggest architectural mistakes in agent design is running one flat loop at one level of abstraction. A developer typing code inside an IDE is in a different cognitive mode from a tech lead reviewing a sprint — and both sit under an engineering lead deciding which projects deserve another quarter.
 
-Our harness splits reasoning across **three distinct timescales**:
+Our harness splits reasoning across **four distinct timescales**:
 
-| Timescale | Cadence | Model Role | Job |
+| Timescale | Cadence | Role | Job |
 | :--- | :--- | :--- | :--- |
-| **Inner Loop (Tactical)** | Turns 1–6 (+2 repairs) | Fast/High Prover | Write Python checks, write Lean code, fix compiler errors |
+| **Inner Loop (Tactical)** | Turns 1–6 (+2 repairs) | High Prover | Write Python checks, write Lean code, fix compiler errors |
 | **Mid Loop (Aggregation)** | End of every cycle | Aggregator + Synthesizer | Bank passing `0 sorry` lemmas, prune dead code, summarize state |
 | **Outer Loop (Strategic)** | Every 5 cycles (1 tranche) | Deep Trajectory Auditor (`xhigh`) | Zoom out across 5 cycles, detect sunk-cost traps, rewrite `STEERING_GUIDANCE.md` |
+| **Supervisory Loop (Human-in-the-Loop)** | Across tranches & campaigns | Human + Supervisor Bot | Monitor milestone/audit alerts, inject high-level directives (`UBER_STEERING.md`), check live literature, decide when to pivot vs. park, and audit final theorem fidelity |
 
-The outer loop is where strategy happens. The inner prover is laser-focused on getting today's 40-line lemma past the Lean compiler; the end-of-tranche auditor looks at the 5-cycle trajectory and asks: *"Are we actually moving forward, or are we polishing a dead end?"*
+Each layer operates at the right altitude. The inner prover is laser-focused on getting today's 40-line lemma past the Lean compiler; the end-of-tranche auditor looks at the 5-cycle trajectory and asks *"Are we actually moving forward, or polishing a dead end?"*; and the **human-in-the-loop supervisory layer** never micromanages individual Lean tactics — it steers campaign direction, catches live prior art, and holds final judgment on what is genuinely new and worth publishing.
 
 ### 4. "Lateral Climbing" (And the Bug Where Our Own Auditor Quit Too Fast)
 This was our biggest hard-won lesson from #243 and #263.
