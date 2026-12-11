@@ -1,6 +1,7 @@
 # Proof-Harness (`proof_harness`) 📐
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Palomar Registry — Erdős #243](https://img.shields.io/badge/Palomar_Registry-PALOMAR--2026--12--11--000039-2ea44f.svg)](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039&version=1)
 
 > **What it is:** a system that wraps a language model in a checking loop so it can prove hard math theorems. Every step is verified with real math tools, the system remembers what worked, and a second pass tries to break the proof before it counts.
 >
