@@ -1,6 +1,6 @@
 # Climbing Sideways: How to Supervise AI Math Harnesses in the Age of Lean 4
 
-### *Mathematics is having its AI-coding moment — except with a compiler that verifies mathematical truth, not just syntax. Here is the supervisory playbook and seven simple systems principles that turn long-running AI proof loops into real, machine-checked discoveries.*
+### *Mathematics is having its AI-coding moment — except with a compiler that verifies mathematical truth, not just syntax. Here is the supervisory playbook and seven systems principles that turn long-running AI proof loops into machine-checked discoveries — and what they teach us about building any agentic harness that hits walls.*
 
 ---
 
