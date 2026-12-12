@@ -78,9 +78,11 @@ So we codified two rules into our supervisor:
 
 ---
 
-## Part 2: The Engine Layer (7 Simple Systems Principles)
+## Part 2: The Engine Layer (7 Systems Principles for Any Long-Horizon Agent Harness)
 
-Good strategy still fails if the underlying loop forgets what it proved, hallucinates helpers, or drowns in its own logs. Here are the seven simple engineering rules inside `proof_harness` that make long-horizon runs compound instead of rot:
+You don't need to care about Erdős problems for this part to matter. **Every long-horizon AI agent — whether it's an autonomous coding agent refactoring a legacy repo, a debugging agent hunting a race condition, or a research agent exploring new designs — eventually hits walls.** Mathematics just happens to be the most unforgiving stress-test lab in computer science, because a formal proof kernel refuses to let an agent bluff its way past a half-working patch.
+
+Good strategy still fails if the underlying loop forgets what it verified, hallucinates helpers, or drowns in its own logs. Here are the seven simple systems principles we forged inside `proof_harness` — and why they translate directly to coding agents and any other long-running agentic harness:
 
 1. **Incorruptible Memory (`Verified_Library.lean`):**
    In a normal chat loop, 50 failed turns pollute the context and make the model *worse*. In our harness, every Lean declaration that passes the compiler with `0 sorry` and standard axioms only is permanently banked into a growing verified library; everything broken is ruthlessly deleted. Cycle 60 stands on hundreds of rock-solid bricks, never on yesterday's guesses.
@@ -127,11 +129,21 @@ Had we listened to the premature `PAUSE` at Cycle 40 or Cycle 60, none of it wou
 
 ---
 
-## The Takeaway
+## The Takeaway: What Every Agent Builder Can Steal From Math
 
-Mathematics is entering its open-source, compiler-verified era. That shift is going to accelerate discovery across science, engineering, and computing in ways we are only beginning to see — while forcing us to stay sharp about the places where faster math raises new stakes.
+Mathematics is entering its AI-coding era, and the ripple effects will reach far beyond pure theory — accelerating science, formal verification, and software engineering while forcing fields like cryptography to evolve faster than ever.
 
-If you are building long-horizon AI systems for math, verification, or scientific discovery, remember that the models are only half the story. The real magic is the supervisor above the loop: **pick problems with room to breathe, sketch and red-team before pouring concrete, build an incorruptible memory, climb sideways when an engine stalls, and know when to publish and move on.**
+But the deepest lesson here isn't just for mathematicians — **it is for every computer scientist and engineer building long-horizon AI agents.** Whether your harness is writing production code, fixing gnarly distributed-systems bugs, auditing smart contracts, or proving theorems, **your agent is going to hit walls.** When it does, throwing more tokens at the same flat loop won't save it.
+
+The lessons forged against the hardest problems in mathematics map 1-to-1 onto any serious agentic system:
+- **Pick problems with room to breathe** (and decompose rigid goals into testable, high-slack subgoals).
+- **Sketch and red-team cheaply before committing to expensive build/verify cycles.**
+- **Make memory incorruptible** (only commit what passes a deterministic compiler or test suite; ruthlessly prune everything else).
+- **Fail in milliseconds on a miniature repro** before grinding on the full system.
+- **Keep a negative-knowledge ledger and a strict context diet** so long runs compound instead of rotting.
+- **Separate execution from strategy** across multiple timescales — and teach your supervisor when to **climb sideways** instead of quitting or headbutting the same wall.
+
+The models are only half the story. The real breakthrough is the harness — and the supervisor sitting above it.
 
 ---
 
