@@ -2,6 +2,8 @@
 
 ### *Mathematics is having its AI-coding moment — except with a compiler that verifies mathematical truth, not just syntax. Here is the supervisory playbook and seven systems principles that turn long-running AI proof loops into machine-checked discoveries — and what they teach us about building any agentic harness that hits walls.*
 
+![Climbing Sideways — traversing around an impassable wall onto an open ridge](../images/cs_hero_climbing_sideways.jpg)
+
 ---
 
 Mathematics is in flux right now, and if you listen closely to the community, you can hear two emotions at once: **fear and awe**.
@@ -80,6 +82,9 @@ So we codified two rules into our supervisor:
 
 ## Part 2: The Engine Layer (7 Systems Principles for Any Long-Horizon Agent Harness)
 
+![Two-Layer Architecture for Long-Horizon AI Harnesses](../images/cs_two_layer_harness.jpg)
+*The two-layer stack behind `proof_harness`: strategy before compute on top, an incorruptible compiler/test-verified execution loop underneath.*
+
 You don't need to care about Erdős problems for this part to matter. **Every long-horizon AI agent — whether it's an autonomous coding agent refactoring a legacy repo, a debugging agent hunting a race condition, or a research agent exploring new designs — eventually hits walls.** Mathematics just happens to be the most unforgiving stress-test lab in computer science, because a formal proof kernel refuses to let an agent bluff its way past a half-working patch.
 
 Good strategy still fails if the underlying loop forgets what it verified, hallucinates helpers, or drowns in its own logs. Here are the seven simple systems principles we forged inside `proof_harness` — and why they translate directly to coding agents and any other long-running agentic harness:
@@ -109,6 +114,9 @@ Good strategy still fails if the underlying loop forgets what it verified, hallu
 ---
 
 ## Part 3: Concrete Proof That It Works — How Every Lesson Came Together on Erdős #243
+
+![Erdős #243: Why Climbing Sideways Beat a 60-Cycle Stall](../images/cs_erdos243_pivot_timeline.jpg)
+*Sixty cycles stalled against a single congruence wall while our old auditor flashed `PAUSE?` — followed by a Cycle 62 sideways pivot that unlocked our approved Palomar Registry entry (`PALOMAR-2026-12-11-000039`).*
 
 It is easy to talk about supervisory playbooks and agent harnesses in the abstract. Here is a real, publicly registered artifact where **every single lesson in Parts 1 and 2 showed up in the logs**.
 
