@@ -54,7 +54,11 @@ So we split discovery into two phases:
 **Informal math picks the right mountain. The Lean 4 kernel guarantees you actually climbed it.**
 
 ### 3. Four Moves That Break Walls Instead of Headbutting Them
-When a proof stalls against a quantitative barrier, telling an AI to "try harder" with the same tool almost never works. Across dozens of campaigns, the breakthroughs that actually cracked hard walls all came from four remarkably simple, general moves:
+When a proof stalls against a quantitative barrier, telling an AI to "try harder" with the same tool almost never works.
+
+We learned this the hard way in our own logs. On **Erdős #124** (writing all large integers using restricted base-$d_i$ digits), our harness banked **1,202 verified Lean 4 declarations across 144 cycles** — grinding deeper and deeper into tighter pointwise $L^2$ and Cauchy–Schwarz estimates on Riesz products, only to hit a hard variance ceiling where every new cycle squeezed another decimal out of the exact same blocked tool without clearing the minor arcs. And on **Erdős #243**, Cycles 1–60 spent dozens of cycles pushing deeper inside one heavy prime-power congruence tower — watching constants explode with diminishing returns — before a lateral change of tools finally broke the logjam.
+
+Across dozens of campaigns, the breakthroughs that actually cracked hard walls all came from four remarkably simple, general moves:
 
 1. **Trade sharp perfection for room to breathe.** If the theorem only needs a slightly weaker density or an existential lower bound, stop chasing textbook-sharp constants. Spend that extra slack on a simpler, cleaner structure you can actually control.
 2. **Design your own playing field.** When proving something *exists*, don't fight messy generic objects. Restrict yourself to a custom-built support with **built-in symmetry and factorability** (clean modular structure, smooth building blocks, or group symmetries) so cancellations happen automatically.
