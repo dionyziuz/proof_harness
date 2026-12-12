@@ -100,7 +100,7 @@ Good strategy still fails if the underlying loop forgets what it proved, halluci
    - Lock every tranche to **one concrete door** so lemmas actually connect instead of forming disconnected islands.
    - Keep the steering file on a strict **context diet (`< 15 KB`)** by pruning old noise every 5 cycles.
 6. **Solve the Miniature First (The Toy-Setting Gate):**
-   If a general theorem stalls for two cycles, stop attacking the general version. Prove the **smallest concrete, non-vacuous toy case** in Lean where naive bounds already fail. Once the kernel certifies the trick in miniature, lifting it to the general case is dramatically easier.
+   If a general theorem stalls for two cycles, stop attacking the general version. Prove the **smallest concrete, non-vacuous toy case** in Lean where naive bounds already fail. Once the kernel certifies the trick in miniature, lifting it to the general case is dramatically easier. As mathematician **Levent Alpöge** put it when describing his own AI-assisted formal breakthrough: *"I had us on the line of combining two quite different ideas present in a toy setting... I guided us to the right situation analogous to that toy setting, and then [the AI] began to leave me in awe."*
 7. **Live Literature, Permissive Reuse & Hostile Fidelity Audits:**
    - **Check live papers** (LLMs have stale cutoffs — catching a fresh preprint early saves days of wasted runs).
    - **Reuse verified open libraries** (like permissively licensed Palomar Registry entries) with airtight attribution instead of reinventing classical scaffolding.
