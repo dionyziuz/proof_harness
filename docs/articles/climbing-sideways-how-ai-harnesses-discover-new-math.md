@@ -1,12 +1,12 @@
 # Climbing Sideways: How to Supervise AI Math Harnesses in the Age of Lean 4
 
-### *Mathematics is having its AI-coding moment — except with a compiler that never lies. Here is the supervisory playbook and seven simple systems principles that turn long-running AI proof loops into real, machine-checked discoveries.*
+### *Mathematics is having its AI-coding moment — except with a compiler that verifies mathematical truth, not just syntax. Here is the supervisory playbook and seven simple systems principles that turn long-running AI proof loops into real, machine-checked discoveries.*
 
 ---
 
 Mathematics is in flux right now, and if you listen closely to the community, you can hear two emotions at once: **fear and awe**.
 
-For centuries, mathematical proof was a solitary, human-paced craft verified by slow peer review. Today, formal proof assistants like **Lean 4** — paired with frontier reasoning models — are giving mathematics its **AI-coding moment**. Just as AI coding agents exploded the volume of software being generated (faster than traditional human PR review can keep up), AI-driven Lean loops are exploding the volume of formal mathematics being produced — except with a mathematical compiler that never lies. Proofs are becoming modular, machine-checked packages that anyone can import, audit in seconds, and build on top of without trusting a single hand-waved step.
+For centuries, mathematical proof was a solitary, human-paced craft verified by slow peer review. Today, formal proof assistants like **Lean 4** — paired with frontier reasoning models — are giving mathematics its **AI-coding moment**. Just as AI coding agents exploded the volume of software being generated (faster than traditional human PR review can keep up), AI-driven Lean loops are exploding the volume of formal mathematics being produced — except instead of checking syntax and types, the Lean compiler verifies the mathematical logic itself. Proofs are becoming modular, machine-checked packages that anyone can import, audit in seconds, and build on top of without trusting a single hand-waved step.
 
 On balance, that is extraordinary news. When verified mathematics moves at software speed, it unlocks better solutions everywhere: safer aerospace and medical software, formally verified cryptographic libraries, tighter optimization algorithms, cleaner physics models, and faster breakthroughs across science and engineering. Of course, the cat is completely out of the bag — you only have to glance at recent headlines to feel the shockwaves, from panic over 256-bit security margins (P-256, SHA-256) and AI-assisted cryptanalysis pressuring post-quantum lattice standards like ML-KEM and ML-DSA, to agencies scrambling to accelerate migration timelines even while clarifying that practical breaks aren't here yet. Whether you are excited or nervous, formal AI-driven mathematics is already here and moving fast.
 
