@@ -70,9 +70,7 @@ Across dozens of campaigns, the breakthroughs that actually cracked hard walls a
 ### 4. Climb Sideways — and Know When to Stop
 This was our biggest supervisory lesson: **never confuse *"this tool is exhausted"* with *"this problem is exhausted."***
 
-Early on, our own automated auditor had a strict efficiency rule: if the main approach stalled against a known barrier, recommend **PAUSE**. That sounded disciplined — until we realized it was telling the harness to quit *right before its biggest discoveries*.
-
-**Erdős #243** proved that lesson beyond a shadow of a doubt. For **60 straight cycles**, the campaign looked stalled — grinding deeper inside one heavy congruence engine with diminishing returns while the old audit rule kept wanting to pull the plug. Thank goodness we persevered and forced a sideways pivot instead of walking away. Starting in the 60s and **unlocking in full around Cycles 70–74**, the harness broke into completely fresh, elementary territory: new positive-variation and coprimality dichotomies, exponential repulsion laws, and a sharp phase transition across a clean 1-parameter family. Those late-cycle breakthroughs became our **approved, publicly registered Palomar Registry publication ([`PALOMAR-2026-12-11-000039`](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039), [`dionyziuz/erdos243-palomar`](https://github.com/dionyziuz/erdos243-palomar))** — 100% machine-checked in Lean 4 with `0 sorry` and standard axioms only. Had we listened to the premature `PAUSE` at Cycle 40 or Cycle 60, none of it would exist.
+Early on, our own automated auditor had a strict efficiency rule: if the main approach stalled against a known barrier, recommend **PAUSE**. That sounded disciplined — until **Erdős #243** showed us it was telling the harness to quit *right before its biggest discoveries*: after 60 stalled cycles, persevering and pivoting sideways unlocked our entire approved Palomar Registry publication around Cycles 70–74 (full breakdown in Part 3).
 
 So we codified two rules into our supervisor:
 - **Cap single-engine grinding (3 tranches max):** Never let a loop spend 40+ cycles squeezing tiny decimal improvements out of one heavy technique. When progress narrows, force a **lateral pivot** onto orthogonal angles: structural dichotomies (*"either the conjecture holds, or every counterexample must obey a sharp law"*), averaged variation criteria instead of fragile pointwise bounds, or exact phase transitions on clean 1-parameter families.
@@ -108,17 +106,24 @@ Good strategy still fails if the underlying loop forgets what it proved, halluci
 
 ---
 
-## Part 3: Concrete Proof That It Works — Approved on the Palomar Registry
+## Part 3: Concrete Proof That It Works — How Every Lesson Came Together on Erdős #243
 
-It is easy to talk about agent architectures in the abstract. Here is a real, verifiable artifact built with this exact system.
+It is easy to talk about supervisory playbooks and agent harnesses in the abstract. Here is a real, publicly registered artifact where **every single lesson in Parts 1 and 2 showed up in the logs**.
 
-On **Erdős Problem #243** (a 45-year-old open conjecture on rapidly growing integer sequences whose reciprocals sum to a rational number):
-- For **Cycles 1 through 60**, our harness ground deeper inside one heavy congruence-based engine. It banked hundreds of valid lemmas, hit diminishing returns, and looked stuck.
-- Instead of quitting — or grinding 60 more cycles inside the same engine — we **pivoted sideways** in **Cycles 62 through 74** (just 13 cycles) onto lightweight, observable quantities.
-- Those 13 cycles produced **100% of our genuinely novel, elementary, beyond-literature theorems**: new positive-variation and coprimality dichotomies, exponential repulsion laws, and a sharp phase transition across a clean 1-parameter family.
-- We packaged the minimal, self-contained Lean 4 formalization (`0 sorry`, standard axioms only) and companion manuscript into [`dionyziuz/erdos243-palomar`](https://github.com/dionyziuz/erdos243-palomar) and submitted it to the **Palomar Registry** — where it passed mechanical verification and editorial review and is now **approved and registered as `PALOMAR-2026-12-11-000039`**.
+**Erdős Problem #243** is a 45-year-old open conjecture on rapidly growing integer sequences whose reciprocals add up to a rational number. Here is what actually happened across 74 cycles:
 
-We are not claiming AI just solved every classic open problem in mathematics — the full Erdős #243 conjecture still stands behind a deep classical barrier. What this approved entry proves is something much more practical and repeatable: **a compiler-verified harness under disciplined supervision can reliably climb past the edge of existing literature and leave behind permanent, 100% machine-checked mathematics.**
+1. **60 Cycles of Grinding Inside One Engine (The Stall):**
+   For **Cycles 1 through 60**, the harness pushed deeper inside a single heavy prime-power congruence approach. Thanks to **incorruptible memory (`Verified_Library.lean`)**, it didn't rot — it banked hundreds of valid Lean 4 lemmas — *but* constants were exploding and returns were diminishing. Under our old efficiency rule, the auditor kept wanting to pull the plug and recommend `PAUSE`.
+2. **Perseverance + The Sideways Pivot (Cycles 62–74):**
+   Thank goodness we persevered instead of walking away. Rather than grinding 60 more cycles inside the same congruence tower, we logged the exhausted routes into our **negative-knowledge ledger**, trimmed the steering context, and forced a **lateral pivot** onto lightweight, observable invariants. Starting in Cycle 62 and **unlocking in full around Cycles 70–74**, the harness broke into completely fresh, elementary territory — discovering **100% of our genuinely novel, beyond-literature theorems**: new positive-variation and coprimality dichotomies, exponential repulsion laws, and a sharp phase transition across a clean 1-parameter family.
+3. **Fast Python Falsification + Miniature Toy Checks:**
+   Every one of those late-cycle theorems was stress-tested in milliseconds with Python negative controls before touching Lean, and stalled steps were cracked by proving minimal concrete cases first and lifting them to general parameters.
+4. **Hostile Fidelity Auditing & Minimal Packaging (The Last Mile):**
+   Passing the Lean compiler was not the finish line. Before publishing, we stripped away the 60 cycles of dead-weight congruence scaffolding down to the **minimal transitive dependency closure**, checked live literature so our novelty claims were 100% honest, and ran hostile external audits on every theorem statement to catch subtle formalization traps (like Lean's totalization defaults and edge-case quantifiers).
+5. **Approved and Registered on the Palomar Registry:**
+   We packaged the standalone Lean 4 repository (`0 sorry`, `-DwarningAsError=true`, standard axioms only) and companion manuscript into [`dionyziuz/erdos243-palomar`](https://github.com/dionyziuz/erdos243-palomar) and submitted it to the **Palomar Registry** — where it passed mechanical verification and editorial review and is now **approved and publicly registered as [`PALOMAR-2026-12-11-000039`](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039)**.
+
+Had we listened to the premature `PAUSE` at Cycle 40 or Cycle 60, none of it would exist. We are not claiming AI just solved every classic open problem in mathematics — the full Erdős #243 conjecture still stands behind a deep classical barrier. What `PALOMAR-2026-12-11-000039` proves is something far more practical and repeatable: **a compiler-verified harness under disciplined supervision can persevere past a 60-cycle stall, climb sideways beyond existing literature, and leave behind permanent, 100% machine-checked mathematics.**
 
 ---
 
