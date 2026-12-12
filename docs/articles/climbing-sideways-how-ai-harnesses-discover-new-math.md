@@ -35,8 +35,10 @@ Not all open problems are created equal. Before spending a minute of compute, a 
 
 > **Does this problem have built-in slack — or is it a zero-slack brick wall?**
 
-- **Zero-slack walls** demand exact, razor-thin perfection everywhere at once (pointwise bounds with zero margin, or rigid combinatorial structures where one missing piece breaks everything). Throwing an autonomous loop at a zero-slack wall usually burns 80 cycles going nowhere.
+- **Zero-slack walls** demand exact, razor-thin perfection everywhere at once (pointwise bounds with zero margin, or rigid universal structures where one missing piece breaks everything). Throwing an autonomous loop at a zero-slack wall usually burns 80 cycles going nowhere.
+  - *Examples from `conjectures.io`:* **Erdős #28** (the classic Erdős–Turán conjecture asking for unbounded representations $1_A * 1_A(n)$ whenever $A + A$ covers *every* large integer — zero density slack), **Erdős #699** (requiring a prime factor $p \ge i$ dividing $\gcd(\binom{n}{i}, \binom{n}{j})$ for *every single* pair $1 \le i < j \le n/2$ with zero exceptions), or **Erdős #263** (universal irrationality sequences with no structural margin).
 - **High-slack problems** give you room to maneuver: an $\varepsilon$ margin, an average or density result instead of a worst-case pointwise claim, an existential construction where *you* get to design the object, or a finite counterexample where a single witness wins the whole problem.
+  - *Examples from `conjectures.io`:* **Erdős #749** (instead of covering *all* integers like #28, you get an $\varepsilon$ margin — lower density $\ge 1 - \varepsilon$ — and you get to design the set $A$), **Erdős #1192** (instead of a worst-case pointwise bound on representations, it only asks for a bounded $L^2$ average $\sum_{n \le x} f_r(n)^2 \ll x$), **Erdős #467** (purely existential — you get to choose both the residue classes and how to split the primes), and **Erdős #307** (a single finite pair of prime sets $P, Q$ with $(\sum_{p \in P} 1/p)(\sum_{q \in Q} 1/q) = 1$ closes the problem completely).
 
 If a problem has zero slack and no finite witness path, **park it before you even start.** Taste in problem selection saves more compute than any prompt trick.
 
