@@ -28,7 +28,7 @@ And at the end, we'll show concrete proof that this works — an **approved, pub
 
 ## Part 1: The Supervisory Layer (Strategy Before Compute)
 
-Most people treat an AI math harness like a slot machine: pick a famous conjecture, press start, and hope more tokens win. That fails almost every time. Before we let our harness write a single line of Lean, we now run a strict supervisory playbook.
+Most people treat an AI math harness like a slot machine: pick a famous conjecture, press start, and hope more tokens win. On genuinely hard problems, that rarely gets past the first real wall. Before we let our harness write a single line of Lean, we now run a strict supervisory playbook.
 
 ### 1. Ask Question #1 First: Does This Problem Have Room to Breathe?
 Not all open problems are created equal. Before spending a minute of compute, a good supervisor asks one binary question:
