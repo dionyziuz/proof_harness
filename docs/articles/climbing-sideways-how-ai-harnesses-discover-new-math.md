@@ -18,6 +18,8 @@ Over the past few months, while building and running [**Proof-Harness (`proof_ha
 
 It is **how you supervise the search**.
 
+*(Quick terminology note before we dive in: in our harness, a **cycle** is one focused proving run — a few turns where the AI tests an idea in Python, writes Lean 4 code, fixes compiler errors, and banks whatever passes the kernel. A **tranche** is a batch of **five cycles**, ending with a strategic zoom-out audit that checks whether we are making real progress or spinning our wheels.)*
+
 This post is split into two layers:
 1. **The Supervisory Layer:** how to pick the right problems, break through walls without headbutting them, pivot sideways, and know when to stop.
 2. **The Engine Layer:** the seven simple systems principles that keep a long-running Lean 4 harness honest, fast, and compounding.
