@@ -2,7 +2,7 @@
 
 ### *Mathematics is having its AI-coding moment — except with a compiler that verifies mathematical truth, not just syntax. Here is the supervisory playbook and seven systems principles that turn long-running AI proof loops into machine-checked discoveries — and what they teach us about building any agentic harness that hits walls.*
 
-![Climbing Sideways — traversing around an impassable wall onto an open ridge. Image generated with AI.](../images/cs_hero_climbing_sideways.jpg)
+[IMAGE HERE: Climbing Sideways — traversing around an impassable wall onto an open ridge. Image generated with AI.]
 *Climbing sideways around an impassable wall onto an open ridge. Image generated with AI.*
 
 
@@ -96,7 +96,7 @@ So we codified two rules into our supervisor:
 
 ## Part 2: The Engine Layer (7 Systems Principles for Any Long-Horizon Agent Harness)
 
-![Two-Layer Architecture for Long-Horizon AI Harnesses. Image generated with AI.](../images/cs_two_layer_harness.jpg)
+[IMAGE HERE: Two-Layer Architecture for Long-Horizon AI Harnesses. Image generated with AI.]
 *The two-layer stack behind `proof_harness`: strategy before compute on top, an incorruptible compiler/test-verified execution loop underneath. Image generated with AI.*
 
 You don't need to care about Erdős problems for this part to matter. **Every long-horizon AI agent — whether it's an autonomous coding agent refactoring a legacy repo, a debugging agent hunting a race condition, or a research agent exploring new designs — eventually hits walls.** Mathematics just happens to be the most unforgiving stress-test lab in computer science, because a formal proof checker refuses to let an agent bluff its way past a half-working patch.
@@ -144,7 +144,7 @@ As mathematician **Levent Alpöge** put it when describing his own AI-assisted f
 
 ## Part 3: Concrete Proof That It Works — How Every Lesson Came Together on Erdős #243
 
-![Erdős #243: Why Climbing Sideways Beat a 60-Cycle Stall. Image generated with AI.](../images/cs_erdos243_pivot_timeline.jpg)
+[IMAGE HERE: Erdős #243: Why Climbing Sideways Beat a 60-Cycle Stall. Image generated with AI.]
 *Sixty cycles stalled against a single congruence wall while our old auditor flashed `PAUSE?` — followed by a Cycle 62 sideways pivot that unlocked our approved Palomar Registry entry (`PALOMAR-2026-12-11-000039`). Image generated with AI.*
 
 It is easy to talk about supervisory playbooks and agent harnesses in the abstract. Here is a real, publicly registered artifact where **every single lesson in Parts 1 and 2 showed up in the logs**.
