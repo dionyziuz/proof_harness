@@ -3,6 +3,7 @@
 ### *Mathematics is having its AI-coding moment — except with a compiler that verifies mathematical truth, not just syntax. Here is the supervisory playbook and seven systems principles that turn long-running AI proof loops into machine-checked discoveries — and what they teach us about building any agentic harness that hits walls.*
 
 ![Climbing Sideways — traversing around an impassable wall onto an open ridge. Image generated with AI.](../images/cs_hero_climbing_sideways.jpg)
+*Climbing sideways around an impassable wall onto an open ridge. Image generated with AI.*
 
 *Disclosure: this article was written with AI assistance, based on my own work building and running the harness described below. The mathematics it reports is machine-checked in Lean 4 and publicly registered; links are in the text.*
 
@@ -18,7 +19,9 @@ On balance, that is extraordinary news. When verified mathematics moves at softw
 
 Whether you are excited or nervous, formal AI-driven mathematics is already here and moving fast.
 
-In the news, you mostly hear the two extremes: the **fear** (cryptography) and the **awe** (blockbuster milestones like Levent Alpöge's Lean-formalized Riemann Hypothesis breakthrough). But there is a quiet truth that gets lost between the headlines: **there are still a lot of walls that need to be climbed — and even though everything is moving faster now, climbing mountain walls is hard.** Raw AI speed without good supervision just hits those walls faster. Hundreds of Erdős problems on `conjectures.io` still sit wide open with live bounties on them, and the applied mathematics behind quantum physics — let alone chemistry and biology — remains overwhelmingly open.
+In the news, you mostly hear the two extremes: the **fear** (cryptography) and the **awe** (blockbuster milestones like Levent Alpöge's Lean-formalized Riemann Hypothesis breakthrough). But there is a quiet truth that gets lost between the headlines: **there are still a lot of walls that need to be climbed — and even though everything is moving faster now, climbing mountain walls is hard.**
+
+Raw AI speed without good supervision just hits those walls faster. Hundreds of Erdős problems on `conjectures.io` still sit wide open with live bounties on them, and the applied mathematics behind quantum physics — let alone chemistry and biology — remains overwhelmingly open.
 
 There is still so much we don't understand about the world. We *will* get there — the world is already **LEAN-ing** that way — but speed alone isn't what unlocks it.
 
@@ -95,30 +98,45 @@ So we codified two rules into our supervisor:
 ## Part 2: The Engine Layer (7 Systems Principles for Any Long-Horizon Agent Harness)
 
 ![Two-Layer Architecture for Long-Horizon AI Harnesses. Image generated with AI.](../images/cs_two_layer_harness.jpg)
-*The two-layer stack behind `proof_harness`: strategy before compute on top, an incorruptible compiler/test-verified execution loop underneath.*
+*The two-layer stack behind `proof_harness`: strategy before compute on top, an incorruptible compiler/test-verified execution loop underneath. Image generated with AI.*
 
 You don't need to care about Erdős problems for this part to matter. **Every long-horizon AI agent — whether it's an autonomous coding agent refactoring a legacy repo, a debugging agent hunting a race condition, or a research agent exploring new designs — eventually hits walls.** Mathematics just happens to be the most unforgiving stress-test lab in computer science, because a formal proof checker refuses to let an agent bluff its way past a half-working patch.
 
 Good strategy still fails if the underlying loop forgets what it verified, hallucinates helpers, or drowns in its own logs. Here are the seven simple systems principles we forged inside `proof_harness` — and why they translate directly to coding agents and any other long-running agentic harness:
 
-1. **Incorruptible Memory (`Verified_Library.lean`):**
-   In a normal chat loop, 50 failed turns pollute the context and make the model *worse*. In our harness, every Lean result that passes the checker with no gaps is permanently banked into a growing verified library; everything broken is ruthlessly deleted. Cycle 60 stands on hundreds of rock-solid bricks, never on yesterday's guesses.
-2. **Fail in 0.2 Seconds in Python Before Spending an Hour in Lean:**
-   Before writing Lean, the agent runs a fast Python check testing its proposed lemma on both positive cases and **negative controls** (cases where naive bounds must fail). Bad ideas die in milliseconds instead of wasting an entire cycle.
-3. **Four Speeds of Thinking (Don't Use One Flat Loop):**
+### 1. **Incorruptible Memory (`Verified_Library.lean`):**
+
+In a normal chat loop, 50 failed turns pollute the context and make the model *worse*. In our harness, every Lean result that passes the checker with no gaps is permanently banked into a growing verified library; everything broken is ruthlessly deleted. Cycle 60 stands on hundreds of rock-solid bricks, never on yesterday's guesses.
+
+### 2. **Fail in 0.2 Seconds in Python Before Spending an Hour in Lean:**
+
+Before writing Lean, the agent runs a fast Python check testing its proposed lemma on both positive cases and **negative controls** (cases where naive bounds must fail). Bad ideas die in milliseconds instead of wasting an entire cycle.
+
+### 3. **Four Speeds of Thinking (Don't Use One Flat Loop):**
+
 - *Inner loop (minutes):* write code, fix compiler errors, bank small lemmas.
 - *Mid loop (per cycle):* prune broken code, summarize what's verified.
 - *Outer loop (every 5 cycles):* zoom out, detect sunk-cost traps, rewrite the steering plan.
 - *Human supervisory loop:* check live literature, set taste, approve pivots, and audit final theorem meaning.
-4. **The Lateral-Climbing Rule:**
-   When a single proof engine stalls, the outer auditor is explicitly forbidden from recommending a pause until the harness has tried 1–2 sideways pivots onto fresh invariants — and it is never allowed to silently write `PAUSE` into active steering files.
-5. **Negative-Knowledge Ledgers, One Door at a Time & Context Diets:**
+
+### 4. **The Lateral-Climbing Rule:**
+
+When a single proof engine stalls, the outer auditor is explicitly forbidden from recommending a pause until the harness has tried 1–2 sideways pivots onto fresh invariants — and it is never allowed to silently write `PAUSE` into active steering files.
+
+### 5. **Negative-Knowledge Ledgers, One Door at a Time & Context Diets:**
+
 - Write every dead end into a short **banned list** so the agent doesn't rediscover the same broken trick 20 cycles later.
 - Lock every tranche to **one concrete door** so lemmas actually connect instead of forming disconnected islands.
 - Keep the steering file on a strict **context diet (`< 15 KB`)** by pruning old noise every 5 cycles.
-6. **Solve the Miniature First (The Toy-Setting Gate):**
-   If a general theorem stalls for two cycles, stop attacking the general version. Prove the **smallest concrete, non-vacuous toy case** in Lean where naive bounds already fail. Once Lean certifies the trick in miniature, lifting it to the general case is dramatically easier. As mathematician **Levent Alpöge** put it when describing his own AI-assisted formal breakthrough: *"I had us on the line of combining two quite different ideas present in a toy setting... I guided us to the right situation analogous to that toy setting, and then [the AI] began to leave me in awe."*
-7. **Live Literature, Permissive Reuse & Hostile Fidelity Audits:**
+
+### 6. **Solve the Miniature First (The Toy-Setting Gate):**
+
+If a general theorem stalls for two cycles, stop attacking the general version. Prove the **smallest concrete, non-vacuous toy case** in Lean where naive bounds already fail. Once Lean certifies the trick in miniature, lifting it to the general case is dramatically easier.
+
+As mathematician **Levent Alpöge** put it when describing his own AI-assisted formal breakthrough: *"I had us on the line of combining two quite different ideas present in a toy setting... I guided us to the right situation analogous to that toy setting, and then [the AI] began to leave me in awe."*
+
+### 7. **Live Literature, Permissive Reuse & Hostile Fidelity Audits:**
+
 - **Check live papers** (LLMs have stale cutoffs — catching a fresh preprint early saves days of wasted runs).
 - **Reuse verified open libraries:** This is where math's AI-coding moment really compounds. Instead of burning cycles re-proving classical scaffolding from scratch, our harness imports and sanitizes permissively licensed Lean 4 modules with airtight attribution — from **Palomar Registry** entries to classical prime-number-theory packs sliced out of the open-source **GRH** formalization, which we directly reuse as drop-in verified building blocks while formalizing new analytic breakthroughs like **OpenAI's smooth shifted primes** proof.
 - **Audit what the Lean statement actually says:** formalizing the *wrong* statement perfectly is a real hazard (for example, Lean's convention that `1 / 0 = 0` can accidentally make a theorem vacuously true). Run hostile external checks on every theorem statement before publishing.
@@ -128,22 +146,35 @@ Good strategy still fails if the underlying loop forgets what it verified, hallu
 ## Part 3: Concrete Proof That It Works — How Every Lesson Came Together on Erdős #243
 
 ![Erdős #243: Why Climbing Sideways Beat a 60-Cycle Stall. Image generated with AI.](../images/cs_erdos243_pivot_timeline.jpg)
-*Sixty cycles stalled against a single congruence wall while our old auditor flashed `PAUSE?` — followed by a Cycle 62 sideways pivot that unlocked our approved Palomar Registry entry (`PALOMAR-2026-12-11-000039`).*
+*Sixty cycles stalled against a single congruence wall while our old auditor flashed `PAUSE?` — followed by a Cycle 62 sideways pivot that unlocked our approved Palomar Registry entry (`PALOMAR-2026-12-11-000039`). Image generated with AI.*
 
 It is easy to talk about supervisory playbooks and agent harnesses in the abstract. Here is a real, publicly registered artifact where **every single lesson in Parts 1 and 2 showed up in the logs**.
 
 **Erdős Problem #243** is a 45-year-old open conjecture on rapidly growing integer sequences whose reciprocals add up to a rational number. Here is what actually happened across 74 cycles:
 
-1. **60 Cycles of Grinding Inside One Engine (The Stall):**
-   For **Cycles 1 through 60**, the harness pushed deeper inside a single heavy prime-power congruence approach. Thanks to **incorruptible memory (`Verified_Library.lean`)**, it didn't rot — it banked hundreds of valid Lean 4 lemmas — *but* constants were exploding and returns were diminishing. Under our old efficiency rule, the auditor kept wanting to pull the plug and recommend `PAUSE`.
-2. **Perseverance + The Sideways Pivot (Cycles 62–74):**
-   Thank goodness we persevered instead of walking away. Rather than grinding 60 more cycles inside the same congruence tower, we logged the exhausted routes into our **negative-knowledge ledger**, trimmed the steering context, and forced a **lateral pivot** onto lightweight, observable invariants. Starting in Cycle 62 and **unlocking in full around Cycles 70–74**, the harness broke into completely fresh, elementary territory — discovering **100% of our genuinely novel, beyond-literature theorems**: new positive-variation and coprimality dichotomies, exponential repulsion laws, and a sharp phase transition across a clean 1-parameter family.
-3. **Fast Python Falsification + Miniature Toy Checks:**
-   Every one of those late-cycle theorems was stress-tested in milliseconds with Python negative controls before touching Lean, and stalled steps were cracked by proving minimal concrete cases first and lifting them to general parameters.
-4. **Hostile Fidelity Auditing & Minimal Packaging (The Last Mile):**
-   Passing the Lean compiler was not the finish line. Before publishing, we stripped away the 60 cycles of dead-weight congruence scaffolding down to the **minimal transitive dependency closure**, checked live literature so our novelty claims were 100% honest, and ran hostile external audits on every theorem statement to catch subtle formalization traps (like Lean's totalization defaults and edge-case quantifiers).
-5. **Published on the Palomar Registry & Merged into Google DeepMind's `formal-conjectures`:**
-   We packaged the standalone Lean 4 repository (no gaps, strictest compiler settings) and companion manuscript into [`dionyziuz/erdos243-palomar`](https://github.com/dionyziuz/erdos243-palomar) and submitted it to the **Palomar Registry** (incubated by the Lean FRO and ICARM) — where it passed mechanical verification and automated editorial review and is now **approved and publicly registered as [`PALOMAR-2026-12-11-000039`](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039)**. We also submitted the formalized results to **Google DeepMind's `formal-conjectures`** repository, where the pull request has been **merged ([`google-deepmind/formal-conjectures#10232`](https://github.com/google-deepmind/formal-conjectures/pull/10232))**.
+### 1. **60 Cycles of Grinding Inside One Engine (The Stall):**
+
+For **Cycles 1 through 60**, the harness pushed deeper inside a single heavy prime-power congruence approach. Thanks to **incorruptible memory (`Verified_Library.lean`)**, it didn't rot — it banked hundreds of valid Lean 4 lemmas — *but* constants were exploding and returns were diminishing.
+
+Under our old efficiency rule, the auditor kept wanting to pull the plug and recommend `PAUSE`.
+
+### 2. **Perseverance + The Sideways Pivot (Cycles 62–74):**
+
+Thank goodness we persevered instead of walking away. Rather than grinding 60 more cycles inside the same congruence tower, we logged the exhausted routes into our **negative-knowledge ledger**, trimmed the steering context, and forced a **lateral pivot** onto lightweight, observable invariants.
+
+Starting in Cycle 62 and **unlocking in full around Cycles 70–74**, the harness broke into completely fresh, elementary territory — discovering **100% of our genuinely novel, beyond-literature theorems**: new positive-variation and coprimality dichotomies, exponential repulsion laws, and a sharp phase transition across a clean 1-parameter family.
+
+### 3. **Fast Python Falsification + Miniature Toy Checks:**
+
+Every one of those late-cycle theorems was stress-tested in milliseconds with Python negative controls before touching Lean, and stalled steps were cracked by proving minimal concrete cases first and lifting them to general parameters.
+
+### 4. **Hostile Fidelity Auditing & Minimal Packaging (The Last Mile):**
+
+Passing the Lean compiler was not the finish line. Before publishing, we stripped away the 60 cycles of dead-weight congruence scaffolding down to the **minimal transitive dependency closure**, checked live literature so our novelty claims were 100% honest, and ran hostile external audits on every theorem statement to catch subtle formalization traps (like Lean's totalization defaults and edge-case quantifiers).
+
+### 5. **Published on the Palomar Registry & Merged into Google DeepMind's `formal-conjectures`:**
+
+We packaged the standalone Lean 4 repository (no gaps, strictest compiler settings) and companion manuscript into [`dionyziuz/erdos243-palomar`](https://github.com/dionyziuz/erdos243-palomar) and submitted it to the **Palomar Registry** (incubated by the Lean FRO and ICARM) — where it passed mechanical verification and automated editorial review and is now **approved and publicly registered as [`PALOMAR-2026-12-11-000039`](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039)**. We also submitted the formalized results to **Google DeepMind's `formal-conjectures`** repository, where the pull request has been **merged ([`google-deepmind/formal-conjectures#10232`](https://github.com/google-deepmind/formal-conjectures/pull/10232))**.
 
 Had we listened to the premature `PAUSE` at Cycle 40 or Cycle 60, none of it would exist. We are not claiming AI just solved every classic open problem in mathematics — the full Erdős #243 conjecture still stands behind a deep classical barrier. What `PALOMAR-2026-12-11-000039` proves is something far more practical and repeatable: **a compiler-verified harness under disciplined supervision can persevere past a 60-cycle stall, climb sideways beyond existing literature, and leave behind permanent, 100% machine-checked mathematics.**
 
