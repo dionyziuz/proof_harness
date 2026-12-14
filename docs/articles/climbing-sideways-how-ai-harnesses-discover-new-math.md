@@ -46,7 +46,7 @@ Most people treat an AI harness — whether for math, coding, or autonomous rese
 
 Before we let our harness write a single line of Lean, we now run this strict supervisory playbook.
 
-### 1. Ask Question #1 First: Does This Problem Have Room to Breathe?
+## 1. Ask Question #1 First: Does This Problem Have Room to Breathe?
 Not all open problems are created equal. Before spending a minute of compute, a good supervisor asks one binary question:
 
 > **Does this problem have built-in slack — or is it a zero-slack brick wall?**
@@ -58,7 +58,7 @@ Not all open problems are created equal. Before spending a minute of compute, a 
 
 If a problem has zero slack and no finite witness path, **park it before you even start.** Taste in problem selection saves more compute than any prompt trick.
 
-### 2. Sketch on Paper, Red-Team Ruthlessly, Then Pour Concrete in Lean
+## 2. Sketch on Paper, Red-Team Ruthlessly, Then Pour Concrete in Lean
 Lean 4's checker is the greatest truth serum in mathematics — once a theorem compiles with no gaps left open, it is 100% bulletproof.
 
 **But Lean is a terrible place to brainstorm high-level strategy.** Testing a completely new proof architecture directly in Lean can cost days of fighting syntax and formatting rules before you discover the underlying math hits a barrier at step 15.
@@ -71,7 +71,7 @@ Where does this variance blow up?"* Kill weak routes in 15 minutes, not 50 cycle
 
 **Informal math picks the right mountain. Lean guarantees you actually climbed it.**
 
-### 3. Four Moves That Break Walls Instead of Headbutting Them
+## 3. Four Moves That Break Walls Instead of Headbutting Them
 When a proof stalls against a quantitative barrier, telling an AI to "try harder" with the same tool almost never works.
 
 We learned this the hard way in our own logs. On **Erdős #124** (an open problem about building every large whole number out of simple 0-and-1 digit patterns across different number bases), our harness banked **1,202 verified Lean 4 declarations across 144 cycles** — grinding deeper and deeper into tighter classical averaging estimates, only to hit a hard ceiling where every new cycle squeezed another tiny decimal out of the exact same blocked tool without closing the gap. And on **Erdős #243**, Cycles 1–60 spent dozens of cycles pushing deeper inside one heavy prime-power congruence tower — watching constants explode with diminishing returns — before a lateral change of tools finally broke the logjam and uncovered theorems beyond current literature that are now approved and published on the **Palomar Registry** (incubated by the Lean FRO and ICARM, [`PALOMAR-2026-12-11-000039`](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039)) and **merged into Google DeepMind's `formal-conjectures`** repository ([PR #10232](https://github.com/google-deepmind/formal-conjectures/pull/10232)).
@@ -83,7 +83,7 @@ Across dozens of campaigns, the breakthroughs that actually cracked hard walls a
 3. **Lift the problem when simple averages jam.** Often a straightforward second-moment or variance bound hits a hard ceiling because overlapping pieces interfere with each other. Instead of tweaking the same bound forever, **lift the state space** — attach extra labels or memory coordinates and pass to higher moments so the overlapping pieces disentangle cleanly.
 4. **Separate the rare troublemakers from the quiet majority.** Don't try to prove cancellation *everywhere* at once (that's where the hardest unsolved barriers hide). Split the space into two pieces: show the "bad" exceptional points are tiny and sparse, and let the clean bulk cancel everything else.
 
-### 4. Climb Sideways — and Know When to Stop
+## 4. Climb Sideways — and Know When to Stop
 This was our biggest supervisory lesson: **never confuse *"this tool is exhausted"* with *"this problem is exhausted."***
 
 Early on, our own automated auditor had a strict efficiency rule: if the main approach stalled against a known barrier, recommend **PAUSE**. That sounded disciplined — until **Erdős #243** showed us it was telling the harness to quit *right before its biggest discoveries*: after 60 stalled cycles, persevering and pivoting sideways unlocked our entire approved Palomar Registry publication around Cycles 70–74 (full breakdown in Part 3).
@@ -103,38 +103,38 @@ You don't need to care about Erdős problems for this part to matter. **Every lo
 
 Good strategy still fails if the underlying loop forgets what it verified, hallucinates helpers, or drowns in its own logs. Here are the seven simple systems principles we forged inside `proof_harness` — and why they translate directly to coding agents and any other long-running agentic harness:
 
-### 1. **Incorruptible Memory (`Verified_Library.lean`):**
+## 1. Incorruptible Memory (`Verified_Library.lean`):
 
 In a normal chat loop, 50 failed turns pollute the context and make the model *worse*. In our harness, every Lean result that passes the checker with no gaps is permanently banked into a growing verified library; everything broken is ruthlessly deleted. Cycle 60 stands on hundreds of rock-solid bricks, never on yesterday's guesses.
 
-### 2. **Fail in 0.2 Seconds in Python Before Spending an Hour in Lean:**
+## 2. Fail in 0.2 Seconds in Python Before Spending an Hour in Lean:
 
 Before writing Lean, the agent runs a fast Python check testing its proposed lemma on both positive cases and **negative controls** (cases where naive bounds must fail). Bad ideas die in milliseconds instead of wasting an entire cycle.
 
-### 3. **Four Speeds of Thinking (Don't Use One Flat Loop):**
+## 3. Four Speeds of Thinking (Don't Use One Flat Loop):
 
 - *Inner loop (minutes):* write code, fix compiler errors, bank small lemmas.
 - *Mid loop (per cycle):* prune broken code, summarize what's verified.
 - *Outer loop (every 5 cycles):* zoom out, detect sunk-cost traps, rewrite the steering plan.
 - *Human supervisory loop:* check live literature, set taste, approve pivots, and audit final theorem meaning.
 
-### 4. **The Lateral-Climbing Rule:**
+## 4. The Lateral-Climbing Rule:
 
 When a single proof engine stalls, the outer auditor is explicitly forbidden from recommending a pause until the harness has tried 1–2 sideways pivots onto fresh invariants — and it is never allowed to silently write `PAUSE` into active steering files.
 
-### 5. **Negative-Knowledge Ledgers, One Door at a Time & Context Diets:**
+## 5. Negative-Knowledge Ledgers, One Door at a Time & Context Diets:
 
 - Write every dead end into a short **banned list** so the agent doesn't rediscover the same broken trick 20 cycles later.
 - Lock every tranche to **one concrete door** so lemmas actually connect instead of forming disconnected islands.
 - Keep the steering file on a strict **context diet (`< 15 KB`)** by pruning old noise every 5 cycles.
 
-### 6. **Solve the Miniature First (The Toy-Setting Gate):**
+## 6. Solve the Miniature First (The Toy-Setting Gate):
 
 If a general theorem stalls for two cycles, stop attacking the general version. Prove the **smallest concrete, non-vacuous toy case** in Lean where naive bounds already fail. Once Lean certifies the trick in miniature, lifting it to the general case is dramatically easier.
 
 As mathematician **Levent Alpöge** put it when describing his own AI-assisted formal breakthrough: *"I had us on the line of combining two quite different ideas present in a toy setting... I guided us to the right situation analogous to that toy setting, and then [the AI] began to leave me in awe."*
 
-### 7. **Live Literature, Permissive Reuse & Hostile Fidelity Audits:**
+## 7. Live Literature, Permissive Reuse & Hostile Fidelity Audits:
 
 - **Check live papers** (LLMs have stale cutoffs — catching a fresh preprint early saves days of wasted runs).
 - **Reuse verified open libraries:** This is where math's AI-coding moment really compounds. Instead of burning cycles re-proving classical scaffolding from scratch, our harness imports and sanitizes permissively licensed Lean 4 modules with airtight attribution — from **Palomar Registry** entries to classical prime-number-theory packs sliced out of the open-source **GRH** formalization, which we directly reuse as drop-in verified building blocks while formalizing new analytic breakthroughs like **OpenAI's smooth shifted primes** proof.
@@ -151,27 +151,27 @@ It is easy to talk about supervisory playbooks and agent harnesses in the abstra
 
 **Erdős Problem #243** is a 45-year-old open conjecture on rapidly growing integer sequences whose reciprocals add up to a rational number. Here is what actually happened across 74 cycles:
 
-### 1. **60 Cycles of Grinding Inside One Engine (The Stall):**
+## 1. 60 Cycles of Grinding Inside One Engine (The Stall):
 
 For **Cycles 1 through 60**, the harness pushed deeper inside a single heavy prime-power congruence approach. Thanks to **incorruptible memory (`Verified_Library.lean`)**, it didn't rot — it banked hundreds of valid Lean 4 lemmas — *but* constants were exploding and returns were diminishing.
 
 Under our old efficiency rule, the auditor kept wanting to pull the plug and recommend `PAUSE`.
 
-### 2. **Perseverance + The Sideways Pivot (Cycles 62–74):**
+## 2. Perseverance + The Sideways Pivot (Cycles 62–74):
 
 Thank goodness we persevered instead of walking away. Rather than grinding 60 more cycles inside the same congruence tower, we logged the exhausted routes into our **negative-knowledge ledger**, trimmed the steering context, and forced a **lateral pivot** onto lightweight, observable invariants.
 
 Starting in Cycle 62 and **unlocking in full around Cycles 70–74**, the harness broke into completely fresh, elementary territory — discovering **100% of our genuinely novel, beyond-literature theorems**: new positive-variation and coprimality dichotomies, exponential repulsion laws, and a sharp phase transition across a clean 1-parameter family.
 
-### 3. **Fast Python Falsification + Miniature Toy Checks:**
+## 3. Fast Python Falsification + Miniature Toy Checks:
 
 Every one of those late-cycle theorems was stress-tested in milliseconds with Python negative controls before touching Lean, and stalled steps were cracked by proving minimal concrete cases first and lifting them to general parameters.
 
-### 4. **Hostile Fidelity Auditing & Minimal Packaging (The Last Mile):**
+## 4. Hostile Fidelity Auditing & Minimal Packaging (The Last Mile):
 
 Passing the Lean compiler was not the finish line. Before publishing, we stripped away the 60 cycles of dead-weight congruence scaffolding down to the **minimal transitive dependency closure**, checked live literature so our novelty claims were 100% honest, and ran hostile external audits on every theorem statement to catch subtle formalization traps (like Lean's totalization defaults and edge-case quantifiers).
 
-### 5. **Published on the Palomar Registry & Merged into Google DeepMind's `formal-conjectures`:**
+## 5. Published on the Palomar Registry & Merged into Google DeepMind's `formal-conjectures`:
 
 We packaged the standalone Lean 4 repository (no gaps, strictest compiler settings) and companion manuscript into [`dionyziuz/erdos243-palomar`](https://github.com/dionyziuz/erdos243-palomar) and submitted it to the **Palomar Registry** (incubated by the Lean FRO and ICARM) — where it passed mechanical verification and automated editorial review and is now **approved and publicly registered as [`PALOMAR-2026-12-11-000039`](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039)**. We also submitted the formalized results to **Google DeepMind's `formal-conjectures`** repository, where the pull request has been **merged ([`google-deepmind/formal-conjectures#10232`](https://github.com/google-deepmind/formal-conjectures/pull/10232))**.
 
