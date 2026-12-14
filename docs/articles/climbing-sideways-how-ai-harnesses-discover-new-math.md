@@ -5,7 +5,6 @@
 ![Climbing Sideways — traversing around an impassable wall onto an open ridge. Image generated with AI.](../images/cs_hero_climbing_sideways.jpg)
 *Climbing sideways around an impassable wall onto an open ridge. Image generated with AI.*
 
-*Disclosure: this article was written with AI assistance, based on my own work building and running the harness described below. The mathematics it reports is machine-checked in Lean 4 and publicly registered; links are in the text.*
 
 ---
 
@@ -199,3 +198,5 @@ The models are only half the story. The real breakthrough is the harness — and
 ---
 
 *All code for the harness is open-source at [`dionyziuz/proof_harness`](https://github.com/dionyziuz/proof_harness), and our approved Palomar Registry formalization (`PALOMAR-2026-12-11-000039`) and manuscript are public at [`dionyziuz/erdos243-palomar`](https://github.com/dionyziuz/erdos243-palomar).*
+
+*Disclosure: this article was written with AI assistance, based on my own work building and running the harness described above. The mathematics it reports is machine-checked in Lean 4 and publicly registered; links are in the text.*
