@@ -2,7 +2,7 @@
 
 ### *Mathematics is having its AI-coding moment — except with a compiler that verifies mathematical truth, not just syntax. Here is the supervisory playbook and seven systems principles that turn long-running AI proof loops into machine-checked discoveries — and what they teach us about building any agentic harness that hits walls.*
 
-![Climbing Sideways — traversing around an impassable wall onto an open ridge](../images/cs_hero_climbing_sideways.jpg)
+![Climbing Sideways — traversing around an impassable wall onto an open ridge. Image generated with AI.](../images/cs_hero_climbing_sideways.jpg)
 
 *Disclosure: this article was written with AI assistance, based on my own work building and running the harness described below. The mathematics it reports is machine-checked in Lean 4 and publicly registered; links are in the text.*
 
@@ -10,11 +10,17 @@
 
 Mathematics is in flux right now, and if you listen closely to the community, you can hear two emotions at once: **fear and awe**.
 
-For centuries, mathematical proof was a solitary, human-paced craft verified by slow peer review. Today, formal proof assistants like **Lean 4** — paired with frontier reasoning models — are giving mathematics its **AI-coding moment**. Just as AI coding agents exploded the volume of software being generated (faster than traditional human PR review can keep up), AI-driven Lean loops are exploding the volume of formal mathematics being produced — except instead of checking syntax and types, the Lean compiler verifies the mathematical logic itself. Proofs are becoming modular, machine-checked packages that anyone can import, audit in seconds, and build on top of without trusting a single hand-waved step.
+For centuries, mathematical proof was a solitary, human-paced craft verified by slow peer review. Today, formal proof assistants like **Lean 4** — paired with frontier reasoning models — are giving mathematics its **AI-coding moment**. Just as AI coding agents exploded the volume of software being generated (faster than traditional human PR review can keep up), AI-driven Lean loops are exploding the volume of formal mathematics being produced — except instead of checking syntax and types, the Lean compiler verifies the mathematical logic itself.
 
-On balance, that is extraordinary news. When verified mathematics moves at software speed, it unlocks better solutions everywhere: safer aerospace and medical software, formally verified cryptographic libraries, tighter optimization algorithms, cleaner physics models, and faster breakthroughs across science and engineering. Of course, the cat is completely out of the bag — you only have to glance at recent headlines to feel the shockwaves, from panic over 256-bit security margins (P-256, SHA-256) and AI-assisted cryptanalysis pressuring post-quantum lattice standards like ML-KEM and ML-DSA, to agencies scrambling to accelerate migration timelines even while clarifying that practical breaks aren't here yet. Whether you are excited or nervous, formal AI-driven mathematics is already here and moving fast.
+Proofs are becoming modular, machine-checked packages that anyone can import, audit in seconds, and build on top of without trusting a single hand-waved step.
 
-In the news, you mostly hear the two extremes: the **fear** (cryptography) and the **awe** (blockbuster milestones like Levent Alpöge's Lean-formalized Riemann Hypothesis breakthrough). But there is a quiet truth that gets lost between the headlines: **there are still a lot of walls that need to be climbed — and even though everything is moving faster now, climbing mountain walls is hard.** Raw AI speed without good supervision just hits those walls faster. Hundreds of Erdős problems on `conjectures.io` still sit wide open with live bounties on them, and the applied mathematics behind quantum physics — let alone chemistry and biology — remains overwhelmingly open. There is still so much we don't understand about the world. We *will* get there — the world is already **LEAN-ing** that way — but speed alone isn't what unlocks it.
+On balance, that is extraordinary news. When verified mathematics moves at software speed, it unlocks better solutions everywhere: safer aerospace and medical software, formally verified cryptographic libraries, tighter optimization algorithms, cleaner physics models, and faster breakthroughs across science and engineering. Of course, the cat is completely out of the bag — you only have to glance at recent headlines to feel the shockwaves, from panic over 256-bit security margins (P-256, SHA-256) and AI-assisted cryptanalysis pressuring post-quantum lattice standards like ML-KEM and ML-DSA, to agencies scrambling to accelerate migration timelines even while clarifying that practical breaks aren't here yet.
+
+Whether you are excited or nervous, formal AI-driven mathematics is already here and moving fast.
+
+In the news, you mostly hear the two extremes: the **fear** (cryptography) and the **awe** (blockbuster milestones like Levent Alpöge's Lean-formalized Riemann Hypothesis breakthrough). But there is a quiet truth that gets lost between the headlines: **there are still a lot of walls that need to be climbed — and even though everything is moving faster now, climbing mountain walls is hard.** Raw AI speed without good supervision just hits those walls faster. Hundreds of Erdős problems on `conjectures.io` still sit wide open with live bounties on them, and the applied mathematics behind quantum physics — let alone chemistry and biology — remains overwhelmingly open.
+
+There is still so much we don't understand about the world. We *will* get there — the world is already **LEAN-ing** that way — but speed alone isn't what unlocks it.
 
 Hand a strong language model a 45-year-old open conjecture and let it loop overnight, and you will usually watch it do one of two things: hallucinate a plausible-sounding proof with a fatal hidden gap, or fall into **sunk-cost stubbornness** — spending tens of thousands of tokens patching cracks in a doomed approach until it gives up.
 
@@ -34,7 +40,9 @@ And at the end, we'll show concrete proof that this works — an **approved, pub
 
 ## Part 1: The Supervisory Layer (Strategy Before Compute)
 
-Most people treat an AI harness — whether for math, coding, or autonomous research — like a slot machine: point it at a hard goal, press start, and hope more tokens win. On genuinely hard problems, that rarely gets past the first real wall. Although we forged these four supervisory rules while running formal math campaigns, **they apply just as directly to coding agents and any long-horizon AI workflow**: good strategy before compute beats blind token burn in every domain. Before we let our harness write a single line of Lean, we now run this strict supervisory playbook.
+Most people treat an AI harness — whether for math, coding, or autonomous research — like a slot machine: point it at a hard goal, press start, and hope more tokens win. On genuinely hard problems, that rarely gets past the first real wall. Although we forged these four supervisory rules while running formal math campaigns, **they apply just as directly to coding agents and any long-horizon AI workflow**: good strategy before compute beats blind token burn in every domain.
+
+Before we let our harness write a single line of Lean, we now run this strict supervisory playbook.
 
 ### 1. Ask Question #1 First: Does This Problem Have Room to Breathe?
 Not all open problems are created equal. Before spending a minute of compute, a good supervisor asks one binary question:
@@ -54,7 +62,9 @@ Lean 4's checker is the greatest truth serum in mathematics — once a theorem c
 **But Lean is a terrible place to brainstorm high-level strategy.** Testing a completely new proof architecture directly in Lean can cost days of fighting syntax and formatting rules before you discover the underlying math hits a barrier at step 15.
 
 So we split discovery into two phases:
-1. **Fast informal sketching + hostile red-teaming:** Generate 2–3 competing proof blueprints on paper in plain math, then actively try to *break* them. Ask: *"Where does this quietly smuggle in an unsolved conjecture? Where does this variance blow up?"* Kill weak routes in 15 minutes, not 50 cycles.
+1. **Fast informal sketching + hostile red-teaming:** Generate 2–3 competing proof blueprints on paper in plain math, then actively try to *break* them. Ask: *"Where does this quietly smuggle in an unsolved conjecture?
+
+Where does this variance blow up?"* Kill weak routes in 15 minutes, not 50 cycles.
 2. **Lean 4 execution:** Once a blueprint survives red-teaming, hand it to the Lean 4 loop to pour the concrete.
 
 **Informal math picks the right mountain. Lean guarantees you actually climbed it.**
@@ -84,7 +94,7 @@ So we codified two rules into our supervisor:
 
 ## Part 2: The Engine Layer (7 Systems Principles for Any Long-Horizon Agent Harness)
 
-![Two-Layer Architecture for Long-Horizon AI Harnesses](../images/cs_two_layer_harness.jpg)
+![Two-Layer Architecture for Long-Horizon AI Harnesses. Image generated with AI.](../images/cs_two_layer_harness.jpg)
 *The two-layer stack behind `proof_harness`: strategy before compute on top, an incorruptible compiler/test-verified execution loop underneath.*
 
 You don't need to care about Erdős problems for this part to matter. **Every long-horizon AI agent — whether it's an autonomous coding agent refactoring a legacy repo, a debugging agent hunting a race condition, or a research agent exploring new designs — eventually hits walls.** Mathematics just happens to be the most unforgiving stress-test lab in computer science, because a formal proof checker refuses to let an agent bluff its way past a half-working patch.
@@ -117,7 +127,7 @@ Good strategy still fails if the underlying loop forgets what it verified, hallu
 
 ## Part 3: Concrete Proof That It Works — How Every Lesson Came Together on Erdős #243
 
-![Erdős #243: Why Climbing Sideways Beat a 60-Cycle Stall](../images/cs_erdos243_pivot_timeline.jpg)
+![Erdős #243: Why Climbing Sideways Beat a 60-Cycle Stall. Image generated with AI.](../images/cs_erdos243_pivot_timeline.jpg)
 *Sixty cycles stalled against a single congruence wall while our old auditor flashed `PAUSE?` — followed by a Cycle 62 sideways pivot that unlocked our approved Palomar Registry entry (`PALOMAR-2026-12-11-000039`).*
 
 It is easy to talk about supervisory playbooks and agent harnesses in the abstract. Here is a real, publicly registered artifact where **every single lesson in Parts 1 and 2 showed up in the logs**.
