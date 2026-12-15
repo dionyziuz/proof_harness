@@ -3,11 +3,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Palomar](https://data.palomar-registry.org/badges/PALOMAR-2026-12-11-000039.svg)](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039) [![Palomar](https://data.palomar-registry.org/badges/PALOMAR-2026-12-12-000071.svg)](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-12-000071)
 
+![Proof-Harness: a language model wrapped in a checking loop. On 300 hard math problems, Qwen 27B went 12.7% to 26.7% solved, Muse 22% to 46.3%, Gemini Flash 33.7% to 55.3%.](docs/assets/proof-harness-hero.png)
+
 > **What it is:** a system that wraps a language model in a checking loop so it can prove hard math theorems. Every step is verified with real math tools, the system remembers what worked, and a second pass tries to break the proof before it counts.
 >
 > **What it did:** on 300 research-level problems, a 27B open model on a single GPU went from 12.7% to 26.7% solved, Muse from 22% to 46.3%, Gemini Flash from 33.7% to 55.3%. The loop fixed 16–33% of the problems each model got wrong on its own.
 >
-> **Read the story:** [Scale the Model, Scale the Harness](https://generativeai.pub/scale-the-model-scale-the-harness-unlocking-a-2-leap-in-mathematical-reasoning-231314ab3ea7) — published in Generative AI on Medium. All test results are public in `data/eval_results/`.
+> **Read the story:** [Scale the Model, Scale the Harness](https://generativeai.pub/scale-the-model-scale-the-harness-unlocking-a-2-leap-in-mathematical-reasoning-231314ab3ea7) · [Climbing Sideways: How to Supervise AI Math Harnesses in the Age of Lean 4](https://medium.com/generative-ai/climbing-sideways-how-to-supervise-ai-math-harnesses-in-the-age-of-lean-4-6bed143acd4d) — both published in Generative AI on Medium. All test results are public in `data/eval_results/`.
 
 **Proof-Harness** is an open-source neuro-symbolic mathematical reasoning engine, autonomous theorem prover, and zero-trust deterministic Python/Lean execution harness.
 
