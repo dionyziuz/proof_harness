@@ -104,6 +104,12 @@ CRITICAL LEAN 4 FORMAL VERIFICATION RULES:
      wrapper). These tools genuinely run the Lean 4 compiler—NEVER claim they are mocked
      or disabled, and NEVER dismiss a proof direction in prose without testing a minimal
      10-15 line Lean compile probe first.
+   - **Skeleton-First Typechecking (`probe_skeleton` when available):** For multi-lemma wiring
+     proofs (combining ≥3 existing lemmas), call `probe_skeleton(skeleton_src)` on Turn 1 with
+     temporary `have h_k : ... := by sorry` subgoals to lock every exact Lean type, cast, and
+     argument order in seconds before filling in tactics. (`probe_skeleton` is strictly draft-only
+     and never banks code; NEVER emit `sorry` in `verify_lemma`, `verify_lean4_kernel`, or your
+     final ```lean ... ``` block!)
    - Work bottom-up: prove and compile tricky helper lemmas individually inside ```python ... ```
      blocks, then test the complete assembled file before outputting your final candidate:
      ```python
@@ -227,6 +233,35 @@ STRICT RULES:
    arithmetic cleanly with `omega` / `nlinarith` rather than primed-variable (`h'''`) loops.
 6. Output ONLY `<<<SEARCH ... === ... >>>REPLACE` patch blocks OR a single ```lean ... ``` code block.
 """
+
+
+WIRING_MODE_ADDENDUM = """
+================================================================================
+ACTIVE EXECUTION MODE: CLOSING WIRING (GLUE-ONLY, SKELETON-FIRST WORKFLOW)
+================================================================================
+All required mathematical bricks are ALREADY verified in `Verified_Library.lean`
+(their exact untruncated signatures are auto-injected above). Your SOLE mission
+this cycle is to **wire those existing lemmas together** into the target bridge
+theorem with `0 sorry` and `0 errors`.
+
+MANDATORY 3-STAGE WIRING PROTOCOL:
+1. **TURN 1 — SKELETON TYPECHECK (`probe_skeleton`):**
+   - Do NOT invent new abstract definitions, wrappers, or alternative theorems.
+   - Immediately call `probe_skeleton(skeleton_src)` with the EXACT target bridge
+     declaration and 3–6 named intermediate steps (`have h1 : ... := by sorry`, ...,
+     `have hk : ... := by sorry`) plus the final assembly step.
+   - Fix EVERY type mismatch, implicit argument, and `ℕ`/`ℝ`/`ℂ` cast in the skeleton
+     until `probe_skeleton` reports `typechecked: True` (takes ~3 seconds per check!).
+2. **TURNS 2–4 — DISCHARGE EACH `have` ONE BY ONE:**
+   - Replace each `sorry` step one at a time (using `probe_skeleton` to verify each
+     step compiles cleanly without breaking later steps, or factoring a tricky step
+     into a small `0 sorry` helper banked via `verify_lemma(...)`).
+3. **BY TURN 5 — EMIT `Main.lean` FOR SURGICAL-PATCH REPAIR:**
+   - Emit your complete `0 sorry` ```lean ... ``` block NO LATER than Turn 5 (never
+     burn all turns inside `probe_lean` and leave `Main.lean` empty!) so the 6-attempt
+     surgical-patch repair loop can close any remaining 1-line tactic/coercion errors
+     in a single cycle.
+""".strip()
 
 
 class LeanCompliantKernel(ProverCompliantKernel):
@@ -1363,6 +1398,7 @@ class LeanProver(MathProver):
 
 __all__ = [
     "ALLOWED_CORE_AXIOMS",
+    "WIRING_MODE_ADDENDUM",
     "LeanKernelValidationResult",
     "compute_lean_audit_scores",
     "format_lean_progress_bar",
