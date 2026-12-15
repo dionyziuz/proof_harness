@@ -31,6 +31,7 @@ import datetime
 import json
 import logging
 import os
+import re
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
@@ -141,6 +142,10 @@ CRITICAL LEAN 4 FORMAL VERIFICATION RULES:
      custom helpers clean problem-specific prefixes.
    - Prefix intentionally unused hypothesis binders with `_` (e.g., `(_hS : S > 0)`),
      because Lean compiler warnings are treated as validation failures.
+   - **Asymptotic & Hypothesis Satisfiability Gate (Zero Vacuous `False → Q` Lemmas):**
+     Before formalizing any lemma with parameter bounds/inequalities, verify in Python on
+     actual concrete target parameters that ALL hypotheses hold simultaneously — NEVER bank
+     a vacuous implication whose hypotheses contradict the actual target schedule.
 
 4. Clean Tactics, Arithmetic & Anti-Loop Discipline:
    - Discharge `Nat`/`Int` linear, divisibility, and parity bounds directly with `omega`,
@@ -194,9 +199,19 @@ Output ONLY a single valid JSON object:
 """
 
 LEAN_SYNTHESIS_SCRIBE_PROMPT = """You are the Lean 4 Formal Verification Scribe.
-Given the Target Specification, current Lean 4 code, and exact compiler/policy diagnostics,
-output ONLY a complete, self-contained, compilable Lean 4 source file enclosed in a single
-```lean ... ``` code block.
+Given the Target Specification, current Lean 4 code with 1-indexed line numbers, and exact compiler/policy diagnostics,
+repair all errors while preserving every already-verified helper declaration verbatim.
+
+OUTPUT MODES (CHOOSE THE BEST ONE):
+1. **SURGICAL PATCH MODE (PREFERRED whenever ≥1 helper lemma already compiles or errors are localized):**
+   Output one or more exact search-and-replace blocks (fastest, zero truncation risk, never breaks green lemmas):
+   <<<SEARCH
+   exact contiguous lines copied verbatim from current Lean code (without line-number prefixes)
+   ===
+   exact replacement lines
+   >>>REPLACE
+2. **FULL FILE MODE (use ONLY if rewriting most of the file from scratch):**
+   Output a complete, self-contained, compilable Lean 4 source file enclosed in a single ```lean ... ``` code block.
 
 STRICT RULES:
 1. Obey the exact import and wrapper rules in TARGET SPECIFICATION:
@@ -210,7 +225,7 @@ STRICT RULES:
    with `_` (e.g. `_h`) to eliminate warnings.
 5. Fix the exact root errors instead of repeating failed tactic patterns; discharge `Nat`/`Int`
    arithmetic cleanly with `omega` / `nlinarith` rather than primed-variable (`h'''`) loops.
-6. Output ONLY a single ```lean ... ``` code block.
+6. Output ONLY `<<<SEARCH ... === ... >>>REPLACE` patch blocks OR a single ```lean ... ``` code block.
 """
 
 
@@ -502,6 +517,125 @@ def diagnose_lean_compiler_traps(compiler_output: str) -> str:
     return "\n".join(hints)
 
 
+_SURGICAL_PATCH_RE = re.compile(
+    r"<<<SEARCH[ \t]*\r?\n(.*?)\r?\n===[ \t]*\r?\n(.*?)\r?\n>>>REPLACE",
+    re.DOTALL,
+)
+
+_TOP_DECL_SPLIT_RE = re.compile(
+    r"^(?:private\s+|protected\s+)?(?:noncomputable\s+)?(?:theorem|lemma|def|abbrev|structure|inductive)\s+([A-Za-z_][A-Za-z0-9_']*)\b",
+    re.MULTILINE,
+)
+
+
+def apply_lean_surgical_patches(
+    original_code: str,
+    response_text: str,
+) -> Tuple[Optional[str], List[str]]:
+    """Applies one or more `<<<SEARCH ... === ... >>>REPLACE` surgical patches to `original_code`.
+
+    Returns `(patched_code, notes)` when at least one patch matched, or `(None, notes)` so
+    the caller can fall back cleanly to full-file ```lean``` extraction.
+    """
+    if not original_code or not response_text:
+        return None, []
+    matches = list(_SURGICAL_PATCH_RE.finditer(response_text))
+    if not matches:
+        return None, []
+
+    updated = original_code
+    notes: List[str] = []
+    applied = 0
+
+    for idx, m in enumerate(matches, 1):
+        search_txt = m.group(1)
+        replace_txt = m.group(2)
+        if not search_txt.strip():
+            notes.append(f"patch#{idx}: skipped empty SEARCH block")
+            continue
+
+        # 1. Exact substring match
+        if search_txt in updated:
+            updated = updated.replace(search_txt, replace_txt, 1)
+            applied += 1
+            notes.append(f"patch#{idx}: exact match applied ({len(search_txt.splitlines())}L -> {len(replace_txt.splitlines())}L)")
+            continue
+
+        # 2. Trailing-whitespace-tolerant line-slice match
+        src_lines = updated.splitlines()
+        needle_lines = [ln.rstrip() for ln in search_txt.splitlines()]
+        n_len = len(needle_lines)
+        matched_pos = -1
+        for i in range(0, len(src_lines) - n_len + 1):
+            if [src_lines[i + j].rstrip() for j in range(n_len)] == needle_lines:
+                matched_pos = i
+                break
+        if matched_pos >= 0:
+            repl_lines = replace_txt.splitlines()
+            src_lines = src_lines[:matched_pos] + repl_lines + src_lines[matched_pos + n_len :]
+            updated = "\n".join(src_lines)
+            applied += 1
+            notes.append(
+                f"patch#{idx}: whitespace-tolerant match applied at L{matched_pos + 1} "
+                f"({n_len}L -> {len(repl_lines)}L)"
+            )
+        else:
+            notes.append(f"patch#{idx}: SEARCH block not found")
+
+    if applied == 0:
+        return None, notes
+    return updated.strip(), notes
+
+
+def _split_top_level_decls(code: str) -> List[Tuple[str, str]]:
+    """Splits Lean 4 source into ordered `(decl_name, decl_block)` pairs."""
+    if not code:
+        return []
+    starts = [(m.start(), m.group(1)) for m in _TOP_DECL_SPLIT_RE.finditer(code)]
+    if not starts:
+        return []
+    out: List[Tuple[str, str]] = []
+    for i, (pos, name) in enumerate(starts):
+        end = starts[i + 1][0] if i + 1 < len(starts) else len(code)
+        out.append((name, code[pos:end].strip()))
+    return out
+
+
+def preserve_verified_declarations(
+    prev_code: str,
+    new_code: str,
+    verified_names: List[str],
+    error_text: str = "",
+) -> Tuple[str, List[str]]:
+    """Prevents full-file repair rewrites from accidentally deleting already-green helper lemmas.
+
+    Any declaration in `verified_names` (other than `target` or symbols flagged as duplicate/errored)
+    that was present in `prev_code` and dropped in `new_code` is automatically restored above `new_code`.
+    """
+    if not prev_code or not new_code or not verified_names:
+        return new_code, []
+    prev_decls = _split_top_level_decls(prev_code)
+    new_decls = _split_top_level_decls(new_code)
+    new_name_set = {n for n, _ in new_decls}
+    vset = set(verified_names) - {"target"}
+
+    # Skip restoring any symbol explicitly complained about as duplicate in compiler output
+    dup_names = set(re.findall(r"'([^']+)'\s+has already been declared", error_text or ""))
+    dup_short = {d.rsplit(".", 1)[-1] for d in dup_names}
+
+    restored_blocks: List[str] = []
+    restored_names: List[str] = []
+    for name, block in prev_decls:
+        if name in vset and name not in new_name_set and name not in dup_short:
+            restored_blocks.append(block)
+            restored_names.append(name)
+
+    if not restored_blocks:
+        return new_code, []
+    merged = "\n\n".join(restored_blocks) + "\n\n" + new_code.strip()
+    return merged.strip(), restored_names
+
+
 # Concise alias
 LeanKernel = LeanCompliantKernel
 
@@ -519,7 +653,7 @@ class LeanProver(MathProver):
         *args: Any,
         required_theorems: Optional[List[str]] = None,
         lake_dir: Optional[Path] = None,
-        max_compiler_repair_attempts: int = 4,
+        max_compiler_repair_attempts: int = 5,
         **kwargs: Any,
     ) -> None:
         self.required_theorems: List[str] = list(required_theorems or [])
@@ -750,7 +884,9 @@ class LeanProver(MathProver):
                 "Repair every compiler error, warning, unsolved goal, or missing theorem above. "
                 "Preserve all already-verified helper lemmas verbatim, and NEVER re-declare any symbol "
                 "that is already in the preloaded library (`has already been declared`). "
-                "Output the complete, self-contained, corrected Lean 4 file inside a single ```lean ... ``` block."
+                "PREFERRED: Emit surgical `<<<SEARCH ... === ... >>>REPLACE` blocks targeting only the failing lines "
+                "(fastest and guarantees zero regressions on already-green lemmas). "
+                "Alternatively, if rewriting from scratch, output the complete corrected Lean 4 file inside a single ```lean ... ``` block."
             )
             try:
                 resp = self.client.complete(
@@ -766,13 +902,34 @@ class LeanProver(MathProver):
                     max_retries=2,
                 )
                 repaired_text = (resp.content or "").strip()
-                extracted = extract_lean_code(repaired_text)
+                patched_code, patch_notes = apply_lean_surgical_patches(current_code, repaired_text)
+                repair_mode = "full_file"
+                if patched_code:
+                    extracted = patched_code
+                    repair_mode = f"surgical_patch ({'; '.join(patch_notes)})"
+                else:
+                    extracted = extract_lean_code(repaired_text)
+                    if patch_notes:
+                        self._log_write(
+                            f"[Lean 4 Compiler Repair Loop — Patch Fallback]: {'; '.join(patch_notes)}\n"
+                        )
                 if extracted:
+                    extracted, restored_green = preserve_verified_declarations(
+                        current_code,
+                        extracted,
+                        current_val.verified_theorems,
+                        current_val.compiler_output,
+                    )
+                    if restored_green:
+                        self._log_write(
+                            f"[Lean 4 Compiler Repair Loop — Green Preservation]: "
+                            f"Auto-restored {len(restored_green)} verified helper(s): {restored_green}\n"
+                        )
                     current_code = extracted
                     current_val = self.validate_lean_candidate(current_code)
 
                     self._log_write(
-                        f"\n[Lean 4 Compiler Repair Loop — Attempt {attempt}/{self.max_compiler_repair_attempts}]: "
+                        f"\n[Lean 4 Compiler Repair Loop — Attempt {attempt}/{self.max_compiler_repair_attempts} ({repair_mode})]: "
                         f"status={current_val.status}, errors={len(current_val.compiler_errors)}, "
                         f"warnings={len(current_val.compiler_warnings)}, validity={format_lean_progress_bar(current_val.validity_score)}, "
                         f"verified={current_val.verified_theorems}\n"

@@ -727,3 +727,366 @@ def format_computational_witness_briefing(work_dir: Optional[Path]) -> str:
     for k, val in list(witnesses.items())[-10:]:
         lines.append(f"  • [{k}]: {val.get('summary', '')}")
     return "\n".join(lines) + "\n"
+
+
+# ==============================================================================
+# 7. Auto-Injected Full Untruncated Signatures for Active Steering Entrypoints
+# ==============================================================================
+
+_DECL_START_LINE_RE = re.compile(
+    r"^(?:private\s+|protected\s+)?(?:noncomputable\s+)?(theorem|lemma|def|abbrev|structure|inductive)\s+([A-Za-z_][A-Za-z0-9_']*)\b"
+)
+
+
+def _expand_steering_identifiers(text: str) -> List[str]:
+    """Extracts candidate Lean declaration names mentioned in steering/task markdown,
+    including brace-expanded shorthands like `c370_{weight_A,H_comp,E_rough}` or
+    `c505_eh_weight_box_{split,char_factor}`. Preserves order of appearance (deduplicated).
+    """
+    if not text:
+        return []
+    found: List[str] = []
+    seen: set[str] = set()
+
+    def _add(name: str) -> None:
+        n = name.strip()
+        if len(n) >= 4 and n not in seen:
+            seen.add(n)
+            found.append(n)
+
+    # 1. Expand braced shorthands: prefix{a,b,c}suffix
+    brace_re = re.compile(r"\b([A-Za-z_][A-Za-z0-9_']*)\{([A-Za-z0-9_,'\s]+)\}([A-Za-z0-9_']*)")
+    for m in brace_re.finditer(text):
+        prefix, inner, suffix = m.group(1), m.group(2), m.group(3)
+        for part in inner.split(","):
+            p = part.strip()
+            if p:
+                _add(f"{prefix}{p}{suffix}")
+
+    # 2. Extract plain Lean-like identifiers (prioritizing cycle-prefixed `c<N>_...` and snake_case names)
+    ident_re = re.compile(r"\b([A-Za-z_][A-Za-z0-9_']{3,})\b")
+    for m in ident_re.finditer(text):
+        tok = m.group(1)
+        if "_" in tok or re.match(r"^c\d+_", tok):
+            _add(tok)
+
+    return found
+
+
+def extract_full_declaration_signature_map(library_path: Optional[Path]) -> Dict[str, str]:
+    """Maps every top-level declaration name in `Verified_Library.lean` to its FULL untruncated
+    Lean 4 signature (from declaration keyword up to `:=` / `:= by`, preserving multiline parameters).
+    """
+    if library_path is None or not library_path.is_file():
+        return {}
+    try:
+        lines = library_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except Exception:
+        return {}
+
+    decl_starts: List[Tuple[int, str]] = []
+    for idx, ln in enumerate(lines):
+        m = _DECL_START_LINE_RE.match(ln)
+        if m:
+            decl_starts.append((idx, m.group(2)))
+
+    sig_map: Dict[str, str] = {}
+    for pos, (start_idx, name) in enumerate(decl_starts):
+        end_limit = decl_starts[pos + 1][0] if pos + 1 < len(decl_starts) else len(lines)
+        sig_lines: List[str] = []
+        for k in range(start_idx, min(start_idx + 40, end_limit)):
+            ln = lines[k]
+            if ":= by" in ln:
+                head = ln.split(":= by", 1)[0].rstrip()
+                sig_lines.append(f"{head} := by ...")
+                break
+            if re.search(r":=\s*(?:\S|$)", ln):
+                head = ln.split(":=", 1)[0].rstrip()
+                sig_lines.append(f"{head} := ...")
+                break
+            sig_lines.append(ln)
+        sig_map[name] = "\n".join(sig_lines).strip()
+    return sig_map
+
+
+def extract_steering_referenced_signatures(
+    steering_texts: List[str],
+    library_path: Optional[Path],
+    max_chars: int = 14000,
+    max_decls: int = 35,
+) -> str:
+    """Auto-extracts FULL untruncated Lean 4 signatures from `Verified_Library.lean` for all
+    declarations referenced in active steering/tactical/Section-4 guidance.
+
+    Eliminates wasted Turn-1 grep loops and argument-order guesses by putting exact signatures
+    directly in Turn-1 prompt context.
+    """
+    if library_path is None or not library_path.is_file():
+        return ""
+    sig_map = extract_full_declaration_signature_map(library_path)
+    if not sig_map:
+        return ""
+
+    # Prioritize symbols mentioned in the active door (Section 4) and tactical steering first
+    ordered_chunks: List[str] = []
+    for txt in steering_texts:
+        if not txt or not txt.strip():
+            continue
+        m_s4 = re.search(r"(?:^|\n)(?:#{1,3}\s*Section\s*4\b|#{1,3}\s*4\.|4\.\s+MATHEMATICAL ARSENAL)", txt, re.IGNORECASE)
+        if m_s4:
+            ordered_chunks.append(txt[m_s4.start():])
+            ordered_chunks.append(txt[:m_s4.start()])
+        else:
+            ordered_chunks.append(txt)
+
+    matched_names: List[str] = []
+    seen: set[str] = set()
+    for chunk in ordered_chunks:
+        for cand in _expand_steering_identifiers(chunk):
+            if cand in sig_map and cand not in seen:
+                seen.add(cand)
+                matched_names.append(cand)
+                if len(matched_names) >= max_decls:
+                    break
+        if len(matched_names) >= max_decls:
+            break
+
+    if not matched_names:
+        return ""
+
+    header = (
+        "\n\n=== AUTO-INJECTED FULL UNTRUNCATED SIGNATURES FOR ACTIVE STEERING ENTRYPOINTS "
+        f"({len(matched_names)} matched from `{library_path.name}`) ===\n"
+        "Use these EXACT parameter orders and types directly (do NOT re-declare them or waste Turn 1 grepping them):\n"
+        "```lean\n"
+    )
+    footer = "\n```\n=== END AUTO-INJECTED STEERING SIGNATURES ===\n"
+    budget = max(1000, max_chars - len(header) - len(footer))
+
+    blocks: List[str] = []
+    used = 0
+    for name in matched_names:
+        blk = sig_map[name]
+        sep = 2 if blocks else 0
+        if used + sep + len(blk) > budget and blocks:
+            break
+        blocks.append(blk[: max(300, budget - used - sep)])
+        used += sep + len(blocks[-1])
+
+    if not blocks:
+        return ""
+    return header + "\n\n".join(blocks) + footer
+
+
+# ==============================================================================
+# 8. Safe Kernel-Verified Retired-Declaration Pruner (Tranche Maintenance)
+# ==============================================================================
+
+
+def prune_retired_declarations(
+    work_dir: Path,
+    library_path: Path,
+    retired_names: List[str],
+    validator_root: Optional[Path] = None,
+    dry_run: bool = False,
+    force: bool = False,
+    timeout_s: float = 180.0,
+) -> Dict[str, Any]:
+    """Safely prunes explicitly retired/vacuous/dead declarations from `Verified_Library.lean`.
+
+    Monotonic Safety Guarantees:
+    1. NEVER touches `SHARED_PACK_BEGIN ... SHARED_PACK_END` blocks or `target`.
+    2. NEVER prunes a declaration matched by an active/bolted milestone in `milestones.json`
+       (unless `force=True`).
+    3. Computes the exact reverse dependency graph across all top-level declarations and
+       refuses to prune any declaration still referenced by a live (non-retired) declaration
+       (fixpoint-resolved so a self-contained retired cluster can be cleanly removed together).
+    4. Runs full `lake env lean` kernel verification on a staging file and ONLY atomically
+       replaces `library_path` if `returncode == 0` with `0 errors` (after writing a backup
+       to `<work_dir>/archive/library_backups/`).
+    """
+    import shutil
+    import subprocess
+
+    requested = [str(n).strip() for n in (retired_names or []) if str(n).strip()]
+    requested = list(dict.fromkeys(requested))
+    result: Dict[str, Any] = {
+        "requested": requested,
+        "pruned": [],
+        "skipped_not_found": [],
+        "skipped_protected": [],
+        "skipped_live_dependents": {},
+        "kernel_verified": False,
+        "applied": False,
+        "backup_path": "",
+        "error": "",
+    }
+    if not requested or not library_path.is_file():
+        return result
+
+    raw_text = library_path.read_text(encoding="utf-8", errors="replace")
+
+    # Separate header + preserved shared packs from regular declarations
+    pack_re = re.compile(r"(?ms)^-- SHARED_PACK_BEGIN:.*?^-- SHARED_PACK_END:[^\n]*\n?")
+    shared_packs = [m.group(0).strip() for m in pack_re.finditer(raw_text)]
+    body_without_packs = pack_re.sub("\n", raw_text)
+
+    # Extract header (everything before the first top-level declaration)
+    lines = body_without_packs.splitlines()
+    decl_positions: List[Tuple[int, str]] = []
+    for idx, ln in enumerate(lines):
+        m = _DECL_START_LINE_RE.match(ln)
+        if m:
+            decl_positions.append((idx, m.group(2)))
+
+    if not decl_positions:
+        return result
+
+    first_decl_line = decl_positions[0][0]
+    header_text = "\n".join(lines[:first_decl_line]).rstrip()
+
+    # Preserve exact ordered declarations (name -> full block text)
+    decls_ordered: List[Tuple[str, str]] = []
+    for pos, (start_idx, name) in enumerate(decl_positions):
+        end_idx = decl_positions[pos + 1][0] if pos + 1 < len(decl_positions) else len(lines)
+        block = "\n".join(lines[start_idx:end_idx]).strip()
+        decls_ordered.append((name, block))
+
+    decl_map: Dict[str, str] = {n: b for n, b in decls_ordered}
+
+    # Build protected set (target + shared pack decls + milestone-matched decls)
+    protected: set[str] = {"target"}
+    for pk in shared_packs:
+        for m in _DECL_START_LINE_RE.finditer(pk):
+            protected.add(m.group(2))
+
+    if not force:
+        ms_path = work_dir / "milestones.json"
+        if ms_path.is_file():
+            try:
+                ms_data = json.loads(ms_path.read_text(encoding="utf-8", errors="replace"))
+                ms_aliases: List[str] = []
+                for m in (ms_data if isinstance(ms_data, list) else []):
+                    if not isinstance(m, dict):
+                        continue
+                    ms_aliases.extend(str(a).strip() for a in (m.get("aliases") or []) if str(a).strip())
+                    for p in (m.get("pitches") or []):
+                        if isinstance(p, dict) and str(p.get("status", "active")).lower() != "abandoned":
+                            ms_aliases.extend(str(a).strip() for a in (p.get("aliases") or []) if str(a).strip())
+                for name in decl_map:
+                    if any(a == name or (len(a) >= 6 and a in name) for a in ms_aliases):
+                        protected.add(name)
+            except Exception:
+                pass
+
+    candidates: set[str] = set()
+    for name in requested:
+        if name not in decl_map:
+            result["skipped_not_found"].append(name)
+        elif name in protected:
+            result["skipped_protected"].append(name)
+        else:
+            candidates.add(name)
+
+    if not candidates:
+        return result
+
+    # Compute fixpoint safe-to-prune set: drop from `candidates` any decl referenced by a non-candidate decl
+    # Pre-tokenize each declaration's comment-stripped text into identifier sets for fast exact lookup
+    token_sets: Dict[str, set[str]] = {}
+    ident_re = re.compile(r"\b[A-Za-z_][A-Za-z0-9_']*\b")
+    for name, block in decls_ordered:
+        toks = set(ident_re.findall(_strip_comments(block)))
+        toks.discard(name)
+        token_sets[name] = toks
+
+    changed = True
+    while changed:
+        changed = False
+        live_names = [n for n, _ in decls_ordered if n not in candidates]
+        for cand in list(candidates):
+            dependents = [u for u in live_names if cand in token_sets.get(u, ())]
+            if dependents:
+                candidates.remove(cand)
+                result["skipped_live_dependents"][cand] = dependents[:8]
+                changed = True
+
+    if not candidates:
+        return result
+
+    pruned_list = [n for n, _ in decls_ordered if n in candidates]
+    kept_blocks = [b for n, b in decls_ordered if n not in candidates]
+    result["pruned"] = pruned_list
+
+    # Reconstruct full library text preserving header + shared packs + kept declarations
+    parts: List[str] = []
+    if header_text:
+        # Update total declarations count in header comment if present
+        updated_header = re.sub(
+            r"Total Declarations:\s*\d+",
+            f"Total Declarations: {len(kept_blocks)}",
+            header_text,
+        )
+        parts.append(updated_header)
+    for pk in shared_packs:
+        parts.append(pk)
+    parts.extend(kept_blocks)
+    new_content = "\n\n".join(p.strip() for p in parts if p.strip()) + "\n"
+
+    if dry_run:
+        return result
+
+    # Kernel-verify staging file before atomic replacement
+    vroot = validator_root or Path("/home/sysadmin/.cache/conjectures/verifier/conjectures-validator")
+    lake_bin = vroot / ".elan" / "bin" / "lake"
+    if not lake_bin.is_file():
+        result["error"] = f"Validator lake binary not found at {lake_bin}"
+        return result
+
+    env = os.environ.copy()
+    elan_dir = vroot / ".elan"
+    env["ELAN_HOME"] = str(elan_dir)
+    env["PATH"] = f"{elan_dir / 'bin'}:{env.get('PATH', '')}"
+
+    tmp_path = library_path.with_suffix(f".prune.{os.getpid()}.tmp.lean")
+    try:
+        tmp_path.write_text(new_content, encoding="utf-8")
+        proc = subprocess.run(
+            [str(lake_bin), "env", "lean", str(tmp_path)],
+            cwd=str(vroot),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+        combined_out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        has_err = bool(re.search(r":\d+:\d+:\s*error\b", combined_out))
+        if proc.returncode != 0 or has_err:
+            result["error"] = f"Lean kernel rejected pruned library (rc={proc.returncode}): {combined_out[:500]}"
+            return result
+        result["kernel_verified"] = True
+
+        # Backup original library before atomic swap
+        backup_dir = work_dir / "archive" / "library_backups"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        ts_tag = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        backup_path = backup_dir / f"{library_path.stem}_pre_prune_{ts_tag}.lean"
+        shutil.copy2(library_path, backup_path)
+        result["backup_path"] = str(backup_path)
+
+        swap_tmp = library_path.with_suffix(f".swap.{os.getpid()}.tmp")
+        swap_tmp.write_text(new_content, encoding="utf-8")
+        os.replace(swap_tmp, library_path)
+        result["applied"] = True
+
+        # Refresh Verified_Library_Index.md
+        write_library_index_markdown(work_dir, library_path)
+    except subprocess.TimeoutExpired:
+        result["error"] = f"Lean kernel check timed out after {timeout_s}s during pruning."
+    except Exception as exc:
+        result["error"] = f"Pruner exception: {exc}"
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    return result
