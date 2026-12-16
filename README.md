@@ -1,7 +1,7 @@
 # Proof-Harness (`proof_harness`) 📐
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Palomar](https://data.palomar-registry.org/badges/PALOMAR-2026-12-11-000039.svg)](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039) [![Palomar](https://data.palomar-registry.org/badges/PALOMAR-2026-12-12-000071.svg)](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-12-000071)
+[![Palomar](https://data.palomar-registry.org/badges/PALOMAR-2026-12-11-000039.svg)](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039) [![Palomar](https://data.palomar-registry.org/badges/PALOMAR-2026-12-12-000071.svg)](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-12-000071) [![Palomar](https://data.palomar-registry.org/badges/PALOMAR-2026-12-16-000035.svg)](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-16-000035)
 
 ![Proof-Harness: a language model wrapped in a checking loop. On 300 hard math problems, Qwen 27B went 12.7% to 26.7% solved, Muse 22% to 46.3%, Gemini Flash 33.7% to 55.3%.](docs/assets/proof-harness-hero.png)
 
