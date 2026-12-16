@@ -1329,10 +1329,20 @@ class LeanProver(MathProver):
                 feedback_parts = []
                 if repl_outputs:
                     feedback_parts.append("\n\n".join(repl_outputs))
-                feedback_parts.append(
-                    "Now test your complete Lean 4 proof in the Python REPL using `verify_lean4_kernel(lean_src)` "
-                    "and output the complete, self-contained ```lean ... ``` file."
-                )
+                if turn >= max(4, current_max_turns - 3) and best_val is None:
+                    feedback_parts.append(
+                        f"🚨 MANDATORY CODE-EMISSION DEADLINE (Turn {turn}/{current_max_turns}): "
+                        "You have NOT emitted a single ```lean ... ``` candidate block yet! "
+                        "STOP running grep-only Python turns immediately. On your VERY NEXT TURN, "
+                        "output a complete `0 sorry` ```lean ... ``` block with your strongest concrete "
+                        "lemmas (even partial bridges) so the kernel validates them and the Surgical-Patch "
+                        "Repair Loop can finish any remaining errors!"
+                    )
+                else:
+                    feedback_parts.append(
+                        "Now test your complete Lean 4 proof in the Python REPL using `verify_lean4_kernel(lean_src)` "
+                        "and output the complete, self-contained ```lean ... ``` file."
+                    )
                 messages.append({"role": "user", "content": "\n\n".join(feedback_parts)})
 
             # Save intra-cycle turn checkpoint atomically
