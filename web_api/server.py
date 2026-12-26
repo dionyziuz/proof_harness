@@ -16,7 +16,8 @@ import os
 from pathlib import Path
 import sys
 import threading
-from typing import Any, AsyncIterator, Dict, Optional
+from typing import Any, AsyncIterator, Callable, Dict, List, Optional
+import urllib.parse
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -28,9 +29,23 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from core_engine.campaign_runner import CampaignManager, ConcurrencyLimitError
+from core_engine.palomar_search import (
+    PALOMAR_API_BASE,
+    PALOMAR_WEB_BASE,
+    _extract_authors,
+    _extract_license,
+    _http_get_json,
+)
+from web_api.a2a import A2AService, build_agent_card
 from web_api.auth import AuthManager, AuthenticatedUser
 from web_api.byok import UserKeyStore
 from web_api.db import DEFAULT_DB_PATH, ProofHarnessDB
+from web_api.palomar_publish import (
+    GitHubPublisher,
+    build_palomar_zip,
+    package_palomar_bundle,
+    publish_palomar_to_github,
+)
 
 WEB_UI_INDEX = PROJECT_ROOT / "web_ui" / "index.html"
 
@@ -83,6 +98,7 @@ class SupervisorPayload(BaseModel):
     enable_subgoal_cache: bool = True
     enable_evolve_value: bool = True
     enable_preflight: bool = True
+    enable_palomar_search: bool = True
     stall_threshold: int = 3
     allow_overtime: bool = True
     pause_after_cycle: bool = False
@@ -151,6 +167,58 @@ class ApproveSteeringRequest(BaseModel):
     pause_after_cycle: Optional[bool] = None
 
 
+class PalomarPackageRequest(BaseModel):
+    validate_live_schema: bool = False
+
+
+class PalomarPublishRequest(BaseModel):
+    github_token: str = Field(..., min_length=1)
+    repo_name: str = Field(..., min_length=1)
+    private: bool = False
+
+
+def _default_palomar_search(query: str, trust: str = "high", limit: int = 10) -> Dict[str, Any]:
+    q = (query or "").strip()
+    if not q:
+        return {"query": "", "count": 0, "entries": [], "totals": {}}
+    params = {"q": q[:500]}
+    if trust in {"all", "high", "qualified"}:
+        params["trust"] = trust
+    url = f"{PALOMAR_API_BASE}/api/v1/results?{urllib.parse.urlencode(params)}"
+    try:
+        data = _http_get_json(url)
+    except Exception as exc:
+        return {"query": q, "count": 0, "entries": [], "totals": {}, "error": str(exc)}
+    raw_entries = (data.get("entries") or [])[: max(1, min(int(limit), 25))]
+    items: List[Dict[str, Any]] = []
+    for e in raw_entries:
+        pid = str(e.get("id") or "")
+        ver = int(e.get("version", 1))
+        src = e.get("source") or {}
+        items.append(
+            {
+                "id": pid,
+                "version": ver,
+                "title": str(e.get("title") or "").strip(),
+                "authors": _extract_authors(e),
+                "license": _extract_license(e) or "UNKNOWN",
+                "theorem_names": (e.get("formalization") or {}).get("theorem_names") or [],
+                "abstract": str(e.get("abstract") or "").strip()[:360],
+                "repository": str(src.get("repository") or ""),
+                "palomar_url": f"{PALOMAR_WEB_BASE}/entry.html?id={pid}&version={ver}",
+            }
+        )
+    return {
+        "query": q,
+        "count": len(items),
+        "entries": items,
+        "totals": data.get("totals") or {},
+    }
+
+
+PalomarSearcher = Callable[[str, str, int], Dict[str, Any]]
+
+
 # ---------------------------------------------------------------------------
 # App Factory
 # ---------------------------------------------------------------------------
@@ -162,10 +230,14 @@ def create_app(
     auth_manager: Optional[AuthManager] = None,
     key_store: Optional[UserKeyStore] = None,
     db: Optional[ProofHarnessDB] = None,
+    palomar_searcher: Optional[PalomarSearcher] = None,
+    github_publisher: Optional[GitHubPublisher] = None,
 ) -> FastAPI:
     """Builds the FastAPI application wired to SQLite + per-user isolated `CampaignManager` instances."""
     base_mgr = manager or CampaignManager()
     auth = auth_manager or AuthManager()
+    search_palomar = palomar_searcher or _default_palomar_search
+    publish_github = github_publisher or publish_palomar_to_github
     if db is not None:
         db_store = db
     elif manager is not None and not os.environ.get("PROOF_HARNESS_DB_PATH"):
@@ -240,6 +312,34 @@ def create_app(
     application.state.key_store = keys
     application.state.get_user_manager = get_user_manager
     application.state.stop_all_managed = stop_all_managed
+
+    a2a_service = A2AService(
+        auth=auth,
+        db=db_store,
+        key_store=keys,
+        get_user_manager=get_user_manager,
+        sync_campaign_record=sync_campaign_record,
+        search_palomar=search_palomar,
+    )
+    application.state.a2a = a2a_service
+
+    # -----------------------------------------------------------------------
+    # Muse-Compatible A2A Agent Card & JSON-RPC 2.0 Endpoint
+    # -----------------------------------------------------------------------
+
+    @application.get("/.well-known/agent.json")
+    @application.get("/.well-known/agent-card.json")
+    async def api_a2a_agent_card(request: Request) -> Dict[str, Any]:
+        base = os.environ.get("PROOF_HARNESS_PUBLIC_URL", "").strip() or str(request.base_url).rstrip("/")
+        return build_agent_card(base)
+
+    @application.post("/a2a")
+    async def api_a2a_rpc(request: Request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = None
+        return await asyncio.to_thread(a2a_service.handle_rpc, request, body)
 
     application.add_middleware(
         CORSMiddleware,
@@ -676,6 +776,117 @@ def create_app(
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    # -----------------------------------------------------------------------
+    # Palomar-Registry-Native Search, Packaging, Download & GitHub Publish
+    # -----------------------------------------------------------------------
+
+    @application.get("/api/palomar/search")
+    async def api_palomar_search(
+        q: str = Query(default="", max_length=500),
+        trust: str = Query(default="high"),
+        limit: int = Query(default=10, ge=1, le=25),
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        return await asyncio.to_thread(search_palomar, q, trust, limit)
+
+    @application.post("/api/campaigns/{campaign_id}/palomar/package")
+    async def api_palomar_package(
+        campaign_id: str,
+        req: Optional[PalomarPackageRequest] = None,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
+        body = req or PalomarPackageRequest()
+        try:
+            camp = mgr.get_campaign(campaign_id)
+            work_dir = Path(camp["work_dir"])
+            return await asyncio.to_thread(
+                package_palomar_bundle,
+                work_dir,
+                campaign_id=campaign_id,
+                campaign_name=camp["name"],
+                author_name=user.name or user.email or "Proof-Harness Author",
+                author_email=user.email,
+                validate_live_schema=body.validate_live_schema,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.get("/api/campaigns/{campaign_id}/palomar/download")
+    async def api_palomar_download(
+        campaign_id: str,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Response:
+        mgr = get_user_manager(user)
+        try:
+            camp = mgr.get_campaign(campaign_id)
+            work_dir = Path(camp["work_dir"])
+            bundle_dir = work_dir / "palomar_bundle"
+            if not bundle_dir.is_dir():
+                await asyncio.to_thread(
+                    package_palomar_bundle,
+                    work_dir,
+                    campaign_id=campaign_id,
+                    campaign_name=camp["name"],
+                    author_name=user.name or user.email or "Proof-Harness Author",
+                    author_email=user.email,
+                    validate_live_schema=False,
+                )
+            zip_bytes = await asyncio.to_thread(build_palomar_zip, bundle_dir)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+        return Response(
+            content=zip_bytes,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": f'attachment; filename="{campaign_id}_palomar.zip"'
+            },
+        )
+
+    @application.post("/api/campaigns/{campaign_id}/palomar/publish")
+    async def api_palomar_publish(
+        campaign_id: str,
+        req: PalomarPublishRequest,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
+        try:
+            camp = mgr.get_campaign(campaign_id)
+            work_dir = Path(camp["work_dir"])
+            bundle_dir = work_dir / "palomar_bundle"
+            if not bundle_dir.is_dir():
+                await asyncio.to_thread(
+                    package_palomar_bundle,
+                    work_dir,
+                    campaign_id=campaign_id,
+                    campaign_name=camp["name"],
+                    author_name=user.name or user.email or "Proof-Harness Author",
+                    author_email=user.email,
+                    validate_live_schema=False,
+                )
+            # Ephemeral PAT passed strictly in memory — NEVER saved to SQLite or disk
+            return await asyncio.to_thread(
+                publish_github,
+                bundle_dir,
+                github_token=req.github_token,
+                repo_name=req.repo_name,
+                private=req.private,
+                description=f"{camp['name']} — Lean 4 formalization for the Palomar Registry",
+                author_name=user.name or user.email or "Proof-Harness Author",
+                author_email=user.email or "noreply@users.noreply.github.com",
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(status_code=502, detail=str(exc)) from exc
 
     # -----------------------------------------------------------------------
     # Logs & SSE Stream

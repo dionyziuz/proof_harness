@@ -816,6 +816,7 @@
               <div class="drawer-tab-group">
                 <button class="drawer-tab" id="tabBtn-steering" onclick="toggleDrawer('steering')">Full STEERING_GUIDANCE.md &amp; Rollback</button>
                 <button class="drawer-tab" id="tabBtn-library" onclick="toggleDrawer('library')">Verified Library Search</button>
+                <button class="drawer-tab" id="tabBtn-palomar" onclick="toggleDrawer('palomar')">Palomar Search</button>
                 <button class="drawer-tab" id="tabBtn-logs" onclick="toggleDrawer('logs')">Raw Logs &amp; Policy</button>
               </div>
               <span id="drawerHint" style="font-size:11.5px; color:var(--text-muted);">Click a tab to expand details</span>
@@ -850,6 +851,18 @@
               </div>
             </div>
 
+            <!-- Drawer 2b: Palomar Registry Search -->
+            <div id="drawer-palomar" class="drawer-body">
+              <div class="sub-label">Search Palomar Registry Lean 4 Theorems (Click any entry to cite in Steering Bar)</div>
+              <div class="inline-row">
+                <input type="text" id="palomarSearchInput" placeholder="e.g. carmichael, erdos 257, irrationality, sumset..." onkeydown="if(event.key==='Enter'){searchPalomar();}" />
+                <button class="btn-primary btn-sm" onclick="searchPalomar()">Search Palomar</button>
+              </div>
+              <div id="palomarSearchResults" class="lib-results">
+                <div class="lib-row" style="cursor:default;color:var(--text-muted);">Search the Palomar Registry to discover machine-checked Lean 4 theorems to reuse or adapt.</div>
+              </div>
+            </div>
+
             <!-- Drawer 3: Raw Logs & Config Policy -->
             <div id="drawer-logs" class="drawer-body">
               <div class="inline-row" style="justify-content:space-between;">
@@ -866,6 +879,65 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <!-- Package & Publish to Palomar Modal -->
+  <div id="palomarModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Package &amp; Publish to Palomar Registry</h2>
+        <button class="btn-sm" onclick="closePalomarModal()">Close</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <span id="palomarPkgSummary" style="font-size:12.5px; color:var(--text-muted);">Packaging standalone Lean 4 Palomar repository...</span>
+          <div style="display:flex; gap:8px;">
+            <button class="btn-sm" onclick="runPalomarPackage()">Re-Run Preflight</button>
+            <button class="btn-amber btn-sm" onclick="downloadPalomarZip()">Download .zip</button>
+          </div>
+        </div>
+
+        <div id="palomarChecklist" class="lib-results" style="max-height:220px; padding:10px 12px;">
+          <div style="color:var(--text-muted);">Running Palomar preflight checks...</div>
+        </div>
+
+        <div style="border-top:1px solid var(--border); padding-top:12px; display:grid; gap:10px;">
+          <div class="sub-label">Publish to Your GitHub Account (Optional — Ephemeral PAT, Never Stored)</div>
+          <div class="form-row">
+            <div class="field">
+              <label>GitHub Repository Name</label>
+              <input type="text" id="palomarRepoName" placeholder="e.g. my-theorem-palomar" />
+            </div>
+            <div class="field">
+              <label>Ephemeral GitHub PAT (repo scope — never persisted)</label>
+              <input type="password" id="palomarGithubToken" placeholder="ghp_... or github_pat_..." />
+            </div>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <label style="display:inline-flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
+              <input type="checkbox" id="palomarPrivateRepo" /> Create as private repository
+            </label>
+            <button class="btn-primary btn-sm" onclick="publishToGitHub()">Push to GitHub</button>
+          </div>
+        </div>
+
+        <div id="palomarSubmitCard" style="display:none; background:var(--sage-soft); border:1px solid var(--sage-border); border-radius:10px; padding:12px 14px; gap:8px;">
+          <div style="font-weight:700; color:var(--sage); font-size:13px;">Ready for Palomar Registry Submission</div>
+          <div style="font-family:var(--font-mono); font-size:12px; display:grid; gap:4px;">
+            <div>Repository: <a id="palomarCardRepoUrl" href="#" target="_blank" rel="noopener" style="color:var(--accent-bright);"></a></div>
+            <div>Commit SHA: <code id="palomarCardSha"></code></div>
+            <div>Comparator Config: <code>comparator.json</code></div>
+          </div>
+          <div style="display:flex; gap:8px; margin-top:6px;">
+            <button class="btn-sm" onclick="copyPalomarSubmission()">Copy Submission Details</button>
+            <a href="https://submit.palomar-registry.org/" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="text-decoration:none;">Open submit.palomar-registry.org ↗</a>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button onclick="closePalomarModal()">Done</button>
+      </div>
+    </div>
   </div>
 
   <!-- BYOK Tier Keys Modal -->
@@ -971,6 +1043,7 @@
           <label><input type="checkbox" id="fEvolveValue" checked /> EVOLVE-VALUE</label>
           <label><input type="checkbox" id="fTreeshake" checked /> Auto Tree-Shake</label>
           <label><input type="checkbox" id="fTrancheAudit" checked /> End-of-Tranche Audit</label>
+          <label><input type="checkbox" id="fPalomarSearch" checked /> Palomar Search</label>
           <label><input type="checkbox" id="fPauseAfterCycle" /> Pause After Cycle (Human Gate)</label>
         </div>
       </div>
@@ -1101,7 +1174,7 @@
 
     function toggleDrawer(name) {
       activeDrawer = activeDrawer === name ? null : name;
-      for (const tab of ["steering", "library", "logs"]) {
+      for (const tab of ["steering", "library", "palomar", "logs"]) {
         document.getElementById(`tabBtn-${tab}`).classList.toggle("active", activeDrawer === tab);
         document.getElementById(`drawer-${tab}`).classList.toggle("open", activeDrawer === tab);
       }
@@ -1376,6 +1449,7 @@
         <button class="btn-sm" ${c.running ? "disabled" : ""} onclick="startCampaign('${escapeHtml(c.campaign_id)}', true)">Dry-Run</button>
         <button class="btn-danger btn-sm" ${!c.running ? "disabled" : ""} onclick="stopCampaign('${escapeHtml(c.campaign_id)}')">Stop</button>
         <button class="btn-sm" onclick="runPreflight('${escapeHtml(c.campaign_id)}')">Preflight</button>
+        <button class="btn-sage btn-sm" onclick="openPalomarModal()">Package &amp; Publish to Palomar</button>
       `;
 
       document.getElementById("statCycle").textContent = `${c.cycle} / ${c.max_cycles}`;
@@ -1697,6 +1771,131 @@
     }
 
     // -----------------------------------------------------------------------
+    // Palomar-Registry-Native Search, Packaging & GitHub Publish
+    // -----------------------------------------------------------------------
+
+    let lastPalomarPublish = null;
+
+    async function searchPalomar() {
+      const q = document.getElementById("palomarSearchInput").value.trim();
+      const box = document.getElementById("palomarSearchResults");
+      if (!q) {
+        box.innerHTML = `<div class="lib-row" style="cursor:default;color:var(--text-muted);">Enter a mathematical topic or theorem name to search Palomar Registry.</div>`;
+        return;
+      }
+      box.innerHTML = `<div class="lib-row" style="cursor:default;color:var(--text-muted);">Searching Palomar Registry...</div>`;
+      try {
+        const data = await apiJson(`/api/palomar/search?q=${encodeURIComponent(q)}&limit=10`);
+        const entries = data.entries || [];
+        if (!entries.length) {
+          box.innerHTML = `<div class="lib-row" style="cursor:default;color:var(--text-muted);">No Palomar entries matched "${escapeHtml(q)}".</div>`;
+          return;
+        }
+        box.innerHTML = entries.map(e => {
+          const thms = (e.theorem_names || []).slice(0, 4).join(", ");
+          return `
+            <div class="lib-row" title="Click to inject Palomar reference into Steering Bar" onclick="insertPalomarRef('${escapeHtml(e.id)}', '${escapeHtml(e.title)}')">
+              <div class="lib-row-head">
+                <span>${escapeHtml(e.id)} — ${escapeHtml(e.title)}</span>
+                <span style="color:var(--sage);">${escapeHtml(e.license || "MIT")}</span>
+              </div>
+              <div class="lib-row-sig">${escapeHtml(thms || e.abstract || "")}</div>
+            </div>
+          `;
+        }).join("");
+      } catch (e) {
+        box.innerHTML = `<div class="lib-row" style="cursor:default;color:var(--terra);">Search error: ${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    function insertPalomarRef(palomarId, title) {
+      const inp = document.getElementById("quickDirectiveInput");
+      inp.value = (inp.value ? inp.value + " " : "") + `Consult Palomar entry ${palomarId} (${title}) for reusable Lean 4 lemmas.`;
+      inp.focus();
+      showToast(`Added ${palomarId} hint to Steering Bar`);
+    }
+
+    async function openPalomarModal() {
+      if (!selectedId) return;
+      document.getElementById("palomarRepoName").value = `${selectedId.replace(/_/g, "-")}-palomar`;
+      document.getElementById("palomarGithubToken").value = "";
+      document.getElementById("palomarSubmitCard").style.display = "none";
+      document.getElementById("palomarModalBackdrop").classList.add("open");
+      await runPalomarPackage();
+    }
+
+    function closePalomarModal() {
+      document.getElementById("palomarGithubToken").value = "";
+      document.getElementById("palomarModalBackdrop").classList.remove("open");
+    }
+
+    async function runPalomarPackage() {
+      if (!selectedId) return;
+      const summary = document.getElementById("palomarPkgSummary");
+      const checklist = document.getElementById("palomarChecklist");
+      summary.textContent = "Packaging & running Palomar preflight...";
+      try {
+        const res = await apiJson(`/api/campaigns/${encodeURIComponent(selectedId)}/palomar/package`, {
+          method: "POST",
+          body: JSON.stringify({ validate_live_schema: false }),
+        });
+        const pf = res.preflight || {};
+        summary.innerHTML = pf.ok
+          ? `<span style="color:var(--sage);font-weight:700;">PASS</span> · Package <code>${escapeHtml(res.package_name)}</code> · ${(res.theorem_names || []).length} theorem(s) · ${pf.warning_count || 0} warning(s)`
+          : `<span style="color:var(--terra);font-weight:700;">FAIL</span> · ${pf.error_count || 0} error(s), ${pf.warning_count || 0} warning(s)`;
+
+        const rows = [];
+        for (const err of (pf.errors || [])) rows.push(`<div style="color:var(--terra);margin-bottom:4px;">✗ [FAIL] ${escapeHtml(err)}</div>`);
+        for (const warn of (pf.warnings || [])) rows.push(`<div style="color:var(--accent-bright);margin-bottom:4px;">⚠ [WARN] ${escapeHtml(warn)}</div>`);
+        for (const ok of (pf.passed || [])) rows.push(`<div style="color:var(--sage);margin-bottom:4px;">✓ [OK] ${escapeHtml(ok)}</div>`);
+        checklist.innerHTML = rows.join("") || `<div style="color:var(--text-muted);">No checks reported.</div>`;
+      } catch (e) {
+        summary.textContent = "Package failed: " + e.message;
+        checklist.innerHTML = `<div style="color:var(--terra);">${escapeHtml(e.message)}</div>`;
+      }
+    }
+
+    function downloadPalomarZip() {
+      if (!selectedId) return;
+      window.location.href = `/api/campaigns/${encodeURIComponent(selectedId)}/palomar/download`;
+    }
+
+    async function publishToGitHub() {
+      if (!selectedId) return;
+      const token = document.getElementById("palomarGithubToken").value.trim();
+      const repoName = document.getElementById("palomarRepoName").value.trim();
+      const priv = document.getElementById("palomarPrivateRepo").checked;
+      if (!token || !repoName) {
+        showToast("Enter both Repository Name and ephemeral GitHub PAT.");
+        return;
+      }
+      showToast("Publishing Palomar bundle to GitHub...");
+      try {
+        const res = await apiJson(`/api/campaigns/${encodeURIComponent(selectedId)}/palomar/publish`, {
+          method: "POST",
+          body: JSON.stringify({ github_token: token, repo_name: repoName, private: priv }),
+        });
+        document.getElementById("palomarGithubToken").value = "";
+        lastPalomarPublish = res;
+        const card = document.getElementById("palomarSubmitCard");
+        const link = document.getElementById("palomarCardRepoUrl");
+        link.href = res.repo_url;
+        link.textContent = res.repo_url;
+        document.getElementById("palomarCardSha").textContent = res.commit_sha;
+        card.style.display = "grid";
+        showToast("Published to GitHub! Ready for submit.palomar-registry.org");
+      } catch (e) {
+        showToast("Publish failed: " + e.message);
+      }
+    }
+
+    function copyPalomarSubmission() {
+      if (!lastPalomarPublish) return;
+      const text = `Repository: ${lastPalomarPublish.repo_url}\nCommit SHA: ${lastPalomarPublish.commit_sha}\nComparator Config: ${lastPalomarPublish.comparator_config_path}\nSubmit URL: ${lastPalomarPublish.palomar_submit_url}`;
+      navigator.clipboard?.writeText(text).then(() => showToast("Copied Palomar submission details"));
+    }
+
+    // -----------------------------------------------------------------------
     // Campaign Lifecycle Actions
     // -----------------------------------------------------------------------
 
@@ -1801,6 +2000,7 @@
           enable_evolve_value: document.getElementById("fEvolveValue").checked,
           enable_auto_treeshake: document.getElementById("fTreeshake").checked,
           enable_tranche_audit: document.getElementById("fTrancheAudit").checked,
+          enable_palomar_search: document.getElementById("fPalomarSearch").checked,
           pause_after_cycle: document.getElementById("fPauseAfterCycle").checked,
         },
       };

@@ -527,3 +527,337 @@ def test_invalid_and_missing_campaign_errors(isolated_client) -> None:
         "/api/campaigns/does_not_exist/steering/rollback",
         json={"backup_id": "../evil.md"},
     ).status_code == 404
+
+
+def test_palomar_preflight_search_package_download_and_mocked_publish(tmp_path: Path) -> None:
+    import io
+    import zipfile
+    from core_engine.palomar_preflight import run_palomar_preflight
+
+    search_calls = []
+
+    def fake_palomar_search(q: str, trust: str, limit: int) -> Dict[str, Any]:
+        search_calls.append((q, trust, limit))
+        return {
+            "query": q,
+            "count": 1,
+            "entries": [
+                {
+                    "id": "PALOMAR-2026-12-11-000039",
+                    "version": 1,
+                    "title": "Erdos Problem #243 — Sylvester Irrationality",
+                    "authors": ["Edwin Jongsma"],
+                    "license": "MIT",
+                    "theorem_names": ["sylvester_lock_in"],
+                    "abstract": "Machine-checked Lean 4 proof.",
+                    "repository": "dionyziuz/erdos243-palomar",
+                    "palomar_url": "https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039&version=1",
+                }
+            ],
+            "totals": {"results": 1, "projects": 1},
+        }
+
+    publish_calls = []
+
+    def fake_github_publish(bundle_dir: Path, **kwargs: Any) -> Dict[str, Any]:
+        publish_calls.append((bundle_dir, kwargs))
+        assert (bundle_dir / "comparator.json").is_file()
+        assert kwargs["github_token"] == "ghp_ephemeral_test_token_never_saved"
+        return {
+            "repo_url": f"https://github.com/testuser/{kwargs['repo_name']}",
+            "commit_sha": "deadbeef1234567890abcdef1234567890abcdef",
+            "comparator_config_path": "comparator.json",
+            "palomar_submit_url": "https://submit.palomar-registry.org/",
+        }
+
+    mgr = CampaignManager(campaigns_root=tmp_path / "palomar_campaigns")
+    db = ProofHarnessDB(db_path=tmp_path / "palomar_test.db")
+    auth = AuthManager(disable_auth=True, session_secret="palomar-test-secret")
+    key_store = UserKeyStore(db=db, key_secret="palomar-key-secret")
+    app = create_app(
+        manager=mgr,
+        auth_manager=auth,
+        key_store=key_store,
+        db=db,
+        palomar_searcher=fake_palomar_search,
+        github_publisher=fake_github_publish,
+    )
+    client = TestClient(app)
+
+    # 1. /api/palomar/search works and returns structured entries
+    r_search = client.get("/api/palomar/search?q=sylvester&limit=5")
+    assert r_search.status_code == 200
+    sdata = r_search.json()
+    assert sdata["count"] == 1
+    assert sdata["entries"][0]["id"] == "PALOMAR-2026-12-11-000039"
+    assert search_calls == [("sylvester", "high", 5)]
+
+    # 2. Create a clean 0-sorry campaign and verify enable_palomar_search defaults True
+    r_c = client.post(
+        "/api/campaigns",
+        json={
+            "name": "Even Add Palomar Demo",
+            "campaign_id": "even-add-demo",
+            "challenge_lean": (
+                "import Mathlib\n\n"
+                "theorem target_even_add (n : ℕ) : Even (n + n) := by\n"
+                "  sorry\n"
+            ),
+            "backend_mode": "mock",
+        },
+    )
+    assert r_c.status_code == 201
+    camp = r_c.json()
+    assert camp["config"]["supervisor"]["enable_palomar_search"] is True
+    cid = camp["campaign_id"]
+
+    # Write a clean 0-sorry Verified_Library.lean matching Challenge.lean signature
+    work_dir = Path(camp["work_dir"])
+    (work_dir / "Verified_Library.lean").write_text(
+        "import Mathlib\n\n"
+        "theorem target_even_add (n : ℕ) : Even (n + n) := by\n"
+        "  exact ⟨n, rfl⟩\n",
+        encoding="utf-8",
+    )
+
+    # 3. Package & run Palomar-only preflight (no paper/ dir required -> 0 errors!)
+    r_pkg = client.post(f"/api/campaigns/{cid}/palomar/package", json={"validate_live_schema": False})
+    assert r_pkg.status_code == 200
+    pkg = r_pkg.json()
+    assert pkg["package_name"] == "even_add_demo"  # valid underscore Lean Name (no hyphens!)
+    assert pkg["preflight"]["ok"] is True
+    assert pkg["preflight"]["error_count"] == 0
+    assert pkg["theorem_names"] == ["target_even_add"]
+
+    # Also test palomar_preflight hard gate rejecting `structure` in comparator.json definition_names
+    bundle_dir = Path(pkg["bundle_dir"])
+    (bundle_dir / "Challenge.lean").write_text(
+        "module\n\nimport Mathlib\n\n"
+        "structure MyBadStruct where\n  x : ℕ\n\n"
+        "theorem target_even_add (n : ℕ) : Even (n + n) := by\n  sorry\n",
+        encoding="utf-8",
+    )
+    comp_data = json.loads((bundle_dir / "comparator.json").read_text(encoding="utf-8"))
+    comp_data["definition_names"] = ["MyBadStruct"]
+    (bundle_dir / "comparator.json").write_text(json.dumps(comp_data, indent=2), encoding="utf-8")
+    bad_pf = run_palomar_preflight(bundle_dir, validate_live_schema=False)
+    assert bad_pf["ok"] is False
+    assert any("structure" in e for e in bad_pf["errors"])
+
+    # Re-package cleanly for download & publish
+    assert client.post(f"/api/campaigns/{cid}/palomar/package").json()["preflight"]["ok"] is True
+
+    # 4. Download .zip archive
+    r_zip = client.get(f"/api/campaigns/{cid}/palomar/download")
+    assert r_zip.status_code == 200
+    assert r_zip.headers["content-type"] == "application/zip"
+    with zipfile.ZipFile(io.BytesIO(r_zip.content), "r") as zf:
+        names = set(zf.namelist())
+        assert {"Challenge.lean", "Solution.lean", "comparator.json", "formalization.yaml", "lakefile.toml", "lake-manifest.json", "lean-toolchain", "README.md", "LICENSE"}.issubset(names)
+
+    # 5. Mocked publish to user's GitHub using ephemeral PAT (verify PAT NEVER stored in SQLite or disk)
+    r_pub = client.post(
+        f"/api/campaigns/{cid}/palomar/publish",
+        json={
+            "github_token": "ghp_ephemeral_test_token_never_saved",
+            "repo_name": "even-add-palomar",
+            "private": False,
+        },
+    )
+    assert r_pub.status_code == 200
+    pub = r_pub.json()
+    assert pub["repo_url"] == "https://github.com/testuser/even-add-palomar"
+    assert pub["commit_sha"] == "deadbeef1234567890abcdef1234567890abcdef"
+    assert pub["comparator_config_path"] == "comparator.json"
+    assert pub["palomar_submit_url"] == "https://submit.palomar-registry.org/"
+    assert len(publish_calls) == 1
+    assert b"ghp_ephemeral_test_token_never_saved" not in db.db_path.read_bytes()
+
+
+def test_a2a_agent_card_and_jsonrpc_endpoints(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-host-secret-must-never-be-used-by-a2a")
+
+    def fake_verifier(credential: str, expected_client_id: str) -> Dict[str, Any]:
+        if credential == "bearer-google-alice":
+            return {
+                "sub": "google-sub-a2a-alice",
+                "email": "alice.a2a@example.com",
+                "name": "Alice A2A",
+                "picture": "",
+            }
+        raise ValueError("Invalid token")
+
+    def fake_search(q: str, trust: str, limit: int) -> Dict[str, Any]:
+        return {
+            "query": q,
+            "count": 1,
+            "entries": [{"id": "PALOMAR-2026-12-12-000071", "title": "Erdos #257"}],
+            "totals": {"results": 1},
+        }
+
+    mgr = CampaignManager(campaigns_root=tmp_path / "a2a_campaigns")
+    db = ProofHarnessDB(db_path=tmp_path / "a2a_test.db")
+    auth = AuthManager(
+        google_client_id="a2a-client-id",
+        disable_auth=False,
+        session_secret="a2a-session-secret",
+        token_verifier=fake_verifier,
+    )
+    key_store = UserKeyStore(db=db, key_secret="a2a-key-secret")
+    app = create_app(
+        manager=mgr,
+        auth_manager=auth,
+        key_store=key_store,
+        db=db,
+        palomar_searcher=fake_search,
+    )
+    client = TestClient(app)
+
+    # 1. Agent Card discovery (/.well-known/agent.json & /.well-known/agent-card.json)
+    for card_path in ("/.well-known/agent.json", "/.well-known/agent-card.json"):
+        r_card = client.get(card_path)
+        assert r_card.status_code == 200
+        card = r_card.json()
+        assert card["name"] == "Proof-Harness Lean 4 & Palomar Prover Agent"
+        assert card["url"].endswith("/a2a")
+        skill_ids = {s["id"] for s in card["skills"]}
+        assert {
+            "prove_lean_campaign",
+            "proof_pulse_status",
+            "steer_campaign",
+            "search_palomar",
+            "package_for_palomar",
+            "treeshake_library",
+        }.issubset(skill_ids)
+        assert "X-Prover-Api-Key" in card["authentication"]["byok_headers"]
+
+    # 2. Unauthenticated POST /a2a -> 401 JSON-RPC error
+    r_unauth = client.post(
+        "/a2a",
+        json={"jsonrpc": "2.0", "id": "1", "method": "message/send", "params": {"message": {"parts": [{"type": "text", "text": "status"}]}}},
+    )
+    assert r_unauth.status_code == 401
+    assert r_unauth.json()["error"]["code"] == -32001
+
+    auth_headers = {"Authorization": "Bearer bearer-google-alice"}
+
+    # 3. search_palomar via A2A message/send
+    r_sp = client.post(
+        "/a2a",
+        headers=auth_headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": "2",
+            "method": "message/send",
+            "params": {
+                "message": {
+                    "parts": [{"type": "data", "data": {"action": "search_palomar", "query": "erdos 257"}}]
+                }
+            },
+        },
+    )
+    assert r_sp.status_code == 200
+    sp_res = r_sp.json()["result"]
+    assert sp_res["status"]["state"] == "completed"
+    assert sp_res["artifacts"][0]["parts"][1]["data"]["entries"][0]["id"] == "PALOMAR-2026-12-12-000071"
+    task_id = sp_res["id"]
+
+    # 4. tasks/get returns persisted task for owner
+    r_get = client.post(
+        "/a2a",
+        headers=auth_headers,
+        json={"jsonrpc": "2.0", "id": "3", "method": "tasks/get", "params": {"id": task_id}},
+    )
+    assert r_get.status_code == 200
+    assert r_get.json()["result"]["id"] == task_id
+
+    # 5. BYOK enforcement: prove_lean_campaign without BYOK key (non-dry-run) fails with -32602
+    r_no_byok = client.post(
+        "/a2a",
+        headers=auth_headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": "4",
+            "method": "message/send",
+            "params": {
+                "message": {
+                    "parts": [
+                        {
+                            "type": "data",
+                            "data": {
+                                "action": "prove_lean_campaign",
+                                "campaign_id": "a2a_demo",
+                                "challenge_lean": "import Mathlib\ntheorem t_a2a : 1 = 1 := by sorry\n",
+                                "backend_mode": "lean_loop",
+                                "dry_run": False,
+                            },
+                        }
+                    ]
+                }
+            },
+        },
+    )
+    assert r_no_byok.status_code == 200
+    assert r_no_byok.json()["error"]["code"] == -32602
+    assert "BYOK" in r_no_byok.json()["error"]["message"]
+
+    # 6. proof_pulse_status & steer_campaign via A2A + ephemeral BYOK header never persisted to SQLite
+    r_steer = client.post(
+        "/a2a",
+        headers={**auth_headers, "X-Prover-Api-Key": "sk-ephemeral-a2a-never-saved"},
+        json={
+            "jsonrpc": "2.0",
+            "id": "5",
+            "method": "message/send",
+            "params": {
+                "message": {
+                    "parts": [
+                        {
+                            "type": "data",
+                            "data": {
+                                "action": "steer_campaign",
+                                "campaign_id": "a2a_demo",
+                                "directive": "Focus directly on t_a2a via rfl.",
+                            },
+                        }
+                    ]
+                }
+            },
+        },
+    )
+    assert r_steer.status_code == 200
+    assert r_steer.json()["result"]["status"]["state"] == "completed"
+    assert b"sk-ephemeral-a2a-never-saved" not in db.db_path.read_bytes()
+
+    r_status = client.post(
+        "/a2a",
+        headers=auth_headers,
+        json={
+            "jsonrpc": "2.0",
+            "id": "6",
+            "method": "message/send",
+            "params": {
+                "message": {
+                    "parts": [{"type": "data", "data": {"action": "proof_pulse_status", "campaign_id": "a2a_demo"}}]
+                }
+            },
+        },
+    )
+    assert r_status.status_code == 200
+    assert r_status.json()["result"]["artifacts"][0]["parts"][1]["data"]["campaign_id"] == "a2a_demo"
+
+    # 7. tasks/cancel marks task canceled
+    r_cancel = client.post(
+        "/a2a",
+        headers=auth_headers,
+        json={"jsonrpc": "2.0", "id": "7", "method": "tasks/cancel", "params": {"id": task_id}},
+    )
+    assert r_cancel.status_code == 200
+    assert r_cancel.json()["result"]["status"]["state"] == "canceled"
+
+    app.state.stop_all_managed()
+
+

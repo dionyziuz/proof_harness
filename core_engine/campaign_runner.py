@@ -173,6 +173,7 @@ class SupervisorPolicy:
     enable_subgoal_cache: bool = True
     enable_evolve_value: bool = True
     enable_preflight: bool = True
+    enable_palomar_search: bool = True
     stall_threshold: int = 3
     allow_overtime: bool = True
     pause_after_cycle: bool = False
@@ -214,6 +215,9 @@ class SupervisorPolicy:
             ),
             enable_preflight=bool(
                 data.get("enable_preflight", defaults.enable_preflight)
+            ),
+            enable_palomar_search=bool(
+                data.get("enable_palomar_search", defaults.enable_palomar_search)
             ),
             stall_threshold=int(data.get("stall_threshold", defaults.stall_threshold)),
             allow_overtime=bool(data.get("allow_overtime", defaults.allow_overtime)),
@@ -821,6 +825,7 @@ class CampaignManager:
         env["ENABLE_TRANCHE_AUDIT"] = "1" if cfg.supervisor.enable_tranche_audit else "0"
         env["ENABLE_SUBGOAL_CACHE"] = "1" if cfg.supervisor.enable_subgoal_cache else "0"
         env["ENABLE_EVOLVE_VALUE"] = "1" if cfg.supervisor.enable_evolve_value else "0"
+        env["ENABLE_PALOMAR_SEARCH"] = "1" if cfg.supervisor.enable_palomar_search else "0"
         env["PROOF_HARNESS_STALL_THRESHOLD"] = str(cfg.supervisor.stall_threshold)
         env["PROOF_HARNESS_WORK_DIR"] = str(work_dir)
         env["PROOF_HARNESS_CAMPAIGN_ID"] = campaign_id

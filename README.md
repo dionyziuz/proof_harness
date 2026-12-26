@@ -47,7 +47,7 @@ PROOF_HARNESS_KEY_SECRET="$(openssl rand -hex 32)" \
 # Local single-user dev bypass (no Google OAuth required):
 DISABLE_AUTH=1 HOST=127.0.0.1 PORT=8055 ./scripts/start_web.sh
 ```
-Open `http://127.0.0.1:8055` to sign in with Google, configure per-user **BYOK (`low` / `medium` / `high`)** LLM presets, launch campaigns, and steer proofs live with the **Human-Expert Steering Studio** (live editor, 1-click expert templates, quick directive injector, steering backup history & rollback, pause-after-cycle checkpoint gates, tranche-audit approval, and in-browser `Verified_Library.lean` signature search).
+Open `http://127.0.0.1:8055` to sign in with Google, configure per-user **BYOK (`low` / `medium` / `high`)** LLM presets (stored in SQLite WAL), launch campaigns, steer proofs live with the **Proof Pulse & Human-Expert Steering Studio**, search the **Palomar Registry** directly from the cockpit, and **Package & Publish to Palomar** (Palomar-native preflight checklist, 1-click `.zip` download, or ephemeral-PAT GitHub push).
 
 | Environment Variable | Default | Purpose |
 | :--- | :--- | :--- |
@@ -56,6 +56,7 @@ Open `http://127.0.0.1:8055` to sign in with Google, configure per-user **BYOK (
 | `PROOF_HARNESS_SESSION_SECRET` | *(ephemeral)* | HMAC-SHA256 secret signing `HttpOnly` `SameSite=Lax` session cookies. |
 | `PROOF_HARNESS_KEY_SECRET` | *(empty)* | Optional server key encrypting per-user BYOK API keys at rest in SQLite. |
 | `PROOF_HARNESS_DB_PATH` | `data/web_workspaces/proof_harness.db` | SQLite WAL database path for `users`, `user_tier_keys`, and `campaigns` ownership. |
+| `PROOF_HARNESS_PUBLIC_URL` | *(request base URL)* | Optional public URL advertised in the Muse-compatible A2A Agent Card (`/.well-known/agent.json`). |
 | `PROOF_HARNESS_ADMIN_EMAILS` | *(empty)* | Optional comma-separated admin emails (exempt from 1-active-campaign guardrail). |
 | `DISABLE_AUTH` | `0` | Set to `1` for local dev/test bypass with a mock local developer account. |
 
