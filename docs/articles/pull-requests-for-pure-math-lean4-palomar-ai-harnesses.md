@@ -2,7 +2,7 @@
 
 ### *Software engineering has Git, pull requests, and CI/CD. Pure mathematics was stuck in 17th-century PDF workflows — until a proof checker, a public registry, and AI harnesses gave conjectures a build system.*
 
-[IMAGE HERE — Cover Photo Brief: A minimalist editorial illustration showing a glowing Git-style commit branch graph merging into geometric prime-number spirals and architectural blueprints on a dark slate desk, conveying the fusion of open-source software engineering and pure mathematics. Aspect ratio 16:9, clean high-contrast lighting, no text clutter.]
+![Pull Requests for Pure Math cover illustration](https://raw.githubusercontent.com/dionyziuz/proof_harness/main/docs/articles/pull-requests-for-pure-math-cover.jpg)
 *Illustration generated with AI — where open-source software workflows meet formal mathematics.*
 
 ---
