@@ -1,6 +1,6 @@
 # Pull Requests for Pure Math: How Lean 4, Palomar, and AI Harnesses Are Turning Conjectures into Open-Source Projects
 
-### *Software engineering has Git, pull requests, and CI/CD. Pure mathematics was stuck in 17th-century journal workflows — until a proof checker, a public registry, and AI harnesses gave conjectures a build system.*
+### *Software engineering has Git, pull requests, and CI/CD. Pure mathematics still ran on centuries-old journal workflows — until proof checkers, a public registry, and AI harnesses like Google's Aletheia and AlphaProof Nexus, and our own proof_harness, gave conjectures a build system.*
 
 ![Pull Requests for Pure Math cover illustration](https://raw.githubusercontent.com/dionyziuz/proof_harness/main/docs/articles/pull-requests-for-pure-math-cover.jpg)
 *Illustration generated with AI — where open-source software workflows meet formal mathematics.*
