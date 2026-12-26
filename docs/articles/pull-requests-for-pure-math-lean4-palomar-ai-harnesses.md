@@ -79,6 +79,14 @@ When a compiler handles line-by-line logical soundness, the hard part of mathema
 
 ---
 
+## Beyond Number Theory: Physics Is Next — Then Chemistry and Biology
+
+Those Erdős examples are all number theory — the cleanest proving ground for early formal checkers — **but this build system is already crossing into mathematical physics**. On Palomar, I have already registered a machine-verified physics entry in quantum information and holographic tensor networks ([**`PALOMAR-2026-12-22-000047`**](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-22-000047), *Quantum Tensor Entropy*), with follow-up Lean 4 formalizations in holographic quantum error correction and quantum LDPC codes following right behind it.
+
+Once formal verification and agentic harnesses mature in mathematical physics, **chemistry and biology are next**. From verified quantum-chemistry bounds and statistical-mechanics invariants to formal models of biochemical pathways and systems biology, every quantitative science ultimately rests on mathematical structure that can be checked, versioned, and composed like open-source code.
+
+---
+
 ## Honest Scope: What This Does Not Claim
 
 Before anyone gets carried away, let's be completely transparent about the limits here. None of the entries mentioned above — on Erdős #243, #257, or #699 — solve those conjectures in full. They are verified partial theorems and structural reductions that narrow down where any remaining counterexample could hide.
@@ -109,6 +117,7 @@ Every claim and repository referenced in this article is public and independentl
 - **Erdős #243 (`PALOMAR-2026-12-11-000039`):** [Palomar Registry Entry](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039) · [GitHub Repo](https://github.com/dionyziuz/erdos243-palomar) · [DeepMind `formal-conjectures` PR #10232](https://github.com/google-deepmind/formal-conjectures/pull/10232) · [Wolfram MathWorld Citation](https://mathworld.wolfram.com/SylvestersSequence.html)
 - **Erdős #257 (`PALOMAR-2026-12-16-000035`):** [Palomar Registry Entry](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-16-000035) · [GitHub Repo](https://github.com/dionyziuz/erdos257-palomar) · [Wolfram MathWorld Citation](https://mathworld.wolfram.com/ErdosProblems.html)
 - **Erdős #699 (`PALOMAR-2026-12-14-000063`):** [Palomar Registry Entry](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-14-000063) · [GitHub Repo](https://github.com/dionyziuz/erdos699-palomar) · [Bloom's Erdős #699 Page](https://www.erdosproblems.com/699)
+- **Quantum Tensor Entropy — Physics (`PALOMAR-2026-12-22-000047`):** [Palomar Registry Entry](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-22-000047) · [GitHub Repo](https://github.com/dionyziuz/quantum-tensor-entropy-palomar)
 - **Palomar Registry:** [palomar-registry.org](https://palomar-registry.org)
 
 ---
