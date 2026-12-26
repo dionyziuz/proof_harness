@@ -15,6 +15,8 @@ Over the past few months, building and running [**Proof-Harness (`proof_harness`
 
 That did not happen because AI suddenly made me a mathematical genius. It happened because pure mathematics finally got a compiler, a package registry, and a build system.
 
+The same stack that let strangers ship software together now lets strangers ship verified mathematics together. That means more productivity and faster progress for everyone — first in math, then in physics, chemistry, biology, and beyond.
+
 ---
 
 ## Why Math Collaboration Never Scaled Before
