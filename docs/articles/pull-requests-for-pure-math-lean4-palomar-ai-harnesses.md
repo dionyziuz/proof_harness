@@ -41,6 +41,14 @@ Palomar is not a rubber-stamp registry, either. Every submission passes through 
 
 I learned firsthand how unforgiving that pipeline is. Before my submissions cleared review, Palomar's automated checks flagged real packaging oversights, subtle edge-case wording mismatches between the paper and the Lean code, and missing attribution details. Getting a green badge felt less like publishing a blog post and more like surviving a strict production deployment review.
 
+### Why Lean Verification Beats LaTeX in the Age of AI
+
+For decades, **LaTeX** was the gold standard for sharing mathematics, but LaTeX is a typesetting language, not a truth engine. It will happily compile a gorgeous, publication-grade PDF of a completely broken proof — silently swallowing a flipped sign, a missing positivity hypothesis, or a hand-waved "it is easy to see."
+
+In the era of large language models, that gap has become existential. Today, any frontier model can generate ten pages of fluent, authoritative-sounding LaTeX that looks indistinguishable from a journal paper while hiding a fatal logical flaw on page four.
+
+**Lean 4** flips the script completely. Its verifier refuses to compile until every single edge case, domain boundary, and quantifier order is discharged with mathematical certainty — turning proofs from persuasive prose into executable, trustless artifacts that neither humans nor AI can bluff past.
+
 ---
 
 ## Case Studies from the Trenches: Erdős #243, #257, and Swarming #699
