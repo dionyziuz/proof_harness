@@ -1,6 +1,6 @@
 # Pull Requests for Pure Math: How Lean 4, Palomar, and AI Harnesses Are Turning Conjectures into Open-Source Projects
 
-### *Software engineering has Git, pull requests, and CI/CD. Pure mathematics was stuck in 17th-century PDF workflows — until a proof checker, a public registry, and AI harnesses gave conjectures a build system.*
+### *Software engineering has Git, pull requests, and CI/CD. Pure mathematics was stuck in 17th-century journal workflows — until a proof checker, a public registry, and AI harnesses gave conjectures a build system.*
 
 ![Pull Requests for Pure Math cover illustration](https://raw.githubusercontent.com/dionyziuz/proof_harness/main/docs/articles/pull-requests-for-pure-math-cover.jpg)
 *Illustration generated with AI — where open-source software workflows meet formal mathematics.*
@@ -34,7 +34,7 @@ Without an automated truth check, mathematics could never have an open-source ec
 In 2026, three pieces of infrastructure clicked together to give pure mathematics the exact stack software engineers take for granted.
 
 1. **Lean 4 as the compiler and CI pipeline:** **Lean 4** (along with its community library, **Mathlib**) is a programming language for mathematics where every logical step is checked mechanically by a strict verifier. If a proof compiles with no gaps left open and relies only on standard mathematical foundations, the logic is airtight — regardless of whether the author holds a Fields Medal or runs a single GPU at home.
-2. **Palomar Registry as the package manager:** Incubated jointly by the **Lean Focused Research Organization (Lean FRO)** and the **Institute for Computer-Aided Reasoning in Mathematics (ICARM)**, the [**Palomar Registry**](https://palomar-registry.org) opened on **August 18, 2026**, announced by Terence Tao, and by December 2026 already held **4,677 registered results across 3,496 source projects**. Every entry pins an immutable GitHub commit with three clean files — `Challenge.lean` (the human-auditable claim), `Solution.lean` (the verified proof), and `formalization.yaml` (metadata and provenance) — decoupling logical validity from slow journal gatekeeping.
+2. **Palomar Registry as the package manager:** Incubated jointly by the **Lean Focused Research Organization (Lean FRO)** and the **Institute for Computer-Aided Reasoning in Mathematics (ICARM)**, the [**Palomar Registry**](https://palomar-registry.org) opened on **August 18, 2026**, announced by Terence Tao,. Every entry pins an immutable GitHub commit with a small set of pinned files — `Challenge.lean` (the human-auditable claim), `Solution.lean` (the verified proof), `comparator.json` (which declarations to check), and `formalization.yaml` (metadata and provenance) — decoupling logical validity from slow journal gatekeeping.
 3. **Agentic harnesses as the labor force:** Inspired by Google DeepMind's **Aletheia** (a natural-language research agent built on Gemini Deep Think) and **AlphaProof** (which pairs search with Lean 4), open-source harnesses like [`proof_harness`](https://github.com/dionyziuz/proof_harness) automate the grinding loop: the AI proposes, Python checks small cases in milliseconds, and Lean's checker decides what survives. That frees the human to act as systems architect, literature checker, and adversarial auditor.
 
 Palomar is not a rubber-stamp registry, either. Every submission passes through an automated verification pipeline — including Lean's checker, a declaration comparator (`Comparator`), and an automated statement-fidelity review that checks whether your informal abstract actually matches your formal theorem.
@@ -47,7 +47,7 @@ For decades, **LaTeX** was the gold standard for sharing mathematics, but LaTeX 
 
 In the era of large language models, that gap has become existential. Today, any frontier model can generate ten pages of fluent, authoritative-sounding LaTeX that looks indistinguishable from a journal paper while hiding a fatal logical flaw on page four.
 
-**Lean 4** flips the script completely. Its verifier refuses to compile until every single edge case, domain boundary, and quantifier order is discharged with mathematical certainty — turning proofs from persuasive prose into executable, trustless artifacts that neither humans nor AI can bluff past.
+**Lean 4** flips the script completely. Its verifier refuses to compile until every single edge case, domain boundary, and quantifier order is discharged with mathematical certainty — turning proofs from persuasive prose into executable, artifacts that neither humans nor AI can bluff past.
 
 ---
 
@@ -73,7 +73,9 @@ Nothing captures this cultural shift better than **Erdős Problem #699**, which 
 
 When we ran `proof_harness` on #699, we imported an existing open-source Lean proof of the Weak Prime Number Theorem from Alex Kontorovich and Terence Tao's [`PrimeNumberTheoremAnd`](https://github.com/AlexKontorovich/PrimeNumberTheoremAnd) repository, extended earlier subcases recorded by **Liam Price**, and pushed the `i = 3` case down to an explicit structural wall before pausing honestly. We packaged those fifteen partial theorems as [**`PALOMAR-2026-12-14-000063`**](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-14-000063).
 
-Within weeks, #699 looked less like a solitary math problem and more like an active GitHub issue tracker. Independent builders and researchers — including **Paul J. Lee** (`Paulee314/erdos699`, `doi:10.5281/zenodo.25306666`), **`rolottr`** (`rolottr/erdos-699-binomial-gcd`, `PALOMAR-2026-12-25-000053`), **Plasma AI**, **Wouter van Doorn** and **Rocca**, **`zpx320`**, and **Liam Price** — were swarming different slices of the exact same conjecture. Both Paul J. Lee's repository and `rolottr`'s subsequent Palomar entry now directly cite `PALOMAR-2026-12-14-000063`, stacking verified territory on top of verified territory in real time.
+Within weeks, #699 looked less like a solitary math problem and more like an active GitHub issue tracker. Independent builders and researchers were swarming different slices of the exact same conjecture. They include **Paul J. Lee** (`Paulee314/erdos699`, `doi:10.5281/zenodo.25306666`), **`rolottr`** (`rolottr/erdos-699-binomial-gcd`, `PALOMAR-2026-12-25-000053`), **Plasma AI**, **Wouter van Doorn** and **Rocca**, **`zpx320`**, and **Liam Price**.
+
+Both Paul J. Lee's repository and `rolottr`'s subsequent Palomar entry now directly cite `PALOMAR-2026-12-14-000063`. That is verified territory stacking on verified territory, in real time.
 
 ---
 
@@ -91,7 +93,7 @@ When a compiler handles line-by-line logical soundness, the hard part of mathema
 
 Those Erdős examples are all number theory — the cleanest proving ground for early formal checkers — **but this build system is already crossing into mathematical physics**. On Palomar, I have already registered a machine-verified physics entry in quantum information and holographic tensor networks ([**`PALOMAR-2026-12-22-000047`**](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-22-000047), *Quantum Tensor Entropy*), with follow-up Lean 4 formalizations in holographic quantum error correction ([`quantum-tensor-qec-palomar`](https://github.com/dionyziuz/quantum-tensor-qec-palomar)) and quantum LDPC codes ([`quantum-tensor-qldpc-palomar`](https://github.com/dionyziuz/quantum-tensor-qldpc-palomar)) already built and submitted.
 
-And this is not just re-proving old textbook theorems for sport — **formalizing physics in Lean can surface genuinely new, tactical quantitative findings**. In our holographic quantum error-correction formalization, proving an exact perturbed non-commuting relative-entropy decomposition inside Lean revealed that under physical depolarizing noise, naive commuting modular-energy estimates miss almost the entire error budget: at realistic low error rates (p = 10⁻⁴), pure non-commuting coherence leakage accounts for **94.2% of the total defect (16.4× the modular-energy term)**.
+And this is not just re-proving old textbook theorems for sport — **formalizing physics in Lean can surface genuinely new, tactical quantitative findings**. In our holographic quantum error-correction formalization, proving an exact perturbed non-commuting relative-entropy decomposition inside Lean quantified how, under physical depolarizing noise, naive commuting modular-energy estimates miss almost the entire error budget: at realistic low error rates (p = 10⁻⁴), pure non-commuting coherence leakage accounts for **94.2% of the total defect (16.4× the modular-energy term)**.
 
 ![Perturbed Non-Commuting JLMS Gap Chart](https://raw.githubusercontent.com/dionyziuz/proof_harness/main/docs/articles/jlms-coherence-gap-chart.png)
 *Exact decomposition of the perturbed JLMS relative-entropy defect into non-commuting coherence loss vs. commuting modular-energy loss from `quantum-tensor-qec-palomar` (rational dominance bounds at p ≥ 0.25 certified in Lean 4; Willow-scale p = 10⁻⁴ to 10⁻¹ evaluated numerically from the exact closed-form formula).*
