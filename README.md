@@ -38,11 +38,25 @@ cp .env.example .env  # Configure your OpenAI-compatible LLM endpoint & Lean 4 t
 
 ### 2. Launch the Self-Hostable Lean 4 Web UI + Campaign Manager
 ```bash
+# Production / multi-user mode with Google Sign-In + Per-User BYOK keys:
+GOOGLE_CLIENT_ID="your-google-oauth-client-id.apps.googleusercontent.com" \
+PROOF_HARNESS_SESSION_SECRET="$(openssl rand -hex 32)" \
+PROOF_HARNESS_KEY_SECRET="$(openssl rand -hex 32)" \
 ./scripts/start_web.sh
-# or via CLI:
-proof-harness web --host 127.0.0.1 --port 8055
+
+# Local single-user dev bypass (no Google OAuth required):
+DISABLE_AUTH=1 HOST=127.0.0.1 PORT=8055 ./scripts/start_web.sh
 ```
-Open `http://127.0.0.1:8055` to configure campaigns, edit `STEERING_GUIDANCE.md` live, stream cycle logs, run preflight checks, and trigger tree-shaking.
+Open `http://127.0.0.1:8055` to sign in with Google, configure per-user **BYOK (`low` / `medium` / `high`)** LLM presets, launch campaigns, and steer proofs live with the **Human-Expert Steering Studio** (live editor, 1-click expert templates, quick directive injector, steering backup history & rollback, pause-after-cycle checkpoint gates, tranche-audit approval, and in-browser `Verified_Library.lean` signature search).
+
+| Environment Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `HOST` / `PORT` | `127.0.0.1` / `8055` | Web server bind address and port. |
+| `GOOGLE_CLIENT_ID` | *(empty)* | Google Identity Services (`gsi/client`) OAuth Client ID for `/api/auth/google`. |
+| `PROOF_HARNESS_SESSION_SECRET` | *(ephemeral)* | HMAC-SHA256 secret signing `HttpOnly` `SameSite=Lax` session cookies. |
+| `PROOF_HARNESS_KEY_SECRET` | *(empty)* | Optional server key encrypting per-user `0600` BYOK API keys at rest. |
+| `PROOF_HARNESS_ADMIN_EMAILS` | *(empty)* | Optional comma-separated admin emails (exempt from 1-active-campaign guardrail). |
+| `DISABLE_AUTH` | `0` | Set to `1` for local dev/test bypass with a mock local developer account. |
 
 ### 3. CLI Commands (`proof-harness`)
 ```bash

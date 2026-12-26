@@ -70,11 +70,34 @@ DEFAULT_CAMPAIGNS_ROOT = Path(
 DEFAULT_EXAMPLES_ROOT = PROJECT_ROOT / "examples"
 
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_SAFE_BACKUP_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\.md$")
+_HOST_KEY_ENV_VARS = (
+    "OPENAI_API_KEY",
+    "PROVER_API_KEY",
+    "SYNTHESIZER_API_KEY",
+    "AUDITOR_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "GEMINI_API_KEY",
+    "GOOGLE_API_KEY",
+    "DEEPSEEK_API_KEY",
+    "OPENROUTER_API_KEY",
+    "XAI_API_KEY",
+    "TOGETHER_API_KEY",
+    "GROQ_API_KEY",
+)
 _LEAN_DECL_RE = re.compile(
     r"^(?:(?:private|protected|noncomputable|partial|unsafe|nonrec)\s+)*"
     r"(?:theorem|lemma|def|abbrev|structure|class|inductive)\s+([A-Za-z_][A-Za-z0-9_'.]*)",
     re.MULTILINE,
 )
+_LEAN_DECL_SIG_RE = re.compile(
+    r"^(?:(?:private|protected|noncomputable|partial|unsafe|nonrec)\s+)*"
+    r"(theorem|lemma|def|abbrev|structure|class|inductive)\s+([A-Za-z_][A-Za-z0-9_'.]*)"
+)
+
+
+class ConcurrencyLimitError(RuntimeError):
+    """Raised when a user exceeds host safety concurrency guardrails."""
 _CHALLENGE_THEOREM_RE = re.compile(
     r"^(?:(?:private|protected|noncomputable|partial)\s+)*"
     r"(?:theorem|lemma)\s+([A-Za-z_][A-Za-z0-9_'.]*)",
@@ -152,6 +175,7 @@ class SupervisorPolicy:
     enable_preflight: bool = True
     stall_threshold: int = 3
     allow_overtime: bool = True
+    pause_after_cycle: bool = False
 
     def __post_init__(self) -> None:
         if self.tier not in ("low", "medium", "high"):
@@ -193,6 +217,7 @@ class SupervisorPolicy:
             ),
             stall_threshold=int(data.get("stall_threshold", defaults.stall_threshold)),
             allow_overtime=bool(data.get("allow_overtime", defaults.allow_overtime)),
+            pause_after_cycle=bool(data.get("pause_after_cycle", defaults.pause_after_cycle)),
         )
 
 
@@ -582,6 +607,11 @@ class CampaignManager:
                 "started_at": None,
                 "last_preflight": None,
                 "last_treeshake": None,
+                "pause_after_cycle": bool(cfg.supervisor.pause_after_cycle),
+                "awaiting_human_approval": False,
+                "proposed_steering": "",
+                "resume_from_cycle": 1,
+                "last_dry_run": False,
             },
         )
         self._append_log(work_dir, f"Campaign '{cid}' initialized (backend_mode={cfg.backend_mode}, tier={cfg.supervisor.tier}).")
@@ -671,6 +701,10 @@ class CampaignManager:
             "updated_at": state.get("updated_at"),
             "last_preflight": state.get("last_preflight"),
             "last_treeshake": state.get("last_treeshake"),
+            "pause_after_cycle": bool(state.get("pause_after_cycle", cfg.supervisor.pause_after_cycle)),
+            "awaiting_human_approval": bool(state.get("awaiting_human_approval", False)),
+            "proposed_steering": str(state.get("proposed_steering") or ""),
+            "resume_from_cycle": int(state.get("resume_from_cycle", 1)),
             "metrics": metrics,
             "config": cfg.to_dict(),
             "has_test_lemmas": (work_dir / "TestLemmas.lean").is_file(),
@@ -694,7 +728,17 @@ class CampaignManager:
                 continue
         return items
 
-    def start_campaign(self, campaign_id: str, *, dry_run: bool = False) -> Dict[str, Any]:
+    def start_campaign(
+        self,
+        campaign_id: str,
+        *,
+        dry_run: bool = False,
+        byok_tier_config: Optional[Dict[str, Dict[str, str]]] = None,
+        enforce_byok: bool = False,
+        is_admin: bool = False,
+        max_active_campaigns: int = 1,
+        max_rss_cap_gb: float = 16.0,
+    ) -> Dict[str, Any]:
         """Launches the campaign runner as a managed background subprocess."""
         work_dir = self._campaign_dir(campaign_id)
         if not work_dir.is_dir():
@@ -712,12 +756,66 @@ class CampaignManager:
                 "campaign": self.get_campaign(campaign_id),
             }
 
+        # Host safety guardrail: max 1 active campaign per non-admin user
+        if enforce_byok and not is_admin:
+            active_other = sum(
+                1
+                for c in self.list_campaigns()
+                if c.get("running") and c.get("campaign_id") != campaign_id
+            )
+            if active_other >= max_active_campaigns:
+                raise ConcurrencyLimitError(
+                    f"Host safety guardrail: max {max_active_campaigns} active campaign allowed per user."
+                )
+
+        # Host safety guardrail: cap max_rss_gb <= 16.0
+        effective_rss_gb = float(cfg.supervisor.max_rss_gb)
+        if enforce_byok:
+            effective_rss_gb = min(effective_rss_gb, float(max_rss_cap_gb))
+
+        # BYOK enforcement: require user's prover API key unless dry_run or mock
+        is_dry_or_mock = bool(dry_run or cfg.backend_mode == "mock")
+        if enforce_byok and not is_dry_or_mock:
+            prover_byok = (byok_tier_config or {}).get("prover") or {}
+            if not str(prover_byok.get("api_key") or "").strip():
+                raise ValueError(
+                    f"Missing required BYOK API key for tier '{cfg.supervisor.tier}' (prover). "
+                    "Add your key in BYOK Settings or run with dry_run=true."
+                )
+
         lp = self._log_path(work_dir)
         lp.parent.mkdir(parents=True, exist_ok=True)
 
         env = dict(os.environ)
+        if enforce_byok:
+            # NEVER fall back to host's personal .env LLM API keys!
+            for k in _HOST_KEY_ENV_VARS:
+                env.pop(k, None)
+            for ep in (cfg.prover, cfg.synthesizer, cfg.auditor):
+                if ep.api_key_env:
+                    env.pop(ep.api_key_env, None)
+
+            # Inject ONLY the user's BYOK keys & tier endpoint presets
+            if byok_tier_config:
+                role_map = (
+                    ("prover", cfg.prover, "PROVER"),
+                    ("synthesizer", cfg.synthesizer, "SYNTHESIZER"),
+                    ("auditor", cfg.auditor, "AUDITOR"),
+                )
+                for role_name, ep_cfg, env_prefix in role_map:
+                    rc = byok_tier_config.get(role_name) or {}
+                    key_val = str(rc.get("api_key") or "").strip()
+                    if key_val and ep_cfg.api_key_env:
+                        env[ep_cfg.api_key_env] = key_val
+                    base_url_val = str(rc.get("base_url") or "").strip()
+                    model_val = str(rc.get("model") or "").strip()
+                    if base_url_val:
+                        env[f"PROOF_HARNESS_{env_prefix}_BASE_URL"] = base_url_val
+                    if model_val:
+                        env[f"PROOF_HARNESS_{env_prefix}_MODEL"] = model_val
+
         env["PYTHONUNBUFFERED"] = "1"
-        env["PROVER_MAX_RSS_GB"] = str(cfg.supervisor.max_rss_gb)
+        env["PROVER_MAX_RSS_GB"] = str(effective_rss_gb)
         env["ENABLE_DIVERSITY_BRANCHING"] = "1" if cfg.supervisor.enable_diversity_branching else "0"
         env["ENABLE_AUTO_TREESHAKE"] = "1" if cfg.supervisor.enable_auto_treeshake else "0"
         env["ENABLE_TRANCHE_AUDIT"] = "1" if cfg.supervisor.enable_tranche_audit else "0"
@@ -737,8 +835,23 @@ class CampaignManager:
                 "--work-dir",
                 str(work_dir),
             ]
-            if dry_run or cfg.backend_mode == "mock":
+            if is_dry_or_mock:
                 cmd.append("--dry-run")
+
+        # Reset resume_from_cycle to 1 if starting a fresh/completed/idle campaign
+        if state.get("status") not in ("paused",):
+            state["resume_from_cycle"] = 1
+        state.update(
+            {
+                "status": "running",
+                "phase": "starting",
+                "started_at": state.get("started_at") or _utc_now(),
+                "max_cycles": cfg.supervisor.cycles,
+                "awaiting_human_approval": False,
+                "last_dry_run": bool(dry_run),
+            }
+        )
+        self._save_state(work_dir, state)
 
         with self._lock:
             log_fh = open(lp, "a", encoding="utf-8")
@@ -753,15 +866,7 @@ class CampaignManager:
             self._procs[campaign_id] = proc
             self._log_handles[campaign_id] = log_fh
 
-        state.update(
-            {
-                "status": "running",
-                "pid": proc.pid,
-                "phase": "starting",
-                "started_at": _utc_now(),
-                "max_cycles": cfg.supervisor.cycles,
-            }
-        )
+        state["pid"] = proc.pid
         self._save_state(work_dir, state)
         return {
             "started": True,
@@ -925,6 +1030,22 @@ class CampaignManager:
         )
         return payload
 
+    def _steering_backups_dir(self, work_dir: Path) -> Path:
+        return work_dir / "archive" / "steering_backups"
+
+    def _backup_steering(self, work_dir: Path, reason: str = "edit") -> Optional[str]:
+        p = work_dir / "STEERING_GUIDANCE.md"
+        if not p.is_file():
+            return None
+        existing = p.read_text(encoding="utf-8", errors="replace")
+        bdir = self._steering_backups_dir(work_dir)
+        bdir.mkdir(parents=True, exist_ok=True)
+        ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S_%fZ")
+        safe_reason = re.sub(r"[^A-Za-z0-9_-]+", "_", reason).strip("_") or "edit"
+        backup_name = f"steering_{ts}_{safe_reason}.md"
+        (bdir / backup_name).write_text(existing, encoding="utf-8")
+        return backup_name
+
     def read_steering(self, campaign_id: str) -> str:
         work_dir = self._campaign_dir(campaign_id)
         if not work_dir.is_dir():
@@ -934,18 +1055,239 @@ class CampaignManager:
             return ""
         return p.read_text(encoding="utf-8", errors="replace")
 
-    def write_steering(self, campaign_id: str, content: str) -> Dict[str, Any]:
+    def write_steering(self, campaign_id: str, content: str, *, reason: str = "edit") -> Dict[str, Any]:
         work_dir = self._campaign_dir(campaign_id)
         if not work_dir.is_dir():
             raise FileNotFoundError(f"Campaign not found: {campaign_id}")
+        backup_id = self._backup_steering(work_dir, reason=reason)
         p = work_dir / "STEERING_GUIDANCE.md"
         p.write_text(content, encoding="utf-8")
-        self._append_log(work_dir, f"[Steering] STEERING_GUIDANCE.md updated ({len(content)} chars).")
+        self._append_log(
+            work_dir,
+            f"[Steering] STEERING_GUIDANCE.md updated ({len(content)} chars, backup={backup_id}).",
+        )
         return {
             "campaign_id": campaign_id,
             "path": str(p),
             "length": len(content),
+            "backup_id": backup_id,
             "updated_at": _utc_now(),
+        }
+
+    def list_steering_history(self, campaign_id: str, limit: int = 50) -> Dict[str, Any]:
+        work_dir = self._campaign_dir(campaign_id)
+        if not work_dir.is_dir():
+            raise FileNotFoundError(f"Campaign not found: {campaign_id}")
+        bdir = self._steering_backups_dir(work_dir)
+        backups: List[Dict[str, Any]] = []
+        if bdir.is_dir():
+            files = sorted(
+                (f for f in bdir.iterdir() if f.is_file() and _SAFE_BACKUP_RE.match(f.name)),
+                key=lambda x: x.name,
+                reverse=True,
+            )[: max(1, int(limit))]
+            for f in files:
+                text = f.read_text(encoding="utf-8", errors="replace")
+                stat = f.stat()
+                preview_lines = [ln.strip() for ln in text.splitlines() if ln.strip()][:2]
+                backups.append(
+                    {
+                        "backup_id": f.name,
+                        "created_at": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).strftime(
+                            "%Y-%m-%dT%H:%M:%SZ"
+                        ),
+                        "size": len(text),
+                        "preview": " | ".join(preview_lines)[:180],
+                    }
+                )
+        return {
+            "campaign_id": campaign_id,
+            "count": len(backups),
+            "backups": backups,
+        }
+
+    def rollback_steering(self, campaign_id: str, backup_id: str) -> Dict[str, Any]:
+        work_dir = self._campaign_dir(campaign_id)
+        if not work_dir.is_dir():
+            raise FileNotFoundError(f"Campaign not found: {campaign_id}")
+        if not backup_id or not _SAFE_BACKUP_RE.match(backup_id):
+            raise ValueError(f"Invalid backup_id: {backup_id!r}")
+        bpath = self._steering_backups_dir(work_dir) / backup_id
+        if not bpath.is_file():
+            raise FileNotFoundError(f"Steering backup not found: {backup_id}")
+
+        restored_content = bpath.read_text(encoding="utf-8", errors="replace")
+        pre_rollback_backup = self._backup_steering(work_dir, reason="pre_rollback")
+        p = work_dir / "STEERING_GUIDANCE.md"
+        p.write_text(restored_content, encoding="utf-8")
+        self._append_log(
+            work_dir,
+            f"[Steering] Rolled back STEERING_GUIDANCE.md to {backup_id} (prior saved as {pre_rollback_backup}).",
+        )
+        return {
+            "campaign_id": campaign_id,
+            "restored_from": backup_id,
+            "pre_rollback_backup": pre_rollback_backup,
+            "content": restored_content,
+            "length": len(restored_content),
+            "updated_at": _utc_now(),
+        }
+
+    def append_steering_directive(
+        self,
+        campaign_id: str,
+        directive: str,
+        *,
+        author: str = "",
+        label: str = "Human-Expert Directive",
+    ) -> Dict[str, Any]:
+        work_dir = self._campaign_dir(campaign_id)
+        if not work_dir.is_dir():
+            raise FileNotFoundError(f"Campaign not found: {campaign_id}")
+        clean_dir = (directive or "").strip()
+        if not clean_dir:
+            raise ValueError("Directive text cannot be empty.")
+
+        current = self.read_steering(campaign_id)
+        ts = _utc_now()
+        who = f" ({author})" if author else ""
+        block = f"\n\n### [{label} — {ts}]{who}\n{clean_dir}\n"
+        updated = current.rstrip() + block if current.strip() else block.lstrip()
+        res = self.write_steering(campaign_id, updated, reason="directive")
+        res["content"] = updated
+        return res
+
+    def set_checkpoint(self, campaign_id: str, pause_after_cycle: bool) -> Dict[str, Any]:
+        work_dir = self._campaign_dir(campaign_id)
+        if not work_dir.is_dir():
+            raise FileNotFoundError(f"Campaign not found: {campaign_id}")
+        state = self._load_state(work_dir)
+        state["pause_after_cycle"] = bool(pause_after_cycle)
+        self._save_state(work_dir, state)
+        self._append_log(
+            work_dir,
+            f"[Checkpoint] pause_after_cycle set to {bool(pause_after_cycle)}.",
+        )
+        return {
+            "campaign_id": campaign_id,
+            "pause_after_cycle": bool(pause_after_cycle),
+            "awaiting_human_approval": bool(state.get("awaiting_human_approval", False)),
+            "status": state.get("status", "idle"),
+            "phase": state.get("phase", "ready"),
+        }
+
+    def approve_steering(
+        self,
+        campaign_id: str,
+        *,
+        approved_steering: Optional[str] = None,
+        resume: bool = True,
+        pause_after_cycle: Optional[bool] = None,
+        byok_tier_config: Optional[Dict[str, Dict[str, str]]] = None,
+        enforce_byok: bool = False,
+        is_admin: bool = False,
+    ) -> Dict[str, Any]:
+        work_dir = self._campaign_dir(campaign_id)
+        if not work_dir.is_dir():
+            raise FileNotFoundError(f"Campaign not found: {campaign_id}")
+        state = self._load_state(work_dir)
+
+        backup_id: Optional[str] = None
+        if approved_steering is not None:
+            wres = self.write_steering(campaign_id, approved_steering, reason="human_approval")
+            backup_id = wres.get("backup_id")
+
+        state["awaiting_human_approval"] = False
+        state["proposed_steering"] = ""
+        if pause_after_cycle is not None:
+            state["pause_after_cycle"] = bool(pause_after_cycle)
+        self._save_state(work_dir, state)
+        self._append_log(
+            work_dir,
+            f"[Checkpoint] Human-expert steering approved (resume={resume}, pause_after_cycle={state.get('pause_after_cycle')}).",
+        )
+
+        resumed = False
+        start_result: Optional[Dict[str, Any]] = None
+        if resume:
+            cfg = CampaignConfig.load(self._config_path(work_dir))
+            resume_cycle = int(state.get("resume_from_cycle", 1))
+            if resume_cycle <= cfg.supervisor.cycles:
+                start_result = self.start_campaign(
+                    campaign_id,
+                    dry_run=bool(state.get("last_dry_run", False)),
+                    byok_tier_config=byok_tier_config,
+                    enforce_byok=enforce_byok,
+                    is_admin=is_admin,
+                )
+                resumed = bool(start_result.get("started"))
+            else:
+                state["status"] = "completed"
+                state["phase"] = "done"
+                self._save_state(work_dir, state)
+
+        return {
+            "campaign_id": campaign_id,
+            "approved": True,
+            "resumed": resumed,
+            "backup_id": backup_id,
+            "campaign": self.get_campaign(campaign_id),
+        }
+
+    def search_library_signatures(
+        self,
+        campaign_id: str,
+        query: str = "",
+        limit: int = 50,
+    ) -> Dict[str, Any]:
+        work_dir = self._campaign_dir(campaign_id)
+        if not work_dir.is_dir():
+            raise FileNotFoundError(f"Campaign not found: {campaign_id}")
+        lib_path = work_dir / "Verified_Library.lean"
+        if not lib_path.is_file():
+            return {
+                "campaign_id": campaign_id,
+                "query": query,
+                "total_matches": 0,
+                "results": [],
+            }
+
+        lines = lib_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        q = (query or "").strip().lower()
+        matches: List[Dict[str, Any]] = []
+        n_lines = len(lines)
+        for idx, line in enumerate(lines):
+            m = _LEAN_DECL_SIG_RE.match(line.strip())
+            if not m:
+                continue
+            kind, name = m.group(1), m.group(2)
+            # Collect signature lines up to `:=` or `where` (max 6 lines)
+            sig_parts: List[str] = []
+            for j in range(idx, min(idx + 6, n_lines)):
+                seg = lines[j].rstrip()
+                if ":=" in seg:
+                    sig_parts.append(seg.split(":=", 1)[0].rstrip())
+                    break
+                if j > idx and seg.strip().startswith("where"):
+                    break
+                sig_parts.append(seg)
+            signature = " ".join(s.strip() for s in sig_parts if s.strip())
+            if not q or q in name.lower() or q in signature.lower() or q in kind.lower():
+                matches.append(
+                    {
+                        "kind": kind,
+                        "name": name,
+                        "line": idx + 1,
+                        "signature": signature,
+                    }
+                )
+
+        capped = matches[: max(1, min(int(limit), 200))]
+        return {
+            "campaign_id": campaign_id,
+            "query": query,
+            "total_matches": len(matches),
+            "results": capped,
         }
 
     def read_logs(self, campaign_id: str, tail: int = 200) -> Dict[str, Any]:
@@ -1030,6 +1372,32 @@ def _call_chat_completion(
     return None
 
 
+def _apply_env_endpoint_overrides(cfg: CampaignConfig) -> None:
+    """Applies per-tier BYOK endpoint base_url/model overrides from subprocess env if present."""
+    for ep, prefix in (
+        (cfg.prover, "PROVER"),
+        (cfg.synthesizer, "SYNTHESIZER"),
+        (cfg.auditor, "AUDITOR"),
+    ):
+        bu = os.environ.get(f"PROOF_HARNESS_{prefix}_BASE_URL", "").strip()
+        md = os.environ.get(f"PROOF_HARNESS_{prefix}_MODEL", "").strip()
+        if bu:
+            ep.base_url = bu
+        if md:
+            ep.model = md
+
+
+def _read_state_json(state_path: Path) -> Dict[str, Any]:
+    if state_path.is_file():
+        try:
+            data = json.loads(state_path.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+        except Exception:
+            pass
+    return {}
+
+
 def _run_mock_loop(work_dir: Path, cfg: CampaignConfig) -> int:
     """Deterministic dry-run loop for fast automated testing & UI demos."""
     state_path = work_dir / "campaign_state.json"
@@ -1040,13 +1408,8 @@ def _run_mock_loop(work_dir: Path, cfg: CampaignConfig) -> int:
         ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
         print(f"[{ts}] {msg}", flush=True)
 
-    def _write_state(status: str, cycle: int, phase: str) -> None:
-        cur: Dict[str, Any] = {}
-        if state_path.is_file():
-            try:
-                cur = json.loads(state_path.read_text(encoding="utf-8"))
-            except Exception:
-                cur = {}
+    def _write_state(status: str, cycle: int, phase: str, **extra: Any) -> None:
+        cur = _read_state_json(state_path)
         cur.update(
             {
                 "status": status,
@@ -1057,14 +1420,18 @@ def _run_mock_loop(work_dir: Path, cfg: CampaignConfig) -> int:
                 "updated_at": _utc_now(),
             }
         )
+        cur.update(extra)
         state_path.write_text(json.dumps(cur, indent=2) + "\n", encoding="utf-8")
+
+    initial_state = _read_state_json(state_path)
+    start_cycle = max(1, int(initial_state.get("resume_from_cycle", 1)))
 
     _log(
         f"[MockRunner] Starting dry-run campaign '{cfg.campaign_id}' "
-        f"(tier={cfg.supervisor.tier}, cycles={cfg.supervisor.cycles})"
+        f"(tier={cfg.supervisor.tier}, start_cycle={start_cycle}, cycles={cfg.supervisor.cycles})"
     )
-    for c in range(1, cfg.supervisor.cycles + 1):
-        _write_state("running", c, "proving")
+    for c in range(start_cycle, cfg.supervisor.cycles + 1):
+        _write_state("running", c, "proving", awaiting_human_approval=False)
         _log(f"[Cycle {c}/{cfg.supervisor.cycles}] Prover ({cfg.prover.model}) exploring subgoals...")
         time.sleep(0.05)
         if c == 1 and lib_path.is_file():
@@ -1097,11 +1464,42 @@ def _run_mock_loop(work_dir: Path, cfg: CampaignConfig) -> int:
         )
         _log(f"[Cycle {c}] Strategic synthesis updated.")
 
+        # Human-in-the-loop checkpoint gate
+        cur_state = _read_state_json(state_path)
+        should_pause = bool(cur_state.get("pause_after_cycle", cfg.supervisor.pause_after_cycle))
+        if should_pause and c < cfg.supervisor.cycles:
+            existing_steering = (
+                (work_dir / "STEERING_GUIDANCE.md").read_text(encoding="utf-8", errors="replace")
+                if (work_dir / "STEERING_GUIDANCE.md").is_file()
+                else ""
+            )
+            proposed = (
+                existing_steering.rstrip()
+                + f"\n\n## Proposed Audit Update (After Cycle {c})\n"
+                f"- Continue from verified lemmas and focus on remaining open targets in `Challenge.lean`.\n"
+            ).lstrip()
+            _write_state(
+                "paused",
+                c,
+                "awaiting_human_approval",
+                awaiting_human_approval=True,
+                proposed_steering=proposed,
+                resume_from_cycle=c + 1,
+            )
+            _log(f"[Checkpoint] Paused after Cycle {c} — awaiting human-expert approval.")
+            return 0
+
     if cfg.supervisor.enable_tranche_audit:
         _write_state("running", cfg.supervisor.cycles, "tranche_audit")
         _log(f"[Tranche Audit] End-of-tranche audit ({cfg.auditor.model}) completed.")
 
-    _write_state("completed", cfg.supervisor.cycles, "done")
+    _write_state(
+        "completed",
+        cfg.supervisor.cycles,
+        "done",
+        awaiting_human_approval=False,
+        resume_from_cycle=cfg.supervisor.cycles + 1,
+    )
     _log(f"[MockRunner] Campaign '{cfg.campaign_id}' finished cleanly.")
     return 0
 
@@ -1116,6 +1514,7 @@ def run_campaign_loop(work_dir: Path, dry_run: bool = False) -> int:
                 cfg_path = alt
                 break
     cfg = CampaignConfig.load(cfg_path)
+    _apply_env_endpoint_overrides(cfg)
 
     if dry_run or cfg.backend_mode == "mock":
         return _run_mock_loop(work_dir, cfg)
@@ -1127,13 +1526,8 @@ def run_campaign_loop(work_dir: Path, dry_run: bool = False) -> int:
         ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
         print(f"[{ts}] {msg}", flush=True)
 
-    def _write_state(status: str, cycle: int, phase: str) -> None:
-        cur: Dict[str, Any] = {}
-        if state_path.is_file():
-            try:
-                cur = json.loads(state_path.read_text(encoding="utf-8"))
-            except Exception:
-                cur = {}
+    def _write_state(status: str, cycle: int, phase: str, **extra: Any) -> None:
+        cur = _read_state_json(state_path)
         cur.update(
             {
                 "status": status,
@@ -1144,10 +1538,14 @@ def run_campaign_loop(work_dir: Path, dry_run: bool = False) -> int:
                 "updated_at": _utc_now(),
             }
         )
+        cur.update(extra)
         state_path.write_text(json.dumps(cur, indent=2) + "\n", encoding="utf-8")
 
-    # 1. Pre-Cycle-1 Preflight Gate
-    if cfg.supervisor.enable_preflight:
+    initial_state = _read_state_json(state_path)
+    start_cycle = max(1, int(initial_state.get("resume_from_cycle", 1)))
+
+    # 1. Pre-Cycle-1 Preflight Gate (only on initial cycle 1)
+    if cfg.supervisor.enable_preflight and start_cycle == 1:
         _write_state("running", 0, "preflight")
         _log("[Preflight] Running pre-Cycle-1 Challenge.lean & TestLemmas.lean check...")
         from scripts.preflight_challenge import run_preflight
@@ -1161,8 +1559,8 @@ def run_campaign_loop(work_dir: Path, dry_run: bool = False) -> int:
 
     # 2. Configure Nexus feature flags & run cycles
     consecutive_zero_decls = 0
-    for c in range(1, cfg.supervisor.cycles + 1):
-        _write_state("running", c, "proving")
+    for c in range(start_cycle, cfg.supervisor.cycles + 1):
+        _write_state("running", c, "proving", awaiting_human_approval=False)
         before_metrics = parse_library_metrics(work_dir)
         _log(
             f"[Cycle {c}/{cfg.supervisor.cycles}] Starting proving cycle "
@@ -1260,6 +1658,27 @@ def run_campaign_loop(work_dir: Path, dry_run: bool = False) -> int:
         if after_metrics["total_targets"] > 0 and after_metrics["closed_targets"] >= after_metrics["total_targets"]:
             _log(f"[Cycle {c}] All targets closed! Halting loop early.")
             break
+
+        # Human-in-the-loop checkpoint gate after cycle
+        cur_state = _read_state_json(state_path)
+        should_pause = bool(cur_state.get("pause_after_cycle", cfg.supervisor.pause_after_cycle))
+        if should_pause and c < cfg.supervisor.cycles:
+            proposed = (
+                steering_txt.rstrip()
+                + f"\n\n## Proposed Steering Update (After Cycle {c})\n"
+                + synthesis_text[:1200]
+                + "\n"
+            ).lstrip()
+            _write_state(
+                "paused",
+                c,
+                "awaiting_human_approval",
+                awaiting_human_approval=True,
+                proposed_steering=proposed,
+                resume_from_cycle=c + 1,
+            )
+            _log(f"[Checkpoint] Paused after Cycle {c} — awaiting human-expert approval.")
+            return 0
 
     # 6. End-of-tranche Deep Audit
     if cfg.supervisor.enable_tranche_audit:

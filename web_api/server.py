@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """FastAPI REST + SSE Backend for Proof-Harness Self-Hostable Web UI.
 
-Serves `web_ui/index.html` at `/` and exposes campaign lifecycle, preflight,
-tree-shaking, steering editor, and live SSE log streaming endpoints under `/api/`.
+Serves `web_ui/index.html` at `/` and exposes:
+- Google Identity Services authentication + HMAC-SHA256 HttpOnly session cookies (`/api/auth/*`)
+- Per-user isolated BYOK tier key storage (`low`/`medium`/`high`) with strict masking (`/api/keys`)
+- Per-user isolated Lean 4 campaign lifecycle, preflight, tree-shaking, SSE log streaming,
+  and first-class Human-Expert-in-the-Loop Steering Studio endpoints (`/api/campaigns/*`).
 """
 
 from __future__ import annotations
@@ -12,9 +15,10 @@ import json
 import os
 from pathlib import Path
 import sys
+import threading
 from typing import Any, AsyncIterator, Dict, Optional
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -23,7 +27,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from core_engine.campaign_runner import CampaignManager
+from core_engine.campaign_runner import CampaignManager, ConcurrencyLimitError
+from web_api.auth import AuthManager, AuthenticatedUser
+from web_api.byok import UserKeyStore
 
 WEB_UI_INDEX = PROJECT_ROOT / "web_ui" / "index.html"
 
@@ -31,6 +37,30 @@ WEB_UI_INDEX = PROJECT_ROOT / "web_ui" / "index.html"
 # ---------------------------------------------------------------------------
 # Request Schemas
 # ---------------------------------------------------------------------------
+
+
+class GoogleAuthRequest(BaseModel):
+    credential: str = Field(..., min_length=1)
+
+
+class ByokRoleUpdate(BaseModel):
+    base_url: Optional[str] = None
+    model: Optional[str] = None
+    api_key: Optional[str] = None
+    clear_key: bool = False
+
+
+class ByokTierUpdate(BaseModel):
+    prover: Optional[ByokRoleUpdate] = None
+    synthesizer: Optional[ByokRoleUpdate] = None
+    auditor: Optional[ByokRoleUpdate] = None
+
+
+class ByokKeysUpdateRequest(BaseModel):
+    tiers: Optional[Dict[str, ByokTierUpdate]] = None
+    low: Optional[ByokTierUpdate] = None
+    medium: Optional[ByokTierUpdate] = None
+    high: Optional[ByokTierUpdate] = None
 
 
 class EndpointPayload(BaseModel):
@@ -54,6 +84,7 @@ class SupervisorPayload(BaseModel):
     enable_preflight: bool = True
     stall_threshold: int = 3
     allow_overtime: bool = True
+    pause_after_cycle: bool = False
 
 
 class CreateCampaignRequest(BaseModel):
@@ -100,6 +131,25 @@ class SteeringUpdateRequest(BaseModel):
     content: str
 
 
+class SteeringRollbackRequest(BaseModel):
+    backup_id: str = Field(..., min_length=1)
+
+
+class SteeringDirectiveRequest(BaseModel):
+    directive: str = Field(..., min_length=1)
+    label: str = "Human-Expert Directive"
+
+
+class CheckpointRequest(BaseModel):
+    pause_after_cycle: bool
+
+
+class ApproveSteeringRequest(BaseModel):
+    approved_steering: Optional[str] = None
+    resume: bool = True
+    pause_after_cycle: Optional[bool] = None
+
+
 # ---------------------------------------------------------------------------
 # App Factory
 # ---------------------------------------------------------------------------
@@ -108,17 +158,59 @@ class SteeringUpdateRequest(BaseModel):
 def create_app(
     manager: Optional[CampaignManager] = None,
     ui_index_path: Optional[Path] = None,
+    auth_manager: Optional[AuthManager] = None,
+    key_store: Optional[UserKeyStore] = None,
 ) -> FastAPI:
-    """Builds the FastAPI application wired to a `CampaignManager`."""
-    mgr = manager or CampaignManager()
+    """Builds the FastAPI application wired to per-user isolated `CampaignManager` instances."""
+    base_mgr = manager or CampaignManager()
+    auth = auth_manager or AuthManager()
+    keys = key_store or UserKeyStore()
     index_path = Path(ui_index_path or WEB_UI_INDEX)
+
+    user_managers: Dict[str, CampaignManager] = {}
+    user_managers_lock = threading.RLock()
+
+    def get_user_root(user: AuthenticatedUser) -> Path:
+        return base_mgr.campaigns_root / "users" / user.user_dir_id
+
+    def get_user_manager(user: AuthenticatedUser) -> CampaignManager:
+        with user_managers_lock:
+            mgr = user_managers.get(user.user_dir_id)
+            if mgr is None:
+                user_root = get_user_root(user)
+                user_root.mkdir(parents=True, exist_ok=True)
+                mgr = CampaignManager(
+                    campaigns_root=user_root,
+                    examples_root=base_mgr.examples_root,
+                    validator_root=base_mgr.validator_root,
+                )
+                user_managers[user.user_dir_id] = mgr
+            return mgr
+
+    def stop_all_managed() -> None:
+        with user_managers_lock:
+            mgrs = list(user_managers.values())
+        for m in mgrs + [base_mgr]:
+            for c in m.list_campaigns():
+                if c.get("running"):
+                    try:
+                        m.stop_campaign(c["campaign_id"])
+                    except Exception:
+                        pass
+
+    def require_user(request: Request) -> AuthenticatedUser:
+        return auth.require_user(request)
 
     application = FastAPI(
         title="Proof-Harness Autonomous Proving API",
         description="Self-hostable REST + SSE API for configurable Lean 4 autonomous proving campaigns.",
-        version="1.0.0",
+        version="2.0.0",
     )
-    application.state.manager = mgr
+    application.state.manager = base_mgr
+    application.state.auth = auth
+    application.state.key_store = keys
+    application.state.get_user_manager = get_user_manager
+    application.state.stop_all_managed = stop_all_managed
 
     application.add_middleware(
         CORSMiddleware,
@@ -134,17 +226,115 @@ def create_app(
             raise HTTPException(status_code=404, detail=f"Web UI not found: {index_path}")
         return HTMLResponse(content=index_path.read_text(encoding="utf-8"))
 
+    # -----------------------------------------------------------------------
+    # Authentication Endpoints
+    # -----------------------------------------------------------------------
+
+    @application.get("/api/auth/config")
+    async def api_auth_config() -> Dict[str, Any]:
+        return {
+            "google_client_id": auth.google_client_id,
+            "auth_required": auth.auth_required,
+        }
+
+    @application.post("/api/auth/google")
+    async def api_auth_google(req: GoogleAuthRequest, response: Response) -> Dict[str, Any]:
+        try:
+            user = await asyncio.to_thread(auth.authenticate_google_credential, req.credential)
+        except ValueError as exc:
+            raise HTTPException(status_code=401, detail=str(exc)) from exc
+        auth.set_session_cookie(response, user)
+        return {
+            "authenticated": True,
+            "user": user.to_public_dict(),
+        }
+
+    @application.get("/api/auth/me")
+    async def api_auth_me(request: Request) -> Dict[str, Any]:
+        user = auth.get_current_user(request)
+        if user is None:
+            return {
+                "authenticated": False,
+                "auth_required": auth.auth_required,
+                "user": None,
+            }
+        return {
+            "authenticated": True,
+            "auth_required": auth.auth_required,
+            "user": user.to_public_dict(),
+        }
+
+    @application.post("/api/auth/logout")
+    async def api_auth_logout(response: Response) -> Dict[str, Any]:
+        auth.clear_session_cookie(response)
+        return {"ok": True}
+
+    # -----------------------------------------------------------------------
+    # System Health
+    # -----------------------------------------------------------------------
+
     @application.get("/api/health")
     async def api_health() -> Dict[str, Any]:
-        return mgr.get_system_health()
+        health = base_mgr.get_system_health()
+        with user_managers_lock:
+            mgrs = list(user_managers.values())
+        active = health["active_campaigns"]
+        total = health["total_campaigns"]
+        seen_roots = {base_mgr.campaigns_root}
+        for m in mgrs:
+            if m.campaigns_root in seen_roots:
+                continue
+            seen_roots.add(m.campaigns_root)
+            camps = m.list_campaigns()
+            active += sum(1 for c in camps if c.get("running"))
+            total += len(camps)
+        health["active_campaigns"] = active
+        health["total_campaigns"] = total
+        health["auth_required"] = auth.auth_required
+        return health
+
+    # -----------------------------------------------------------------------
+    # Per-User BYOK Key Endpoints
+    # -----------------------------------------------------------------------
+
+    @application.get("/api/keys")
+    async def api_get_keys(user: AuthenticatedUser = Depends(require_user)) -> Dict[str, Any]:
+        return keys.get_masked(get_user_root(user))
+
+    @application.put("/api/keys")
+    async def api_put_keys(
+        req: ByokKeysUpdateRequest,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        payload: Dict[str, Any] = {}
+        if req.tiers is not None:
+            for tier_name, tier_val in req.tiers.items():
+                payload[tier_name] = tier_val.model_dump(exclude_none=True)
+        for tier_name in ("low", "medium", "high"):
+            tier_obj = getattr(req, tier_name, None)
+            if tier_obj is not None:
+                payload[tier_name] = tier_obj.model_dump(exclude_none=True)
+        try:
+            return keys.save_updates(get_user_root(user), payload)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    # -----------------------------------------------------------------------
+    # Per-User Isolated Campaign Endpoints
+    # -----------------------------------------------------------------------
 
     @application.get("/api/campaigns")
-    async def api_list_campaigns() -> Dict[str, Any]:
+    async def api_list_campaigns(user: AuthenticatedUser = Depends(require_user)) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
         campaigns = mgr.list_campaigns()
         return {"campaigns": campaigns, "count": len(campaigns)}
 
     @application.get("/api/campaigns/{campaign_id}")
-    async def api_get_campaign(campaign_id: str) -> Dict[str, Any]:
+    async def api_get_campaign(
+        campaign_id: str,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
         try:
             return mgr.get_campaign(campaign_id)
         except ValueError as exc:
@@ -153,7 +343,11 @@ def create_app(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.post("/api/campaigns", status_code=201)
-    async def api_create_campaign(req: CreateCampaignRequest) -> Dict[str, Any]:
+    async def api_create_campaign(
+        req: CreateCampaignRequest,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
         overrides: Dict[str, Any] = {
             "backend_mode": req.backend_mode,
             "validator_root": req.validator_root,
@@ -165,7 +359,9 @@ def create_app(
         if req.auditor is not None:
             overrides["auditor"] = req.auditor.model_dump()
         if req.supervisor is not None:
-            overrides["supervisor"] = req.supervisor.model_dump()
+            sup_dict = req.supervisor.model_dump()
+            sup_dict["max_rss_gb"] = min(float(sup_dict.get("max_rss_gb", 16.0)), 16.0)
+            overrides["supervisor"] = sup_dict
 
         try:
             return mgr.create_campaign(
@@ -183,7 +379,9 @@ def create_app(
     @application.post("/api/campaigns/from-example", status_code=201)
     async def api_create_from_example(
         req: Optional[FromExampleRequest] = None,
+        user: AuthenticatedUser = Depends(require_user),
     ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
         body = req or FromExampleRequest()
         overrides: Dict[str, Any] = {}
         if body.backend_mode:
@@ -195,7 +393,9 @@ def create_app(
         if body.auditor is not None:
             overrides["auditor"] = body.auditor.model_dump()
         if body.supervisor is not None:
-            overrides["supervisor"] = body.supervisor.model_dump()
+            sup_dict = body.supervisor.model_dump()
+            sup_dict["max_rss_gb"] = min(float(sup_dict.get("max_rss_gb", 16.0)), 16.0)
+            overrides["supervisor"] = sup_dict
 
         try:
             return mgr.create_from_example(
@@ -212,7 +412,9 @@ def create_app(
     async def api_preflight_campaign(
         campaign_id: str,
         req: Optional[PreflightRequest] = None,
+        user: AuthenticatedUser = Depends(require_user),
     ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
         body = req or PreflightRequest()
         try:
             return await asyncio.to_thread(
@@ -230,17 +432,36 @@ def create_app(
     async def api_start_campaign(
         campaign_id: str,
         req: Optional[StartRequest] = None,
+        user: AuthenticatedUser = Depends(require_user),
     ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
         body = req or StartRequest()
         try:
-            return mgr.start_campaign(campaign_id, dry_run=body.dry_run)
+            camp = mgr.get_campaign(campaign_id)
+            tier = str((camp.get("config") or {}).get("supervisor", {}).get("tier") or "medium")
+            tier_creds = keys.get_tier_credentials(get_user_root(user), tier)
+            return mgr.start_campaign(
+                campaign_id,
+                dry_run=body.dry_run,
+                byok_tier_config=tier_creds,
+                enforce_byok=True,
+                is_admin=user.is_admin,
+                max_active_campaigns=1,
+                max_rss_cap_gb=16.0,
+            )
+        except ConcurrencyLimitError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @application.post("/api/campaigns/{campaign_id}/stop")
-    async def api_stop_campaign(campaign_id: str) -> Dict[str, Any]:
+    async def api_stop_campaign(
+        campaign_id: str,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
         try:
             return await asyncio.to_thread(mgr.stop_campaign, campaign_id)
         except ValueError as exc:
@@ -252,7 +473,9 @@ def create_app(
     async def api_treeshake_campaign(
         campaign_id: str,
         req: Optional[TreeshakeRequest] = None,
+        user: AuthenticatedUser = Depends(require_user),
     ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
         body = req or TreeshakeRequest()
         try:
             return await asyncio.to_thread(
@@ -267,8 +490,16 @@ def create_app(
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    # -----------------------------------------------------------------------
+    # Human-Expert-in-the-Loop Steering Studio Endpoints
+    # -----------------------------------------------------------------------
+
     @application.get("/api/campaigns/{campaign_id}/steering")
-    async def api_get_steering(campaign_id: str) -> Dict[str, Any]:
+    async def api_get_steering(
+        campaign_id: str,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
         try:
             content = mgr.read_steering(campaign_id)
             return {"campaign_id": campaign_id, "content": content}
@@ -281,7 +512,9 @@ def create_app(
     async def api_put_steering(
         campaign_id: str,
         req: SteeringUpdateRequest,
+        user: AuthenticatedUser = Depends(require_user),
     ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
         try:
             return mgr.write_steering(campaign_id, req.content)
         except ValueError as exc:
@@ -289,11 +522,121 @@ def create_app(
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    @application.get("/api/campaigns/{campaign_id}/steering/history")
+    async def api_get_steering_history(
+        campaign_id: str,
+        limit: int = Query(default=50, ge=1, le=200),
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
+        try:
+            return mgr.list_steering_history(campaign_id, limit=limit)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/api/campaigns/{campaign_id}/steering/rollback")
+    async def api_rollback_steering(
+        campaign_id: str,
+        req: SteeringRollbackRequest,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
+        try:
+            return mgr.rollback_steering(campaign_id, req.backup_id)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/api/campaigns/{campaign_id}/steering/directive")
+    async def api_append_directive(
+        campaign_id: str,
+        req: SteeringDirectiveRequest,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
+        try:
+            return mgr.append_steering_directive(
+                campaign_id,
+                req.directive,
+                author=user.email or user.name,
+                label=req.label,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/api/campaigns/{campaign_id}/checkpoint")
+    async def api_set_checkpoint(
+        campaign_id: str,
+        req: CheckpointRequest,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
+        try:
+            return mgr.set_checkpoint(campaign_id, req.pause_after_cycle)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/api/campaigns/{campaign_id}/approve-steering")
+    async def api_approve_steering(
+        campaign_id: str,
+        req: Optional[ApproveSteeringRequest] = None,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
+        body = req or ApproveSteeringRequest()
+        try:
+            camp = mgr.get_campaign(campaign_id)
+            tier = str((camp.get("config") or {}).get("supervisor", {}).get("tier") or "medium")
+            tier_creds = keys.get_tier_credentials(get_user_root(user), tier)
+            return mgr.approve_steering(
+                campaign_id,
+                approved_steering=body.approved_steering,
+                resume=body.resume,
+                pause_after_cycle=body.pause_after_cycle,
+                byok_tier_config=tier_creds,
+                enforce_byok=True,
+                is_admin=user.is_admin,
+            )
+        except ConcurrencyLimitError as exc:
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.get("/api/campaigns/{campaign_id}/library/search")
+    async def api_search_library(
+        campaign_id: str,
+        q: str = Query(default="", max_length=200),
+        limit: int = Query(default=50, ge=1, le=200),
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
+        try:
+            return mgr.search_library_signatures(campaign_id, query=q, limit=limit)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    # -----------------------------------------------------------------------
+    # Logs & SSE Stream
+    # -----------------------------------------------------------------------
+
     @application.get("/api/campaigns/{campaign_id}/logs")
     async def api_get_logs(
         campaign_id: str,
         tail: int = Query(default=200, ge=1, le=5000),
+        user: AuthenticatedUser = Depends(require_user),
     ) -> Dict[str, Any]:
+        mgr = get_user_manager(user)
         try:
             return mgr.read_logs(campaign_id, tail=tail)
         except ValueError as exc:
@@ -306,8 +649,9 @@ def create_app(
         campaign_id: str,
         max_events: int = Query(default=0, ge=0, le=10000),
         poll_interval: float = Query(default=1.0, ge=0.05, le=10.0),
+        user: AuthenticatedUser = Depends(require_user),
     ) -> StreamingResponse:
-        # Validate campaign exists before opening stream
+        mgr = get_user_manager(user)
         try:
             mgr.get_campaign(campaign_id)
         except ValueError as exc:
@@ -340,6 +684,9 @@ def create_app(
                     "cycle": camp["cycle"],
                     "max_cycles": camp["max_cycles"],
                     "phase": camp["phase"],
+                    "pause_after_cycle": camp.get("pause_after_cycle", False),
+                    "awaiting_human_approval": camp.get("awaiting_human_approval", False),
+                    "proposed_steering": camp.get("proposed_steering", ""),
                     "metrics": camp["metrics"],
                     "new_lines": new_lines,
                     "synthesis": logs_data.get("synthesis", ""),
