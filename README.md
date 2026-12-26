@@ -421,6 +421,31 @@ External Lean 4 libraries that are not yet in Mathlib (e.g., `grh-lean`'s `src/L
     --index-json /path/to/domain/shared_packs/my_ext_lib/index.json \
     --module Lib.Analytic.PolyaVinogradov
   ```
+- **Bring-Your-Own External Libraries (Ideas & `.gitignore` Policy):**
+  - `proof_harness` intentionally ships with **zero** preloaded or committed third-party Lean repositories. Keep all cloned external libraries and generated indexes strictly outside Git (e.g., cloned beside this repo and indexed under `.gitignore`d `data/personal/<domain>/shared_packs/`).
+  - **Example `data/personal/<domain>/shared_packs/reference_libs.json`:**
+    ```json
+    {
+      "schema_version": 1,
+      "domain": "physics",
+      "packs_dirs": ["."],
+      "libraries": [
+        {
+          "name": "tauceti_lib",
+          "enabled": true,
+          "index_dir": "tauceti_lib",
+          "description": "Tau Ceti downstream-of-Mathlib Lean 4 library (e.g., TraceInequalitiesAndQuantumEntropy, analysis, algebra)"
+        }
+      ]
+    }
+    ```
+  - **Curated Ideas of Open-Source Lean 4 Libraries You Can Clone & Index Locally:**
+    - **[Tau Ceti (`TauCetiProject/TauCeti`)](https://github.com/TauCetiProject/TauCeti):** Large AI-authored Lean 4 library downstream of Mathlib (trace inequalities, quantum entropy, analysis, algebra, number theory). Clone with `git clone --depth 1` and index its `TauCeti/` source root.
+    - **[Palomar Registry (`palomar-registry.org`)](https://palomar-registry.org/):** Peer-reviewed, comparator-verified Lean 4 research repositories (`Challenge.lean` / `Solution.lean`). Clone individual domain-relevant entries locally or search the live registry via `core_engine/palomar_search.py`.
+    - **[PrimeNumberTheoremAnd (`AlexKontorovich/PrimeNumberTheoremAnd`)](https://github.com/AlexKontorovich/PrimeNumberTheoremAnd):** Explicit Chebyshev, Wiener/Strong PNT, and prime-gap bounds in Lean 4.
+    - **[OpenAI Math (`openai/math`, Apache-2.0)](https://github.com/openai/math):** Number theory and tensor-spectrum Lean 4 formalizations (attribute Apache-2.0 if porting lemmas).
+    - **Domain-specific Lean 4 repos (e.g., `grh-lean`):** Analytic number theory, Pólya–Vinogradov, Siegel–Walfisz, and character sums.
+  - **Reuse hygiene:** When porting a proof from an indexed external library into a campaign's `Main.lean`, prefix declarations cleanly (`c<cycle>_*`), strip any `attribute`/`set_option` commands, and preserve upstream license/attribution notes.
 - **Universal Lean 4 Proof-Engineering & CoALA Heuristics:** `prime_math_procedural` and `numbertheory_procedural_procedural` in `data/memory/` include seeded universal heuristics (Gelfond–Schnirelman size-vs.-divisibility covolume sandwiching, one-sided Landau reductions, weaker-than-textbook helper lemmas with slack, Cancellation & Error Budget Ledgers, log/exponent `scale_inequalities` bundles, Lean 4.35 `grind`, targeted `simp only [...]`, and `<1000`-step chunked `rfl`/`decide` verifications).
 
 ---
@@ -684,11 +709,21 @@ While Proof-Harness's **CoALA Vector Memory** can be trained to specialize in an
 
 ---
 
-## 📚 Academic References
+## 📚 Architectural Inspirations & Academic References
 
+`proof_harness` builds directly on ideas from two landmark autonomous theorem-proving harnesses alongside CoALA and Prime Agent:
+
+- **Google DeepMind's Aletheia** ([*Towards Autonomous Mathematics Research*](https://arxiv.org/abs/2602.10177), Feng et al., 2026): Inspired our decoupled verifier/auditor architecture, generate-verify-revise loop, and inference-time scaling with explicit admission of unsolved frontiers rather than forced bluffing.
+- **Google DeepMind's AlphaProof Nexus** ([arXiv:2605.22763v1](https://arxiv.org/abs/2605.22763)): Inspired five concrete formal-proving upgrades implemented in `proof_harness`:
+  1. **In-Episode `search_replace` Diff Editor (`set_draft` / `search_replace` / `get_draft` / `submit_draft` & `<<<SEARCH ... === ... >>>REPLACE`):** Eliminates full-file regeneration drift and truncation on long Lean 4 files (`core_engine/lean_prover.py`).
+  2. **Global Subgoal Proof Cache ([`core_engine/subgoal_cache.py`](core_engine/subgoal_cache.py)):** SQLite cache indexing verified `0 sorry` lemmas by normalized type-signature SHA-256 hash for `O(1)` 0-token subgoal lookup and transparent `:= by sorry` autofill.
+  3. **Stall-Triggered Diversity Branching ([`core_engine/diversity_brancher.py`](core_engine/diversity_brancher.py)):** When `consecutive_zero_decls >= 3`, generates 3 orthogonal proof-route sketches (dual/representation pivot, averaging/bulk-vs-exceptional relaxation, top-down conditional bridge + witness), scores them for novelty and feasibility, and injects the winner into the next cycle's strategic brief (gated by `ENABLE_DIVERSITY_BRANCHING=1` with graceful offline fallback).
+  4. **`EVOLVE-VALUE` Co-Discovery ([`core_engine/evolve_value.py`](core_engine/evolve_value.py)):** Exposes `evolve_value(...)` in the prover's Python REPL so models can numerically search, tighten, and verify rational/real constants, exponents, noise thresholds, and sieve parameters before snapping them into clean Lean 4 literals.
+  5. **Automated Pre-Cycle-1 Challenge & Test Lemmas Preflight Gate ([`scripts/preflight_challenge.py`](scripts/preflight_challenge.py), hooked into [`scripts/launch_tier.sh`](scripts/launch_tier.sh)):** Compiles `Challenge.lean` against the pinned validator, checks `custom_bundle.json` / `manifest.json` integrity, and runs `TestLemmas.lean` (if present) before spawning autonomous proving loops so misformalizations fail fast.
+
+### Additional References
 - **[Cognitive Architectures for Language Agents (CoALA)](https://arxiv.org/abs/2309.02427)** *(Sumers et al., Princeton University & Google DeepMind, 2023)*: The tripartite cognitive memory taxonomy (Working, Procedural, and Episodic Memory) extended in [`core_engine/memory.py`](core_engine/memory.py).
 - **[Prime Agent: A Self-Improving RLM Harness](https://arxiv.org/abs/2608.23552)** *(Prime Intellect with Princeton and MIT, August 2026, arXiv:2608.23552)*: Persistent Python REPL execution environments and procedural memory consolidation for long-horizon agentic task solving.
-- **[Towards Autonomous Mathematics Research](https://arxiv.org/abs/2602.10177)** *(Tony Feng, Trieu H. Trinh, Demis Hassabis, Thang Luong, et al., Google DeepMind, 2026, arXiv:2602.10177)*: Decoupled natural language verification, agentic harnesses (Aletheia), and inference-time scaling for research-level mathematics.
 - **[TCS-Bench](https://arxiv.org/abs/2608.09538)** *(arXiv:2608.09538)*: The 300-problem research-level Theoretical Computer Science benchmark suite.
 
 ---

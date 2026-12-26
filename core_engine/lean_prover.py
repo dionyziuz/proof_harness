@@ -689,11 +689,13 @@ class LeanProver(MathProver):
         required_theorems: Optional[List[str]] = None,
         lake_dir: Optional[Path] = None,
         max_compiler_repair_attempts: int = 5,
+        escalation_client: Optional[Any] = None,
         **kwargs: Any,
     ) -> None:
         self.required_theorems: List[str] = list(required_theorems or [])
         self.lake_dir: Optional[Path] = lake_dir
         self.max_compiler_repair_attempts: int = max_compiler_repair_attempts
+        self.escalation_client: Optional[Any] = escalation_client
         self.last_problem_audit_result: Optional[Dict[str, Any]] = None
         self.last_lean_validation: Optional[LeanKernelValidationResult] = None
         self.best_lean_validation: Optional[LeanKernelValidationResult] = None
@@ -892,11 +894,33 @@ class LeanProver(MathProver):
                 call_timeout = 240.0
 
             bar = format_lean_progress_bar(current_val.validity_score)
+            error_count = len(current_val.compiler_errors)
+            is_final_attempt = (attempt == self.max_compiler_repair_attempts)
+            use_escalation = (
+                self.escalation_client is not None
+                and is_final_attempt
+                and self.max_compiler_repair_attempts >= 2
+                and 1 <= error_count <= 10
+            )
+            active_client = self.escalation_client if use_escalation else self.client
             self._log_write(
                 f"\n[Lean 4 Compiler Repair Loop — Attempt {attempt}/{self.max_compiler_repair_attempts}]: "
-                f"status={current_val.status}, errors={len(current_val.compiler_errors)}, "
+                f"status={current_val.status}, errors={error_count}, "
                 f"warnings={len(current_val.compiler_warnings)}, validity={bar}\n"
             )
+            if use_escalation:
+                esc_model = getattr(
+                    getattr(self.escalation_client, "config", None), "model", "escalation-model"
+                )
+                self._log_write(
+                    f"[Escalation Repair]: Routing final repair attempt to {esc_model} "
+                    f"({error_count} localized errors)...\n"
+                )
+            elif self.escalation_client is not None and is_final_attempt:
+                self._log_write(
+                    f"[Escalation Repair]: Skipped (error_count={error_count}, "
+                    f"attempts={self.max_compiler_repair_attempts}); using primary prover.\n"
+                )
             numbered_code = "\n".join(
                 f"{idx + 1:4d}: {line}" for idx, line in enumerate(current_code.splitlines())
             )
@@ -906,6 +930,17 @@ class LeanProver(MathProver):
             )
             hints_section = f"--- TARGETED TACTIC REMEDIATION HINTS ---\n{trap_hints}\n\n" if trap_hints else ""
             triage_section = f"{triage_note}\n\n" if triage_note else ""
+            is_long_file = len(current_code.splitlines()) >= 40
+            patch_directive = (
+                "MANDATORY (FILE >= 40 LINES — ZERO FULL-FILE REWRITES): Emit ONLY surgical "
+                "`<<<SEARCH ... === ... >>>REPLACE` blocks targeting the failing lines "
+                "(prevents truncation/SSE timeouts and guarantees zero regressions on already-green lemmas). "
+                "Do NOT regurgitate the full file."
+                if is_long_file
+                else "PREFERRED: Emit surgical `<<<SEARCH ... === ... >>>REPLACE` blocks targeting only the failing lines "
+                "(fastest and guarantees zero regressions on already-green lemmas). "
+                "Alternatively, if rewriting from scratch, output the complete corrected Lean 4 file inside a single ```lean ... ``` block."
+            )
             repair_user = (
                 f"--- TARGET SPECIFICATION ---\n{task_prompt}\n\n"
                 f"--- REQUIRED THEOREMS ---\n{self.required_theorems}\n\n"
@@ -919,12 +954,17 @@ class LeanProver(MathProver):
                 "Repair every compiler error, warning, unsolved goal, or missing theorem above. "
                 "Preserve all already-verified helper lemmas verbatim, and NEVER re-declare any symbol "
                 "that is already in the preloaded library (`has already been declared`). "
-                "PREFERRED: Emit surgical `<<<SEARCH ... === ... >>>REPLACE` blocks targeting only the failing lines "
-                "(fastest and guarantees zero regressions on already-green lemmas). "
-                "Alternatively, if rewriting from scratch, output the complete corrected Lean 4 file inside a single ```lean ... ``` block."
+                f"{patch_directive}"
             )
+            if use_escalation:
+                repair_user += (
+                    "\n\n[ESCALATION REPAIR DIRECTIVE]: You are the senior Lean 4 / Mathlib escalation specialist "
+                    f"resolving the final {error_count} localized error(s). "
+                    "STRONGLY PREFER surgical `<<<SEARCH ... === ... >>>REPLACE` blocks targeting only the failing lines "
+                    "so all already-green lemmas remain untouched."
+                )
             try:
-                resp = self.client.complete(
+                resp = active_client.complete(
                     [
                         {"role": "system", "content": self._get_repair_scribe_system_prompt()},
                         {"role": "user", "content": repair_user},
