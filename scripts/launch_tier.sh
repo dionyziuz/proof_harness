@@ -65,7 +65,8 @@ if [[ "${SKIP_PREFLIGHT:-0}" != "1" ]]; then
 fi
 
 DIVERSITY_FLAG="${ENABLE_DIVERSITY_BRANCHING:-1}"
-CMD="cd $HARNESS_ROOT && PROVER_MAX_RSS_GB=$RSS_GB ENABLE_CARBON_TRANCHE_AUDIT=1 ENABLE_DIVERSITY_BRANCHING=$DIVERSITY_FLAG .venv/bin/python3 data/personal/numbertheory/run_autonomous_loop.py --work-dir $WORK_DIR --task-file $TASK_JSON ${PROVER_ARGS[*]} --cycles $CYCLES --repair-attempts 4 --allow-overtime; exec bash"
+TREESHAKE_FLAG="${ENABLE_AUTO_TREESHAKE:-1}"
+CMD="cd $HARNESS_ROOT && PROVER_MAX_RSS_GB=$RSS_GB ENABLE_CARBON_TRANCHE_AUDIT=1 ENABLE_DIVERSITY_BRANCHING=$DIVERSITY_FLAG ENABLE_AUTO_TREESHAKE=$TREESHAKE_FLAG .venv/bin/python3 data/personal/numbertheory/run_autonomous_loop.py --work-dir $WORK_DIR --task-file $TASK_JSON ${PROVER_ARGS[*]} --cycles $CYCLES --repair-attempts 4 --allow-overtime; exec bash"
 
 if tmux has-session -t "$TMUX_SESSION" 2>/dev/null; then
   echo "ERROR: tmux session '$TMUX_SESSION' already exists. Kill it or send-keys manually." >&2
