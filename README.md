@@ -684,6 +684,39 @@ uv run prime-math bench --start 1 --end 10 --workers 2
 
 ---
 
+## 🖥️ Self-Hostable Web UI, REST + SSE API & Public Number Theory Example
+
+Proof-Harness includes a **zero-build-step dark-slate Web UI** (`web_ui/index.html`) backed by a **FastAPI REST + SSE server** (`web_api/server.py`) and a **config-driven public campaign runner** (`core_engine/campaign_runner.py`). Anyone can self-host the full autonomous Lean 4 proving workflow — including pre-Cycle-1 preflight, subgoal cache, `EVOLVE-VALUE`, stall-triggered diversity branching, strategic synthesis, end-of-tranche deep audit, live `STEERING_GUIDANCE.md` editing, and on-demand library tree-shaking — without `npm` or hardcoded credentials.
+
+### Quick Start
+```bash
+# 1. Start the Web UI + FastAPI server (defaults to 127.0.0.1:8055)
+./scripts/start_web.sh
+
+# Optional: bind to a custom host/port or campaign storage directory
+HOST=0.0.0.0 PORT=8055 PROOF_HARNESS_CAMPAIGNS_DIR=./data/web/campaigns ./scripts/start_web.sh
+```
+Open **`http://127.0.0.1:8055/`** in your browser and click **"Load Number Theory Example"** to clone [`examples/number_theory_demo/`](examples/number_theory_demo/) (Korselt's Criterion & Carmichael Numbers: `target_korselt_implies_carmichael`, `target_carmichael_561`, and `target_carmichael_odd` with 0-sorry `TestLemmas.lean` preflight checks) into a runnable workspace.
+
+### Public REST + SSE Endpoints (`web_api/server.py`)
+| Method & Path | Purpose |
+| :--- | :--- |
+| `GET /` | Serves the zero-build-step Web UI (`web_ui/index.html`) |
+| `GET /api/health` | Live host RAM telemetry, Lean 4 validator status, active/total campaign counts |
+| `GET /api/campaigns` | Lists campaigns with cycle progress, verified decls, closed targets, and library line counts |
+| `POST /api/campaigns` | Creates a new campaign from `Challenge.lean`, optional `TestLemmas.lean`, `STEERING_GUIDANCE.md`, and endpoint/supervisor config |
+| `POST /api/campaigns/from-example` | 1-click clone of [`examples/number_theory_demo/`](examples/number_theory_demo/) |
+| `POST /api/campaigns/{id}/preflight` | Runs [`scripts/preflight_challenge.py`](scripts/preflight_challenge.py) against the pinned Lean 4 validator |
+| `POST /api/campaigns/{id}/start` & `.../stop` | Starts (full or `dry_run: true`) or stops the managed campaign subprocess |
+| `POST /api/campaigns/{id}/treeshake` | Triggers fail-safe [`core_engine/tree_shaker.py`](core_engine/tree_shaker.py) on `Verified_Library.lean` |
+| `GET` / `PUT /api/campaigns/{id}/steering` | Reads or updates `STEERING_GUIDANCE.md` live |
+| `GET /api/campaigns/{id}/logs` & `.../stream` | Tails execution logs + `STRATEGIC_SYNTHESIS.md` or streams live updates over SSE |
+
+### Configurable Endpoints & Supervisor Policy (`core_engine/campaign_runner.py`)
+Campaigns are configured via `campaign.json` (or `.yaml`) with environment-variable API key references (`PROVER_API_KEY`, `SYNTHESIZER_API_KEY`, `AUDITOR_API_KEY` — zero secrets stored on disk) and supervisor toggles (`tier`, `cycles`, `repair_attempts`, `max_rss_gb`, `stall_threshold`, `enable_preflight`, `enable_subgoal_cache`, `enable_diversity_branching`, `enable_evolve_value`, `enable_auto_treeshake`, `enable_tranche_audit`).
+
+---
+
 ## 🔌 Model Context Protocol (MCP) Server Mode
 
 `prime-math` runs natively as an MCP server over `stdio` for MCP-compatible AI clients and coding assistants:
