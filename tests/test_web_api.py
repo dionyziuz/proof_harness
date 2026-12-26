@@ -20,6 +20,7 @@ from core_engine.campaign_runner import (
 )
 from web_api.auth import AuthManager, user_dir_id_for_sub
 from web_api.byok import UserKeyStore
+from web_api.db import ProofHarnessDB
 from web_api.server import create_app
 
 
@@ -27,9 +28,10 @@ from web_api.server import create_app
 def isolated_client(tmp_path: Path):
     """Local dev bypass (`disable_auth=True`) client for campaign lifecycle tests."""
     mgr = CampaignManager(campaigns_root=tmp_path / "campaigns")
+    db = ProofHarnessDB(db_path=tmp_path / "proof_harness.db")
     auth = AuthManager(disable_auth=True, session_secret="test-session-secret")
-    key_store = UserKeyStore(key_secret="test-key-secret")
-    app = create_app(manager=mgr, auth_manager=auth, key_store=key_store)
+    key_store = UserKeyStore(db=db, key_secret="test-key-secret")
+    app = create_app(manager=mgr, auth_manager=auth, key_store=key_store, db=db)
     client = TestClient(app)
     dev_root = mgr.campaigns_root / "users" / user_dir_id_for_sub("local-dev-user")
     yield client, mgr, dev_root
@@ -38,7 +40,7 @@ def isolated_client(tmp_path: Path):
 
 @pytest.fixture()
 def auth_app_factory(tmp_path: Path):
-    """Factory producing an auth-enforced app with injectable Google token verifier."""
+    """Factory producing an auth-enforced app with injectable Google token verifier + SQLite DB."""
     valid_tokens: Dict[str, Dict[str, Any]] = {
         "valid-token-alice": {
             "sub": "google-sub-alice-111",
@@ -61,15 +63,16 @@ def auth_app_factory(tmp_path: Path):
         return dict(valid_tokens[credential])
 
     mgr = CampaignManager(campaigns_root=tmp_path / "auth_campaigns")
+    db = ProofHarnessDB(db_path=tmp_path / "auth_proof_harness.db")
     auth = AuthManager(
         google_client_id="test-google-client-id.apps.googleusercontent.com",
         disable_auth=False,
         session_secret="super-secret-hmac-key-for-tests",
         token_verifier=fake_verifier,
     )
-    key_store = UserKeyStore(key_secret="server-encryption-secret-for-tests")
-    app = create_app(manager=mgr, auth_manager=auth, key_store=key_store)
-    yield app, mgr, key_store
+    key_store = UserKeyStore(db=db, key_secret="server-encryption-secret-for-tests")
+    app = create_app(manager=mgr, auth_manager=auth, key_store=key_store, db=db)
+    yield app, mgr, key_store, db
     app.state.stop_all_managed()
 
 
@@ -130,7 +133,9 @@ def test_ui_and_health_endpoints(isolated_client) -> None:
 
 
 def test_google_auth_and_cross_user_isolation(auth_app_factory) -> None:
-    app, mgr, _ = auth_app_factory
+    app, mgr, _, db = auth_app_factory
+    assert db.journal_mode() == "wal"
+    assert stat.S_IMODE(os.stat(db.db_path).st_mode) == 0o600
     client_anon = TestClient(app)
 
     # 1. Auth config advertises Google Client ID & auth_required=True
@@ -167,7 +172,7 @@ def test_google_auth_and_cross_user_isolation(auth_app_factory) -> None:
     assert me_alice.json()["authenticated"] is True
     assert me_alice.json()["user"]["sub"] == "google-sub-alice-111"
 
-    # Alice creates a campaign -> stored strictly under users/<sha256(sub)[:16]>/
+    # Alice creates a campaign -> stored strictly under users/<sha256(sub)[:16]>/ and recorded in SQLite
     r_create = client_alice.post(
         "/api/campaigns",
         json={
@@ -180,6 +185,16 @@ def test_google_auth_and_cross_user_isolation(auth_app_factory) -> None:
     assert r_create.status_code == 201
     alice_dir = mgr.campaigns_root / "users" / user_dir_id_for_sub("google-sub-alice-111") / "alice_thm"
     assert alice_dir.is_dir()
+
+    # Verify SQLite `users` and `campaigns` tables persisted Alice's account & ownership
+    alice_row = db.get_user("google-sub-alice-111")
+    assert alice_row is not None
+    assert alice_row["email"] == "alice@example.com"
+    assert alice_row["last_login_at"]
+    camp_row = db.get_campaign("google-sub-alice-111", "alice_thm")
+    assert camp_row is not None
+    assert camp_row["name"] == "Alice Secret Theorem"
+    assert db.get_campaign("google-sub-bob-222", "alice_thm") is None
 
     # 5. Bob signs in -> sees 0 campaigns, gets 404 on Alice's campaign!
     client_bob = TestClient(app)
@@ -199,7 +214,7 @@ def test_byok_masking_encryption_permissions_and_enforcement(
     auth_app_factory,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    app, mgr, _ = auth_app_factory
+    app, mgr, _, db = auth_app_factory
     # Simulate host having personal keys in environment — user campaigns MUST NEVER use them!
     monkeypatch.setenv("OPENAI_API_KEY", "sk-host-personal-secret-do-not-use")
     monkeypatch.setenv("PROVER_API_KEY", "sk-host-prover-secret-do-not-use")
@@ -257,16 +272,15 @@ def test_byok_masking_encryption_permissions_and_enforcement(
     assert put_body["tiers"]["high"]["prover"]["key_hint"] == "sk-...9876"
     assert put_body["tiers"]["high"]["prover"]["model"] == "custom-prover-v1"
 
-    # Verify file permissions are 0600 and encrypted at rest (raw secret not on disk!)
-    alice_keys_file = (
-        mgr.campaigns_root / "users" / user_dir_id_for_sub("google-sub-alice-111") / "byok_keys.json"
-    )
-    assert alice_keys_file.is_file()
-    mode = stat.S_IMODE(os.stat(alice_keys_file).st_mode)
-    assert mode == 0o600
-    on_disk = alice_keys_file.read_text(encoding="utf-8")
-    assert raw_secret not in on_disk
-    assert "enc:v1:" in on_disk
+    # Verify SQLite `user_tier_keys` stores encrypted key (never plaintext!) and DB file is 0600
+    assert stat.S_IMODE(os.stat(db.db_path).st_mode) == 0o600
+    rows = db.list_user_tier_keys("google-sub-alice-111")
+    high_prover = [r for r in rows if r["tier"] == "high" and r["role"] == "prover"]
+    assert len(high_prover) == 1
+    assert raw_secret not in high_prover[0]["encrypted_api_key"]
+    assert high_prover[0]["encrypted_api_key"].startswith("enc:v1:")
+    assert high_prover[0]["key_hint"] == "sk-...9876"
+    assert raw_secret.encode("utf-8") not in db.db_path.read_bytes()
 
     # Updating only model preserves saved api_key
     r_put2 = client_alice.put(

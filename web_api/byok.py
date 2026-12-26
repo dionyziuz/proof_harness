@@ -1,4 +1,4 @@
-"""Per-user BYOK (Bring Your Own Key) tier preset storage with 0600 permissions & optional encryption."""
+"""Per-user BYOK (Bring Your Own Key) tier preset storage backed by SQLite + optional encryption."""
 
 from __future__ import annotations
 
@@ -6,11 +6,11 @@ import base64
 import copy
 import hashlib
 import hmac
-import json
 import os
-from pathlib import Path
 import secrets
 from typing import Any, Dict, Optional
+
+from web_api.db import ProofHarnessDB
 
 TIERS = ("low", "medium", "high")
 ROLES = ("prover", "synthesizer", "auditor")
@@ -141,60 +141,44 @@ def _decrypt_secret(stored: str, key_secret: str) -> str:
 
 
 class UserKeyStore:
-    """Stores per-user BYOK tier configs (`low`/`medium`/`high`) with `0600` permissions."""
+    """Stores per-user BYOK tier configs (`low`/`medium`/`high`) in SQLite (`user_tier_keys`)."""
 
-    def __init__(self, key_secret: Optional[str] = None) -> None:
+    def __init__(
+        self,
+        db: Optional[ProofHarnessDB] = None,
+        key_secret: Optional[str] = None,
+    ) -> None:
+        self.db = db or ProofHarnessDB()
         self.key_secret = (
             key_secret
             if key_secret is not None
             else os.environ.get("PROOF_HARNESS_KEY_SECRET", "").strip()
         )
 
-    def _keys_path(self, user_root: Path) -> Path:
-        return user_root / "byok_keys.json"
-
-    def load_decrypted(self, user_root: Path) -> Dict[str, Dict[str, Dict[str, str]]]:
+    def load_decrypted(self, user_sub: str) -> Dict[str, Dict[str, Dict[str, str]]]:
         """Loads decrypted tier configs for internal use only (NEVER return directly over HTTP)."""
         result = copy.deepcopy(DEFAULT_TIER_PRESETS)
-        path = self._keys_path(user_root)
-        if not path.is_file():
-            return result
-        try:
-            raw = json.loads(path.read_text(encoding="utf-8"))
-        except Exception:
-            return result
-        if not isinstance(raw, dict):
-            return result
-        tiers_raw = raw.get("tiers", raw)
-        if not isinstance(tiers_raw, dict):
-            return result
-
-        for tier in TIERS:
-            t_in = tiers_raw.get(tier)
-            if not isinstance(t_in, dict):
+        rows = self.db.list_user_tier_keys(user_sub)
+        for row in rows:
+            tier = str(row.get("tier") or "")
+            role = str(row.get("role") or "")
+            if tier not in TIERS or role not in ROLES:
                 continue
-            for role in ROLES:
-                r_in = t_in.get(role)
-                if not isinstance(r_in, dict):
-                    continue
-                if "base_url" in r_in and r_in["base_url"] is not None:
-                    result[tier][role]["base_url"] = str(r_in["base_url"]).strip()
-                if "model" in r_in and r_in["model"] is not None:
-                    result[tier][role]["model"] = str(r_in["model"]).strip()
-                if "api_key" in r_in and r_in["api_key"] is not None:
-                    result[tier][role]["api_key"] = _decrypt_secret(
-                        str(r_in["api_key"]),
-                        self.key_secret,
-                    )
+            if row.get("base_url") is not None:
+                result[tier][role]["base_url"] = str(row["base_url"]).strip()
+            if row.get("model") is not None:
+                result[tier][role]["model"] = str(row["model"]).strip()
+            enc_val = str(row.get("encrypted_api_key") or "")
+            result[tier][role]["api_key"] = _decrypt_secret(enc_val, self.key_secret) if enc_val else ""
         return result
 
     def save_updates(
         self,
-        user_root: Path,
+        user_sub: str,
         updates: Dict[str, Any],
     ) -> Dict[str, Any]:
-        """Merges partial/full tier updates, writes with `0600` perms, and returns masked view."""
-        current = self.load_decrypted(user_root)
+        """Merges partial/full tier updates into SQLite `user_tier_keys` and returns masked view."""
+        current = self.load_decrypted(user_sub)
         tiers_in = updates.get("tiers", updates) if isinstance(updates, dict) else {}
         if not isinstance(tiers_in, dict):
             raise ValueError("Invalid BYOK payload: expected mapping of tiers.")
@@ -218,37 +202,25 @@ class UserKeyStore:
                     if new_key:
                         current[tier][role]["api_key"] = new_key
 
-        # Encrypt keys at rest if PROOF_HARNESS_KEY_SECRET is set
-        to_persist: Dict[str, Any] = {"version": 1, "encrypted": bool(self.key_secret), "tiers": {}}
-        for tier in TIERS:
-            to_persist["tiers"][tier] = {}
-            for role in ROLES:
                 entry = current[tier][role]
-                to_persist["tiers"][tier][role] = {
-                    "base_url": entry["base_url"],
-                    "model": entry["model"],
-                    "api_key": _encrypt_secret(entry["api_key"], self.key_secret)
-                    if entry["api_key"]
-                    else "",
-                }
+                raw_key = entry["api_key"]
+                enc_key = _encrypt_secret(raw_key, self.key_secret) if raw_key else ""
+                hint = mask_api_key(raw_key)
+                self.db.upsert_user_tier_key(
+                    user_sub=user_sub,
+                    tier=tier,
+                    role=role,
+                    base_url=entry["base_url"],
+                    model=entry["model"],
+                    encrypted_api_key=enc_key,
+                    key_hint=hint,
+                )
 
-        user_root.mkdir(parents=True, exist_ok=True)
-        path = self._keys_path(user_root)
-        fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(json.dumps(to_persist, indent=2) + "\n")
-        finally:
-            try:
-                os.chmod(path, 0o600)
-            except OSError:
-                pass
+        return self.get_masked(user_sub)
 
-        return self.get_masked(user_root)
-
-    def get_masked(self, user_root: Path) -> Dict[str, Any]:
+    def get_masked(self, user_sub: str) -> Dict[str, Any]:
         """Returns masked BYOK config (NEVER exposes raw API keys)."""
-        dec = self.load_decrypted(user_root)
+        dec = self.load_decrypted(user_sub)
         masked_tiers: Dict[str, Dict[str, Dict[str, Any]]] = {}
         for tier in TIERS:
             masked_tiers[tier] = {}
@@ -266,7 +238,7 @@ class UserKeyStore:
             "tiers": masked_tiers,
         }
 
-    def get_tier_credentials(self, user_root: Path, tier: str) -> Dict[str, Dict[str, str]]:
+    def get_tier_credentials(self, user_sub: str, tier: str) -> Dict[str, Dict[str, str]]:
         """Returns decrypted credentials for a single tier (`low`/`medium`/`high`)."""
         t = tier if tier in TIERS else "medium"
-        return self.load_decrypted(user_root)[t]
+        return self.load_decrypted(user_sub)[t]

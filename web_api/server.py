@@ -30,6 +30,7 @@ if str(PROJECT_ROOT) not in sys.path:
 from core_engine.campaign_runner import CampaignManager, ConcurrencyLimitError
 from web_api.auth import AuthManager, AuthenticatedUser
 from web_api.byok import UserKeyStore
+from web_api.db import DEFAULT_DB_PATH, ProofHarnessDB
 
 WEB_UI_INDEX = PROJECT_ROOT / "web_ui" / "index.html"
 
@@ -160,11 +161,18 @@ def create_app(
     ui_index_path: Optional[Path] = None,
     auth_manager: Optional[AuthManager] = None,
     key_store: Optional[UserKeyStore] = None,
+    db: Optional[ProofHarnessDB] = None,
 ) -> FastAPI:
-    """Builds the FastAPI application wired to per-user isolated `CampaignManager` instances."""
+    """Builds the FastAPI application wired to SQLite + per-user isolated `CampaignManager` instances."""
     base_mgr = manager or CampaignManager()
     auth = auth_manager or AuthManager()
-    keys = key_store or UserKeyStore()
+    if db is not None:
+        db_store = db
+    elif manager is not None and not os.environ.get("PROOF_HARNESS_DB_PATH"):
+        db_store = ProofHarnessDB(db_path=base_mgr.campaigns_root / "proof_harness.db")
+    else:
+        db_store = ProofHarnessDB(db_path=DEFAULT_DB_PATH)
+    keys = key_store or UserKeyStore(db=db_store)
     index_path = Path(ui_index_path or WEB_UI_INDEX)
 
     user_managers: Dict[str, CampaignManager] = {}
@@ -187,6 +195,17 @@ def create_app(
                 user_managers[user.user_dir_id] = mgr
             return mgr
 
+    def sync_campaign_record(user: AuthenticatedUser, camp: Dict[str, Any]) -> None:
+        tier = str((camp.get("config") or {}).get("supervisor", {}).get("tier") or "medium")
+        db_store.upsert_campaign(
+            user_sub=user.sub,
+            campaign_id=str(camp["campaign_id"]),
+            name=str(camp.get("name") or camp["campaign_id"]),
+            tier=tier,
+            status=str(camp.get("status") or "idle"),
+            work_dir=str(camp.get("work_dir") or ""),
+        )
+
     def stop_all_managed() -> None:
         with user_managers_lock:
             mgrs = list(user_managers.values())
@@ -199,7 +218,16 @@ def create_app(
                         pass
 
     def require_user(request: Request) -> AuthenticatedUser:
-        return auth.require_user(request)
+        user = auth.require_user(request)
+        if db_store.get_user(user.sub) is None:
+            db_store.upsert_user(
+                sub=user.sub,
+                email=user.email,
+                name=user.name,
+                picture=user.picture,
+                is_admin=user.is_admin,
+            )
+        return user
 
     application = FastAPI(
         title="Proof-Harness Autonomous Proving API",
@@ -208,6 +236,7 @@ def create_app(
     )
     application.state.manager = base_mgr
     application.state.auth = auth
+    application.state.db = db_store
     application.state.key_store = keys
     application.state.get_user_manager = get_user_manager
     application.state.stop_all_managed = stop_all_managed
@@ -243,6 +272,13 @@ def create_app(
             user = await asyncio.to_thread(auth.authenticate_google_credential, req.credential)
         except ValueError as exc:
             raise HTTPException(status_code=401, detail=str(exc)) from exc
+        db_store.upsert_user(
+            sub=user.sub,
+            email=user.email,
+            name=user.name,
+            picture=user.picture,
+            is_admin=user.is_admin,
+        )
         auth.set_session_cookie(response, user)
         return {
             "authenticated": True,
@@ -299,7 +335,7 @@ def create_app(
 
     @application.get("/api/keys")
     async def api_get_keys(user: AuthenticatedUser = Depends(require_user)) -> Dict[str, Any]:
-        return keys.get_masked(get_user_root(user))
+        return keys.get_masked(user.sub)
 
     @application.put("/api/keys")
     async def api_put_keys(
@@ -315,7 +351,7 @@ def create_app(
             if tier_obj is not None:
                 payload[tier_name] = tier_obj.model_dump(exclude_none=True)
         try:
-            return keys.save_updates(get_user_root(user), payload)
+            return keys.save_updates(user.sub, payload)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -336,7 +372,9 @@ def create_app(
     ) -> Dict[str, Any]:
         mgr = get_user_manager(user)
         try:
-            return mgr.get_campaign(campaign_id)
+            camp = mgr.get_campaign(campaign_id)
+            sync_campaign_record(user, camp)
+            return camp
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
@@ -364,7 +402,7 @@ def create_app(
             overrides["supervisor"] = sup_dict
 
         try:
-            return mgr.create_campaign(
+            camp = mgr.create_campaign(
                 name=req.name,
                 campaign_id=req.campaign_id,
                 description=req.description,
@@ -373,6 +411,8 @@ def create_app(
                 steering_guidance=req.steering_guidance,
                 config_overrides=overrides,
             )
+            sync_campaign_record(user, camp)
+            return camp
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -398,11 +438,13 @@ def create_app(
             overrides["supervisor"] = sup_dict
 
         try:
-            return mgr.create_from_example(
+            camp = mgr.create_from_example(
                 example_name=body.example_name,
                 campaign_id=body.campaign_id,
                 config_overrides=overrides or None,
             )
+            sync_campaign_record(user, camp)
+            return camp
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
@@ -439,8 +481,8 @@ def create_app(
         try:
             camp = mgr.get_campaign(campaign_id)
             tier = str((camp.get("config") or {}).get("supervisor", {}).get("tier") or "medium")
-            tier_creds = keys.get_tier_credentials(get_user_root(user), tier)
-            return mgr.start_campaign(
+            tier_creds = keys.get_tier_credentials(user.sub, tier)
+            res = mgr.start_campaign(
                 campaign_id,
                 dry_run=body.dry_run,
                 byok_tier_config=tier_creds,
@@ -449,6 +491,9 @@ def create_app(
                 max_active_campaigns=1,
                 max_rss_cap_gb=16.0,
             )
+            if isinstance(res.get("campaign"), dict):
+                sync_campaign_record(user, res["campaign"])
+            return res
         except ConcurrencyLimitError as exc:
             raise HTTPException(status_code=429, detail=str(exc)) from exc
         except ValueError as exc:
@@ -463,7 +508,10 @@ def create_app(
     ) -> Dict[str, Any]:
         mgr = get_user_manager(user)
         try:
-            return await asyncio.to_thread(mgr.stop_campaign, campaign_id)
+            res = await asyncio.to_thread(mgr.stop_campaign, campaign_id)
+            if isinstance(res.get("campaign"), dict):
+                sync_campaign_record(user, res["campaign"])
+            return res
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
@@ -594,8 +642,8 @@ def create_app(
         try:
             camp = mgr.get_campaign(campaign_id)
             tier = str((camp.get("config") or {}).get("supervisor", {}).get("tier") or "medium")
-            tier_creds = keys.get_tier_credentials(get_user_root(user), tier)
-            return mgr.approve_steering(
+            tier_creds = keys.get_tier_credentials(user.sub, tier)
+            res = mgr.approve_steering(
                 campaign_id,
                 approved_steering=body.approved_steering,
                 resume=body.resume,
@@ -604,6 +652,9 @@ def create_app(
                 enforce_byok=True,
                 is_admin=user.is_admin,
             )
+            if isinstance(res.get("campaign"), dict):
+                sync_campaign_record(user, res["campaign"])
+            return res
         except ConcurrencyLimitError as exc:
             raise HTTPException(status_code=429, detail=str(exc)) from exc
         except ValueError as exc:

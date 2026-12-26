@@ -54,7 +54,8 @@ Open `http://127.0.0.1:8055` to sign in with Google, configure per-user **BYOK (
 | `HOST` / `PORT` | `127.0.0.1` / `8055` | Web server bind address and port. |
 | `GOOGLE_CLIENT_ID` | *(empty)* | Google Identity Services (`gsi/client`) OAuth Client ID for `/api/auth/google`. |
 | `PROOF_HARNESS_SESSION_SECRET` | *(ephemeral)* | HMAC-SHA256 secret signing `HttpOnly` `SameSite=Lax` session cookies. |
-| `PROOF_HARNESS_KEY_SECRET` | *(empty)* | Optional server key encrypting per-user `0600` BYOK API keys at rest. |
+| `PROOF_HARNESS_KEY_SECRET` | *(empty)* | Optional server key encrypting per-user BYOK API keys at rest in SQLite. |
+| `PROOF_HARNESS_DB_PATH` | `data/web_workspaces/proof_harness.db` | SQLite WAL database path for `users`, `user_tier_keys`, and `campaigns` ownership. |
 | `PROOF_HARNESS_ADMIN_EMAILS` | *(empty)* | Optional comma-separated admin emails (exempt from 1-active-campaign guardrail). |
 | `DISABLE_AUTH` | `0` | Set to `1` for local dev/test bypass with a mock local developer account. |
 

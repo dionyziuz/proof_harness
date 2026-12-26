@@ -7,6 +7,7 @@
 #   GOOGLE_CLIENT_ID             Google Identity Services OAuth Client ID
 #   PROOF_HARNESS_SESSION_SECRET HMAC-SHA256 secret for HttpOnly session cookies (ephemeral if unset)
 #   PROOF_HARNESS_KEY_SECRET     Optional server secret to encrypt stored per-user BYOK API keys at rest
+#   PROOF_HARNESS_DB_PATH        SQLite WAL database path (default: data/web_workspaces/proof_harness.db)
 #   PROOF_HARNESS_ADMIN_EMAILS   Optional comma-separated admin emails (bypass 1-active-campaign limit)
 #   DISABLE_AUTH                 Set to 1 for local dev/test bypass with a mock dev user
 #
