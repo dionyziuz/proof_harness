@@ -30,7 +30,15 @@ def test_search_math():
     assert "url" in results[0]
 
 
-def test_read_paper():
+def test_read_paper(monkeypatch):
+    from unittest.mock import MagicMock
+    import httpx
+
+    fake_resp = MagicMock()
+    fake_resp.text = "Title: Diophantine Approximation and Rational Points\nURL: https://arxiv.org/abs/1511.06862\n" + ("x" * 600)
+    fake_resp.raise_for_status = MagicMock()
+    monkeypatch.setattr(httpx.Client, "get", lambda self, *args, **kwargs: fake_resp)
+
     text = read_paper("1511.06862", max_chars=500)
     assert isinstance(text, str)
     assert len(text) > 50

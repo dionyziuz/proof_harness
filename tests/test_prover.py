@@ -195,8 +195,8 @@ def test_golden_balance_pivot_logic():
 
 
 def test_synchronized_overtime_clock_extension():
-    from core_engine.tcs_config import TCSConfig
-    cfg = TCSConfig()
+    from core_engine.prover_config import ProverConfig
+    cfg = ProverConfig()
     assert cfg.enable_overtime is True
     assert cfg.overtime_iterations == 4
     assert cfg.overtime_seconds_per_iter == 450.0
@@ -715,32 +715,6 @@ def test_external_print_does_not_leak_into_kernel_stdout():
 
     assert "KERNEL_FACT: 2+2=4" in res.stdout
     assert "ORCHESTRATOR_BACKGROUND_LOG" not in res.stdout, "External print leaked into REPL stdout!"
-
-
-def test_judge_borderline_replicates_median():
-    """Borderline scores [0.35, 0.65] trigger 3 replicates and compute median score."""
-    from core_engine.judging.tcs_judge import judge_tcs_proof
-
-    mock_client = MagicMock()
-    r1 = MagicMock(content='{"validity": 0.45, "rigor": 0.5, "completeness": 0.4, "issues": "minor gap"}')
-    r2 = MagicMock(content='{"validity": 0.55, "rigor": 0.6, "completeness": 0.5, "issues": "sound"}')
-    r3 = MagicMock(content='{"validity": 0.45, "rigor": 0.5, "completeness": 0.4, "issues": "minor gap"}')
-    mock_client.complete.side_effect = [r1, r2, r3]
-
-    res = judge_tcs_proof(
-        candidate=r"\begin{proof} candidate proof \end{proof}",
-        problem_prompt="Target statement context...",
-        gt_solution="Ground truth proof...",
-        client=mock_client,
-        config="tcs",
-        threshold=0.50,
-        borderline_replicates=True,
-    )
-
-    assert res["b"]["validity"] == 0.45
-    assert len(res["b"]["replicate_validities"]) == 3
-    assert res["b"]["replicate_validities"] == [0.45, 0.55, 0.45]
-    assert mock_client.complete.call_count == 3
 
 
 def test_substantive_partial_proof_protected_from_hard_pivot():
@@ -1668,7 +1642,7 @@ def test_configurable_env_file_and_turns_defaulting_to_standard(tmp_path, monkey
         load_config,
         resolve_dotenv_path,
     )
-    from core_engine.tcs_config import load_tcs_config
+    from core_engine.prover_config import load_prover_config
 
     monkeypatch.delenv("PROOF_HARNESS_ENV_FILE", raising=False)
     monkeypatch.delenv("PRIME_MATH_ENV_FILE", raising=False)
@@ -1679,7 +1653,7 @@ def test_configurable_env_file_and_turns_defaulting_to_standard(tmp_path, monkey
 
     # 1. Default resolves strictly to project-root .env and 8 turns
     assert resolve_dotenv_path() == DEFAULT_DOTENV_PATH
-    default_tcs_cfg = load_tcs_config(reload=True)
+    default_tcs_cfg = load_prover_config(reload=True)
     assert default_tcs_cfg.prover_max_iterations == 8
     assert default_tcs_cfg.stagnation_pivot_turns == 6
 
@@ -1704,7 +1678,7 @@ def test_configurable_env_file_and_turns_defaulting_to_standard(tmp_path, monkey
     assert pm_cfg.base_url == "https://physics-endpoint.example/v1"
     assert pm_cfg.model == "physics-prover-v1"
 
-    phys_tcs_cfg = load_tcs_config(env_path=custom_env, reload=True)
+    phys_tcs_cfg = load_prover_config(env_path=custom_env, reload=True)
     assert phys_tcs_cfg.prover_max_iterations == 100
     assert phys_tcs_cfg.stagnation_pivot_turns == 5
 
@@ -1712,7 +1686,7 @@ def test_configurable_env_file_and_turns_defaulting_to_standard(tmp_path, monkey
     monkeypatch.delenv("PROOF_HARNESS_ENV_FILE", raising=False)
     monkeypatch.delenv("PROVER_MAX_TURNS", raising=False)
     monkeypatch.delenv("PROVER_STAGNATION_PIVOT_TURNS", raising=False)
-    load_tcs_config(reload=True)
+    load_prover_config(reload=True)
 
 
 def test_long_horizon_deep_stagnation_multi_pivot_and_archive_restore():

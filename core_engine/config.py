@@ -93,7 +93,6 @@ def configure_env_file(
     if reload_tcs:
         for mod_name, fn_name in (
             ("core_engine.prover_config", "load_prover_config"),
-            ("core_engine.tcs_config", "load_tcs_config"),
         ):
             if mod_name in sys.modules:
                 try:

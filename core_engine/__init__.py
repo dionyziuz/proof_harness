@@ -1,53 +1,33 @@
-"""Prime Math: Agentic mathematical reasoning and persistent Python execution harness.
+"""Proof-Harness: Autonomous Lean 4 Formal Theorem Proving Harness.
 
-Built around a persistent Python execution kernel with symbolic solvers (SymPy, Z3,
-mpmath) and a closed-loop CoALA decision cycle powered by OpenAI-compatible thinking models.
+Dedicated 100% to machine-verified Lean 4 + Mathlib formal proofs with deterministic
+`#print axioms` kernel auditing, autonomous campaign orchestration, subgoal caching,
+diversity branching, evolutionary value discovery, and periodic tree-shaking.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
-from .kernel import PersistentMathKernel, ExecutionResult
-from .solver import MathSolver, SolveResult
-from .prover import MathProver
-from .prover_types import (
-    ProofResult,
-    ProverSolveResult,
-    TCSSolveResult,
-    CandidatePool,
-    CandidateRecord,
-    AuditResult,
-    ProverThresholds,
-)
-from .prover_kernel import ProverCompliantKernel, SandboxedMathKernel, TCSCompliantKernel, AuditorKernel
-from .prover_config import (
-    ProverConfig,
-    load_prover_config,
-    TCSConfig,
-    load_tcs_config,
-)
-from .falsifier import MathFalsifier, FalsificationResult
-
-from .discoverer import MathDiscoverer, DiscoveryResult
-from .config import PrimeMathConfig, load_config
+from .config import PrimeMathConfig, configure_env_file, load_config
+from .kernel import ExecutionResult, PersistentMathKernel
 from .llm_client import TunnelThinkingClient
 from .memory import CoALAMemoryManager, TurboVecUnavailableError
-from .remediation import (
-    RemediationEngine,
-    RemediationTier,
-    Tier2Rubric,
-    ProblemDiagnostic,
-    RemediationReport,
+from .prover import MathProver
+from .prover_config import ProverConfig, load_prover_config
+from .prover_kernel import (
+    AuditorKernel,
+    ProverCompliantKernel,
+    SandboxedMathKernel,
+    TCSCompliantKernel,
 )
-from .prompts import (
-    MATH_SYSTEM_PROMPT,
-    MATH_PROVER_SYSTEM_PROMPT,
-    MATH_FALSIFIER_SYSTEM_PROMPT,
-    MATH_DISCOVERER_SYSTEM_PROMPT,
-    SHARED_MATH_ENVIRONMENT,
-    SHARED_COGNITIVE_DISCIPLINE,
+from .prover_types import (
+    AuditResult,
+    CandidatePool,
+    CandidateRecord,
+    ProofResult,
+    ProverSolveResult,
+    ProverThresholds,
 )
-
-from .lean_runner import run_lean, LeanRunResult, find_lean_binary, get_lean_version
+from .lean_runner import LeanRunResult, find_lean_binary, get_lean_version, run_lean
 from .lean_prover import (
     ALLOWED_CORE_AXIOMS,
     LeanCompliantKernel,
@@ -84,20 +64,39 @@ from .lean_harness_guards import (
     write_library_index_markdown,
 )
 from .judging import (
-    judge_lean_proof,
     LeanJudgeRecord,
-    judge_tcs_proof,
+    extract_lean_code,
+    judge_lean_proof,
     judge_proof,
-    build_a_prompt,
-    build_b_prompt,
 )
 
 __all__ = [
+    "__version__",
+    "PrimeMathConfig",
+    "configure_env_file",
+    "load_config",
     "PersistentMathKernel",
     "ExecutionResult",
-    "MathSolver",
-    "SolveResult",
+    "TunnelThinkingClient",
+    "CoALAMemoryManager",
+    "TurboVecUnavailableError",
     "MathProver",
+    "ProverConfig",
+    "load_prover_config",
+    "ProverCompliantKernel",
+    "SandboxedMathKernel",
+    "TCSCompliantKernel",
+    "AuditorKernel",
+    "ProofResult",
+    "ProverSolveResult",
+    "CandidatePool",
+    "CandidateRecord",
+    "AuditResult",
+    "ProverThresholds",
+    "run_lean",
+    "LeanRunResult",
+    "find_lean_binary",
+    "get_lean_version",
     "LeanProver",
     "LeanKernel",
     "LeanCompliantKernel",
@@ -111,51 +110,10 @@ __all__ = [
     "cite_palomar_entry",
     "load_palomar_attributions",
     "format_palomar_attributions",
-    "ProofResult",
-    "ProverSolveResult",
-    "TCSSolveResult",
-    "CandidatePool",
-    "CandidateRecord",
-    "AuditResult",
-    "ProverThresholds",
-    "ProverCompliantKernel",
-    "SandboxedMathKernel",
-    "TCSCompliantKernel",
-    "AuditorKernel",
-    "MathFalsifier",
-    "FalsificationResult",
-    "MathDiscoverer",
-    "DiscoveryResult",
-    "PrimeMathConfig",
-    "load_config",
-    "TCSConfig",
-    "load_tcs_config",
-    "ProverConfig",
-    "load_prover_config",
-    "TunnelThinkingClient",
-    "CoALAMemoryManager",
-    "TurboVecUnavailableError",
-    "RemediationEngine",
-    "RemediationTier",
-    "Tier2Rubric",
-    "ProblemDiagnostic",
-    "RemediationReport",
-    "MATH_SYSTEM_PROMPT",
-    "MATH_PROVER_SYSTEM_PROMPT",
-    "MATH_FALSIFIER_SYSTEM_PROMPT",
-    "MATH_DISCOVERER_SYSTEM_PROMPT",
-    "SHARED_MATH_ENVIRONMENT",
-    "SHARED_COGNITIVE_DISCIPLINE",
-    "run_lean",
-    "LeanRunResult",
-    "find_lean_binary",
-    "get_lean_version",
     "judge_lean_proof",
     "LeanJudgeRecord",
-    "judge_tcs_proof",
+    "extract_lean_code",
     "judge_proof",
-    "build_a_prompt",
-    "build_b_prompt",
     "check_signature_drift",
     "classify_lean_failure_triage",
     "extract_declaration_signatures",
@@ -173,5 +131,3 @@ __all__ = [
     "snapshot_and_verify_library_signatures",
     "write_library_index_markdown",
 ]
-
-

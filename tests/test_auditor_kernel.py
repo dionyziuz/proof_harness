@@ -186,9 +186,12 @@ def test_audit_proof_draft_tcs_mode_rejects_false_algebraic_claim():
 For any planar graph G with n >= 1, chi(G) <= 1. Specifically for n=3 (K_3), chi(K_3) = 1.
 \end{proof}"""
 
-    # Mock Stage 1 detecting the false claim on K_3
-    with patch.object(prover, "_empirical_falsifier_audit", return_value=(False, "Witness/assertion failed: chi(K_3) == 3 != 1")):
-        audit_res = prover._audit_proof_draft(task_prompt, proof_text)
-        assert audit_res.verdict == "REJECT"
-        assert audit_res.validity == 0.0
-        assert "chi(K_3)" in audit_res.issues
+    # Mock Stage 1 detecting the false claim on K_3 and referee response
+    mock_referee_resp = MagicMock()
+    mock_referee_resp.content = '{"verdict": "REJECT", "validity": 0.0, "issues": "Counterexample chi(K_3) == 3 != 1"}'
+    with patch.object(prover.client, "complete", return_value=mock_referee_resp):
+        with patch.object(prover, "_empirical_falsifier_audit", return_value=(False, "Witness/assertion failed: chi(K_3) == 3 != 1")):
+            audit_res = prover._audit_proof_draft(task_prompt, proof_text)
+            assert audit_res.verdict == "REJECT"
+            assert audit_res.validity == 0.0
+            assert "chi(K_3)" in audit_res.issues
