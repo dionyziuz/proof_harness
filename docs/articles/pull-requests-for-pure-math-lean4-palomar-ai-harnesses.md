@@ -36,7 +36,7 @@ Without an automated truth check, mathematics could never have an open-source ec
 In 2026, three pieces of infrastructure clicked together to give pure mathematics the exact stack software engineers take for granted.
 
 1. **Lean 4 as the compiler and CI pipeline:** **Lean 4** (along with its community library, **Mathlib**) is a programming language for mathematics where every logical step is checked mechanically by a strict verifier. If a proof compiles with no gaps left open and relies only on standard mathematical foundations, the logic is airtight — regardless of whether the author holds a Fields Medal or runs a single GPU at home.
-2. **Palomar Registry as the package manager:** Incubated jointly by the **Lean Focused Research Organization (Lean FRO)** and the **Institute for Computer-Aided Reasoning in Mathematics (ICARM)**, the [**Palomar Registry**](https://palomar-registry.org) opened on **August 18, 2026**, announced by Terence Tao,. Every entry pins an immutable GitHub commit with a small set of pinned files — `Challenge.lean` (the human-auditable claim), `Solution.lean` (the verified proof), `comparator.json` (which declarations to check), and `formalization.yaml` (metadata and provenance) — decoupling logical validity from slow journal gatekeeping.
+2. **Palomar Registry as the package manager:** Incubated jointly by the **Lean Focused Research Organization (Lean FRO)** and the **Institute for Computer-Aided Reasoning in Mathematics (ICARM)**, the [**Palomar Registry**](https://palomar-registry.org) opened on **August 18, 2026**, announced by Terence Tao. Every entry pins an immutable GitHub commit with a small set of pinned files — `Challenge.lean` (the human-auditable claim), `Solution.lean` (the verified proof), `comparator.json` (which declarations to check), and `formalization.yaml` (metadata and provenance) — decoupling logical validity from slow journal gatekeeping.
 3. **Agentic harnesses as the labor force:** Inspired by Google DeepMind's **Aletheia** (a natural-language research agent built on Gemini Deep Think) and **AlphaProof** (which pairs search with Lean 4), open-source harnesses like [`proof_harness`](https://github.com/dionyziuz/proof_harness) automate the grinding loop: the AI proposes, Python checks small cases in milliseconds, and Lean's checker decides what survives. That frees the human to act as systems architect, literature checker, and adversarial auditor.
 
 Palomar is not a rubber-stamp registry, either. Every submission passes through an automated verification pipeline — including Lean's checker, a declaration comparator (`Comparator`), and an automated statement-fidelity review that checks whether your informal abstract actually matches your formal theorem.
@@ -128,16 +128,8 @@ What we are watching right now is not the finish line for human mathematics. It 
 
 ## Public Proof, Not Promises
 
-Every claim and repository referenced in this article is public and independently inspectable:
+Every claim above is public and independently inspectable. Start with the harness, the Erdős #243 registry entry, and the MathWorld citation:
 
 - **Proof-Harness (`proof_harness`):** [github.com/dionyziuz/proof_harness](https://github.com/dionyziuz/proof_harness)
-- **Erdős #243 (`PALOMAR-2026-12-11-000039`):** [Palomar Registry Entry](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039) · [GitHub Repo](https://github.com/dionyziuz/erdos243-palomar) · [DeepMind `formal-conjectures` PR #10232](https://github.com/google-deepmind/formal-conjectures/pull/10232) · [Wolfram MathWorld Citation](https://mathworld.wolfram.com/SylvestersSequence.html)
-- **Erdős #257 (`PALOMAR-2026-12-16-000035`):** [Palomar Registry Entry](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-16-000035) · [GitHub Repo](https://github.com/dionyziuz/erdos257-palomar) · [Wolfram MathWorld Citation](https://mathworld.wolfram.com/ErdosProblems.html)
-- **Erdős #699 (`PALOMAR-2026-12-14-000063`):** [Palomar Registry Entry](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-14-000063) · [GitHub Repo](https://github.com/dionyziuz/erdos699-palomar) · [Bloom's Erdős #699 Page](https://www.erdosproblems.com/699)
-- **Quantum Tensor Entropy — Physics (`PALOMAR-2026-12-22-000047`):** [Palomar Registry Entry](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-22-000047) · [GitHub Repo](https://github.com/dionyziuz/quantum-tensor-entropy-palomar)
-- **Quantum Tensor QEC & qLDPC (Submitted Follow-Ups):** [Holographic QEC & JLMS Gap Repo](https://github.com/dionyziuz/quantum-tensor-qec-palomar) · [qLDPC Repo](https://github.com/dionyziuz/quantum-tensor-qldpc-palomar)
+- **Erdős #243 (`PALOMAR-2026-12-11-000039`):** [Palomar Registry Entry](https://palomar-registry.org/entry.html?id=PALOMAR-2026-12-11-000039) · [Wolfram MathWorld Citation](https://mathworld.wolfram.com/SylvestersSequence.html)
 - **Palomar Registry:** [palomar-registry.org](https://palomar-registry.org)
-
----
-
-*Suggested Medium Tags: `Generative AI`, `Mathematics`, `Open Source`, `Lean 4`, `AI Agents`*
