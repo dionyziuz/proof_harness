@@ -1,20 +1,23 @@
 #!/usr/bin/env bash
-# Unified 3-Tier Proving Launcher for proof_harness
+# Unified 6-Tier Proving Launcher for proof_harness
 # Usage:
-#   ./scripts/launch_tier.sh <low|medium|high> <tmux_session> <work_dir> <task_json> [cycles] [rss_gb]
+#   ./scripts/launch_tier.sh <low|standard|medium|high|claude_medium|claude_high> <tmux_session> <work_dir> <task_json> [cycles] [rss_gb]
 #
 # Tiers:
-#   low    : RTX 5090 Qwen 4 35B-A3B turns (0 cloud tokens) + Neon Medium skeleton/escalation + Neon High steering + Neon XHigh audit
-#   medium : Neon Medium turns + Neon High steering + Neon XHigh audit
-#   high   : Neon High turns + Neon High steering + Neon XHigh audit (SP v2 frontier tier)
+#   low           : RTX 5090 Qwen 4 35B-A3B turns (0 cloud tokens) + Muse Ember 1.1 skeleton/escalation + Neon Medium synthesis + Neon High audit
+#   standard      : Meta Muse Ember 1.1 (reasoning_effort=high, alias: ember) turns + Muse Ember 1.1 skeleton/escalation + Neon High synthesis + Neon XHigh audit
+#   medium        : Neon Medium turns + Neon High synthesis + Neon XHigh audit
+#   high          : Neon High turns + Neon High synthesis + Neon XHigh audit (SP v2 frontier tier)
+#   claude_medium : Full Claude 5.5 (0 Gemini tokens) — Sonnet 5.5 High turns + Opus 5.5 Medium synthesis + Opus 5.5 High audit
+#   claude_high   : Full Claude 5.5 (0 Gemini tokens) — Opus 5.5 High turns + Opus 5.5 High synthesis + Opus 5.5 High audit
 
 set -euo pipefail
 
-TIER="${1:?Usage: $0 <low|medium|high> <tmux_session> <work_dir> <task_json> [cycles] [rss_gb]}"
+TIER="${1:?Usage: $0 <low|standard|medium|high|claude_medium|claude_high> <tmux_session> <work_dir> <task_json> [cycles] [rss_gb]}"
 TMUX_SESSION="${2:?Missing tmux_session}"
 WORK_DIR="${3:?Missing work_dir}"
 TASK_JSON="${4:?Missing task_json}"
-if [[ "$TIER" == "low" ]]; then
+if [[ "$TIER" == "low" || "$TIER" == "standard" || "$TIER" == "ember" ]]; then
   DEFAULT_CYCLES=10
 else
   DEFAULT_CYCLES=5
@@ -30,12 +33,25 @@ case "$TIER" in
       --prover-env-file "$HARNESS_ROOT/.env.physics_qwen"
       --prover-base-url "${LOCAL_QWEN_BASE_URL:-http://192.168.4.25:8000/v1}"
       --prover-model "${LOCAL_QWEN_MODEL:-default}"
-      --escalation-model "gemini-4-neon-medium"
-      --skeleton-model "gemini-4-neon-medium"
+      --escalation-model "${MUSE_EMBER_MODEL:-muse-ember-1.1}"
+      --escalation-base-url "${MUSE_EMBER_BASE_URL:-https://api.meta.ai/v1}"
+      --skeleton-model "${MUSE_EMBER_MODEL:-muse-ember-1.1}"
+      --skeleton-base-url "${MUSE_EMBER_BASE_URL:-https://api.meta.ai/v1}"
     )
     if [[ -n "${LOCAL_QWEN_API_KEY:-}" ]]; then
       PROVER_ARGS+=(--prover-api-key "$LOCAL_QWEN_API_KEY")
     fi
+    ;;
+  standard|ember)
+    PROVER_ARGS=(
+      --prover-env-file "$HARNESS_ROOT/.env.ember"
+      --prover-base-url "${MUSE_EMBER_BASE_URL:-https://api.meta.ai/v1}"
+      --prover-model "${MUSE_EMBER_MODEL:-muse-ember-1.1}"
+      --escalation-model "${MUSE_EMBER_MODEL:-muse-ember-1.1}"
+      --escalation-base-url "${MUSE_EMBER_BASE_URL:-https://api.meta.ai/v1}"
+      --skeleton-model "${MUSE_EMBER_MODEL:-muse-ember-1.1}"
+      --skeleton-base-url "${MUSE_EMBER_BASE_URL:-https://api.meta.ai/v1}"
+    )
     ;;
   medium)
     PROVER_ARGS=(
@@ -51,8 +67,22 @@ case "$TIER" in
       --prover-model "gemini-4-neon-high"
     )
     ;;
+  claude_medium)
+    PROVER_ARGS=(
+      --prover-env-file "$HARNESS_ROOT/.env.claude.medium"
+      --prover-base-url "http://127.0.0.1:8091/v1"
+      --prover-model "claude-sonnet-5-5-high"
+    )
+    ;;
+  claude_high)
+    PROVER_ARGS=(
+      --prover-env-file "$HARNESS_ROOT/.env.claude.high"
+      --prover-base-url "http://127.0.0.1:8091/v1"
+      --prover-model "claude-opus-5-5-high"
+    )
+    ;;
   *)
-    echo "ERROR: Unknown tier '$TIER'. Must be one of: low, medium, high." >&2
+    echo "ERROR: Unknown tier '$TIER'. Must be one of: low, standard, medium, high, claude_medium, claude_high." >&2
     exit 1
     ;;
 esac
@@ -66,7 +96,26 @@ fi
 
 DIVERSITY_FLAG="${ENABLE_DIVERSITY_BRANCHING:-1}"
 TREESHAKE_FLAG="${ENABLE_AUTO_TREESHAKE:-1}"
-CMD="cd $HARNESS_ROOT && PROVER_MAX_RSS_GB=$RSS_GB ENABLE_CARBON_TRANCHE_AUDIT=1 ENABLE_DIVERSITY_BRANCHING=$DIVERSITY_FLAG ENABLE_AUTO_TREESHAKE=$TREESHAKE_FLAG .venv/bin/python3 data/personal/numbertheory/run_autonomous_loop.py --work-dir $WORK_DIR --task-file $TASK_JSON ${PROVER_ARGS[*]} --cycles $CYCLES --repair-attempts 4 --allow-overtime; exec bash"
+EMBER_KEY_LOAD=""
+EMBER_KEY_ARGS=""
+if [[ "$TIER" == "low" || "$TIER" == "standard" || "$TIER" == "ember" ]]; then
+  EMBER_KEY_LOAD="EMBER_KEY=\$(grep -m1 ^PRIME_MATH_API_KEY= $HARNESS_ROOT/.env.ember | cut -d= -f2- | tr -d \\\"\\047\\ ); "
+  EMBER_KEY_ARGS="--escalation-api-key \"\$EMBER_KEY\" --skeleton-api-key \"\$EMBER_KEY\""
+fi
+if [[ "$TIER" == "low" ]]; then
+  SYNTH_MODEL="${SYNTH_PRIMARY_MODEL:-gemini-4-neon-medium}"
+  AUDIT_MODEL="${TRANCHE_AUDIT_MODEL:-gemini-4-neon-high}"
+elif [[ "$TIER" == "claude_medium" ]]; then
+  SYNTH_MODEL="${SYNTH_PRIMARY_MODEL:-claude-opus-5-5-medium}"
+  AUDIT_MODEL="${TRANCHE_AUDIT_MODEL:-claude-opus-5-5-high}"
+elif [[ "$TIER" == "claude_high" ]]; then
+  SYNTH_MODEL="${SYNTH_PRIMARY_MODEL:-claude-opus-5-5-high}"
+  AUDIT_MODEL="${TRANCHE_AUDIT_MODEL:-claude-opus-5-5-high}"
+else
+  SYNTH_MODEL="${SYNTH_PRIMARY_MODEL:-gemini-4-neon-high}"
+  AUDIT_MODEL="${TRANCHE_AUDIT_MODEL:-gemini-4-neon-xhigh}"
+fi
+CMD="cd $HARNESS_ROOT && ${EMBER_KEY_LOAD}SYNTH_PRIMARY_MODEL=$SYNTH_MODEL TRANCHE_AUDIT_MODEL=$AUDIT_MODEL PROVER_MAX_RSS_GB=$RSS_GB ENABLE_CARBON_TRANCHE_AUDIT=1 ENABLE_DIVERSITY_BRANCHING=$DIVERSITY_FLAG ENABLE_AUTO_TREESHAKE=$TREESHAKE_FLAG .venv/bin/python3 data/personal/numbertheory/run_autonomous_loop.py --work-dir $WORK_DIR --task-file $TASK_JSON ${PROVER_ARGS[*]} ${EMBER_KEY_ARGS} --cycles $CYCLES --repair-attempts 4 --allow-overtime; exec bash"
 
 if tmux has-session -t "$TMUX_SESSION" 2>/dev/null; then
   echo "ERROR: tmux session '$TMUX_SESSION' already exists. Kill it or send-keys manually." >&2

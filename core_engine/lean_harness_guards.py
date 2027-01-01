@@ -1090,3 +1090,45 @@ def prune_retired_declarations(
         tmp_path.unlink(missing_ok=True)
 
     return result
+
+
+def build_challenge_type_lock_checks(
+    challenge_src: str,
+    target_names: Optional[Sequence[str]] = None,
+    present_theorems: Optional[Sequence[str]] = None,
+) -> List[str]:
+    """Builds Lean 4 verbatim type-lock checks from a `Challenge.lean` source.
+
+    Handles both `theorem target : ∀ ... := by` and binder-before-colon
+    `theorem target (x : T) ... : ... := by` declarations, preventing RL
+    reward-hacking where a prover weakens or adds extra hypotheses to a target.
+    """
+    stripped = _strip_comments(challenge_src)
+    target_set = set(target_names) if target_names is not None else None
+    present_set = set(present_theorems) if present_theorems is not None else None
+    checks: List[str] = []
+    for m in re.finditer(
+        r"^\s*theorem\s+([A-Za-z_][A-Za-z0-9_']*)([\s\S]*?):=\s*by\b",
+        stripped,
+        flags=re.MULTILINE,
+    ):
+        t_name = m.group(1).strip()
+        t_sig = m.group(2).strip()
+        if not t_name or not t_sig:
+            continue
+        if target_set is not None and t_name not in target_set:
+            continue
+        if present_set is not None and t_name not in present_set:
+            continue
+        if t_sig.startswith(":"):
+            t_type = t_sig[1:].strip()
+            checks.append(
+                f"private theorem _type_lock_{t_name} : {t_type} := by\n"
+                f"  first | exact {t_name} | (intros; apply {t_name} <;> assumption)"
+            )
+        else:
+            checks.append(
+                f"private theorem _type_lock_{t_name} {t_sig} := by\n"
+                f"  first | exact {t_name} | (intros; apply {t_name} <;> assumption)"
+            )
+    return checks

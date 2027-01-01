@@ -82,12 +82,46 @@ proof-harness treeshake /path/to/campaign/Verified_Library.lean --dry-run
 | Component | Module(s) | Purpose |
 | :--- | :--- | :--- |
 | **Lean 4 Prover & Kernel** | `core_engine/lean_prover.py`, `core_engine/lean_runner.py`, `core_engine/judging/lean_judge.py` | Multi-turn `LeanProver`, `LeanKernel`, 5-gate compiler audit, `#print axioms` purity check, surgical patching, and checkpoint/resume. |
-| **Campaign Orchestrator & Web UI** | `core_engine/campaign_runner.py`, `web_api/server.py`, `web_ui/` | FastAPI + single-page Web UI for launching, monitoring, steering, and tree-shaking multi-cycle Lean 4 campaigns. |
+| **Campaign Orchestrator & Web UI** | `core_engine/campaign_runner.py`, `web_api/server.py`, `web_ui/` | FastAPI + single-page Web UI for launching, monitoring, steering, and tree-shaking multi-cycle Lean 4 campaigns, plus live API documentation (`/api/docs`, `/docs`, `/redoc`, `/openapi.json`) and A2A (`/.well-known/agent.json`, `/a2a`). |
 | **Long-Horizon Guards & Preflight** | `core_engine/lean_harness_guards.py`, `scripts/preflight_challenge.py`, `scripts/launch_tier.sh` | Signature-drift detection, failure triage, obstruction ledger, computational witness briefings, and pre-cycle-1 `Challenge.lean` verification. |
 | **Subgoal Cache & Diversity Branching** | `core_engine/subgoal_cache.py`, `core_engine/diversity_brancher.py`, `core_engine/evolve_value.py` | SQLite goal-signature cache for auto-filling `sorry` subgoals, stall-triggered lateral branching, and evolutionary witness/constant discovery. |
 | **Automatic Tree-Shaker** | `core_engine/tree_shaker.py` | BFS reachability pruning for large `Verified_Library.lean` files with verbatim shared-pack preservation and atomic `lake env lean` rollback protection. |
 | **Palomar Registry Integration** | `core_engine/palomar_search.py`, `core_engine/reference_lib.py` | Search, cite, and ground Lean 4 proofs against verified Palomar Registry libraries with attribution tracking. |
 | **Symbolic Scratchpad & CoALA Memory** | `core_engine/kernel.py`, `core_engine/math_tools.py`, `core_engine/memory.py`, `core_engine/llm_client.py` | Persistent sandboxed Python scratchpad (`SymPy`, `Z3`, `mpmath`, `NetworkX`) for empirical conjecture testing alongside TurboVec procedural/episodic memory. |
+
+---
+
+## 🛡️ Unique Feature: Three-Layer Verification, Synthesis & Forensic Audit Engine
+
+Most LLM theorem provers rely on a single compiler loop (`generate → compile → retry`). In long-horizon formal research (tens to hundreds of cycles), a single loop reliably fails in three distinct ways: **(1) illegal/weakened proofs**, **(2) local tactic thrashing**, and **(3) silent mathematical dead ends** where every helper compiles with `0 sorry` yet hides a scale mismatch or vacuous hypothesis that blocks the final theorem.
+
+**Proof-Harness** solves this with **three strictly differentiated, non-overlapping governance layers** — built directly into the core engine (`core_engine/campaign_runner.py`, `core_engine/lean_prover.py`) and exposed through the Web UI and REST API:
+
+| Layer | Cadence | Role & Scope | Failure Class Caught |
+| :--- | :--- | :--- | :--- |
+| **1. Turn Validation (Mechanical Compiler Gate)** | **Every turn** (inside each cycle) | Pure Lean 4 + Mathlib kernel check (`lake env lean`) + deterministic 5-gate policy audit (`0 sorry`, `0 admit`, standard axioms `[propext, Classical.choice, Quot.sound]` only, Target Lock rejecting weakened `target_*` stubs). Zero math strategy. | Syntax errors, type mismatches, unsound axioms, `sorry` leaks, reward-hacked target stubs. |
+| **2. Inter-Cycle Strategic Synthesis (Tactical Next-Step Coach)** | **After every cycle** | Reads the just-finished cycle's compiler diagnostics, newly banked declarations, and diversity briefs to rewrite **Section 4** of the next cycle's prompt with concrete tactic skeletons, error fixes, and immediate subgoals. | Local tactic stalls, redundant re-proving, missing helper bridges, immediate shortcut detours. |
+| **3. End-of-Tranche Deep Forensic Audit (Strategic Referee)** | **Every tranche** (e.g., 5–10 cycles) | Zooms out across the *entire tranche* inspecting **full untruncated Lean signatures** (not just declaration names), rewrites `STEERING_GUIDANCE.md`, prunes dead/vacuous declarations, and recalibrates milestones or triggers lateral pivots. | Wrapper churn (`+20` lemmas without shrinking open hypotheses), degenerate/empty sets, vacuous `False → Q` lemmas, and **`DEAD_SEAM` mathematical shortcuts**. |
+
+### Built-In `DEAD_SEAM` Shortcut & Downstream-Consumer Protection Gate
+A hard-won lesson from multi-thousand-line Lean 4 campaigns is that **`0 sorry` in isolation does NOT prove a bridge theorem is usable**: a prover can legitimately prove an impressive shortcut theorem whose hypotheses can never be satisfied by its downstream caller (e.g., demanding $M = x^\eta$ equidistribution when the downstream caller only has Siegel–Walfisz $M \le (\log x)^A$, or requiring $U_1 U_2 \ge x^\tau$ when the concrete factors only reach $x^{o(1)}$).
+
+Both **Layer 2 (Strategic Synthesis)** and **Layer 3 (End-of-Tranche Deep Audit)** enforce a mandatory two-part **`DEAD_SEAM` Gate** before any bridge theorem (`*_uncond`, `*_closed`, `*_bridge`, `*_saving`) is counted as progress:
+1. **Asymptotic / Numeric Scale Satisfiability:** Substitute actual concrete scales from the upstream definitions into every hypothesis and confirm all bounds are simultaneously non-vacuous and non-contradictory.
+2. **Downstream Consumer Compatibility:** Match every hypothesis of the bridge against what the next section / target caller actually supplies — immediately banning failing shortcuts as `DEAD_SEAM (DO NOT BUILD ON)` so the harness never burns another tranche trying to wire an uncallable seam.
+
+---
+
+## 🌐 REST API & Machine-Readable Documentation
+
+The self-hostable FastAPI server (`web_api/server.py`) wraps the core engine with multi-user Google OAuth, per-user BYOK tier keys, live SSE proof streaming, human-in-the-loop steering checkpoints, Palomar packaging/publishing, and an A2A JSON-RPC 2.0 interface.
+
+**Public documentation endpoints (no authentication required):**
+- **`GET /api/docs`** *(alias `GET /api/documentation`)* — Machine- and human-readable JSON specification of the entire API, authentication modes, endpoint catalog, and the **3-Layer Verification & Audit Architecture** (ideal for both developers and AI agents discovering the harness).
+- **`GET /docs`** — Interactive Swagger UI.
+- **`GET /redoc`** — ReDoc API reference.
+- **`GET /openapi.json`** — Raw OpenAPI 3.x schema.
+- **`GET /.well-known/agent.json`** — Muse-compatible A2A Agent Card.
 
 ---
 

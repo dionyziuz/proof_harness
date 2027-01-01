@@ -941,6 +941,7 @@ class CampaignManager:
         *,
         skip_lean: bool = False,
         timeout: float = 180.0,
+        campaign_mode: str = "auto",
         runner: Optional[Callable[..., subprocess.CompletedProcess]] = None,
     ) -> Dict[str, Any]:
         """Runs `scripts/preflight_challenge.py` on the campaign workspace."""
@@ -965,6 +966,7 @@ class CampaignManager:
             validator_root=val_root,
             timeout=timeout,
             skip_lean=skip_lean,
+            campaign_mode=campaign_mode,
             runner=runner,
         )
         state = self._load_state(work_dir)
@@ -1628,7 +1630,16 @@ def run_campaign_loop(work_dir: Path, dry_run: bool = False) -> int:
         _write_state("running", c, "synthesis")
         synthesis_text = _call_chat_completion(
             cfg.synthesizer,
-            "You are the Strategic Synthesizer for a Lean 4 proving campaign. Summarize progress and next subgoals concisely.",
+            (
+                "You are the Strategic Synthesizer for a Lean 4 proving campaign. "
+                "Summarize progress and next subgoals concisely. "
+                "SHORTCUT & DOWNSTREAM-SEAM PROTECTION (DEAD_SEAM GATE): Never count or build on a shortcut bridge "
+                "theorem whose hypotheses cannot be satisfied by its downstream consumer. Before advancing any bridge "
+                "as progress, verify (a) Numeric/Asymptotic Scale Satisfiability (all hypotheses simultaneously "
+                "non-vacuous and non-contradictory on the concrete scales) and (b) Downstream Consumer Compatibility "
+                "(the next-stage caller actually supplies those exact hypotheses). Tag any failing bridge "
+                "`DEAD_SEAM (DO NOT BUILD ON)` and route around it."
+            ),
             f"Cycle {c}/{cfg.supervisor.cycles}. Verified decls: {after_metrics['verified_decls']}. "
             f"Closed targets: {after_metrics['closed_targets']}/{after_metrics['total_targets']}.\n"
             f"Diversity note: {diversity_note[:1000]}",
@@ -1688,9 +1699,28 @@ def run_campaign_loop(work_dir: Path, dry_run: bool = False) -> int:
     # 6. End-of-tranche Deep Audit
     if cfg.supervisor.enable_tranche_audit:
         _write_state("running", cfg.supervisor.cycles, "tranche_audit")
+        charter_path = Path(__file__).resolve().parent.parent / "prompts" / "FRONTIER_CHALLENGE_CHARTER.md"
+        charter_txt = (
+            "\n\n" + charter_path.read_text(encoding="utf-8", errors="replace").strip()
+            if charter_path.is_file()
+            else ""
+        )
         audit_text = _call_chat_completion(
             cfg.auditor,
-            "You are the End-of-Tranche Deep Auditor. Review the campaign synthesis and recommend strategic pivots.",
+            (
+                "You are the End-of-Tranche Deep Auditor. Review the campaign synthesis, check for wrapper churn, "
+                "vacuous hypotheses, and degenerate definitions, and recommend strategic pivots. "
+                "MANDATORY SHORTCUT & DOWNSTREAM-CONSUMER SEAM GATE (DEAD_SEAM & ANTI-HOLLOW-WRAPPER AUDIT): A theorem compiling with "
+                "0 sorry is NOT progress if its downstream consumer can never call it. Explicitly cross-check "
+                "(a) concrete asymptotic/numeric scales across all hypotheses, (b) exact downstream caller "
+                "signature compatibility on the real target object (no shifted/idealized hypotheses that force "
+                "zero/vacuous support), and (c) ZERO hidden internal analytic/correlation hypotheses left open "
+                "on any theorem named `*_uncond` or `*_closed`. Flag any incompatible shortcut as `DEAD_SEAM "
+                "(PERMANENTLY BANNED FOR DOWNSTREAM CALLERS)` and any open-hypothesis wrapper as `HOLLOW_WRAPPER "
+                "(KEEP STAGE OPEN)`, recalibrate over-credited milestones honestly, and pivot to the true "
+                "downstream-compatible mathematical engine."
+                + charter_txt
+            ),
             synth_path.read_text(encoding="utf-8", errors="replace") if synth_path.is_file() else "",
         )
         if audit_text:

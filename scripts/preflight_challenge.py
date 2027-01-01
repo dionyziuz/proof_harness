@@ -31,6 +31,66 @@ DEFAULT_VALIDATOR_ROOT = Path("/home/sysadmin/.cache/conjectures/verifier/conjec
 DEFAULT_TASKS_ROOT = Path("/home/sysadmin/.cache/conjectures/verifier/conjectures-tasks")
 
 _FORBIDDEN_TEST_LEMMA_RE = re.compile(r"\b(sorry|admit|sorryAx|axiom)\b")
+_CAMPAIGN_MODE_HEADER_RE = re.compile(r"CAMPAIGN_MODE\s*:\s*(FRONTIER|FORMALIZATION)", re.IGNORECASE)
+_FRONTIER_WALL_TAG_RE = re.compile(r"\[OPEN-FRONTIER\s+WALL\]", re.IGNORECASE)
+_STEPPING_STONE_TAG_RE = re.compile(r"\[STEPPING-STONE(?:\s+FORMALIZATION)?\]", re.IGNORECASE)
+
+
+def resolve_campaign_mode(
+    work_dir: Path,
+    challenge_file: Path,
+    task_json: Optional[Path] = None,
+    explicit_mode: str = "auto",
+) -> str:
+    """Resolves effective campaign mode (`formalization` | `frontier`)."""
+    m = (explicit_mode or "auto").strip().lower()
+    if m in ("formalization", "frontier"):
+        return m
+    # 1. Check Challenge.lean header comment `-- CAMPAIGN_MODE: FRONTIER|FORMALIZATION`
+    if challenge_file.is_file():
+        head = challenge_file.read_text(encoding="utf-8", errors="replace")[:4000]
+        hit = _CAMPAIGN_MODE_HEADER_RE.search(head)
+        if hit:
+            return hit.group(1).lower()
+    # 2. Check campaign_config.json or task JSON for `campaign_mode`
+    for cfg_path in [work_dir / "campaign_config.json", task_json]:
+        if cfg_path and cfg_path.is_file():
+            try:
+                data = json.loads(cfg_path.read_text(encoding="utf-8"))
+                cm = str(data.get("campaign_mode") or "").strip().lower()
+                if cm in ("formalization", "frontier"):
+                    return cm
+            except Exception:
+                pass
+    return "formalization"
+
+
+def check_frontier_charter(challenge_file: Path, campaign_mode: str) -> Tuple[bool, str, List[str]]:
+    """Hard-enforces FRONTIER_CHALLENGE_CHARTER.md when campaign_mode == 'frontier'."""
+    if not challenge_file.is_file():
+        return False, "Challenge.lean missing", ["Challenge.lean missing for frontier charter check"]
+    txt = challenge_file.read_text(encoding="utf-8", errors="replace")
+    wall_tags = _FRONTIER_WALL_TAG_RE.findall(txt)
+    stone_tags = _STEPPING_STONE_TAG_RE.findall(txt)
+    if campaign_mode != "frontier":
+        return (
+            True,
+            f"mode=formalization (stepping_stones={len(stone_tags)}, frontier_walls={len(wall_tags)}; frontier wall optional)",
+            [],
+        )
+    if not wall_tags:
+        msg = (
+            "FRONTIER CHARTER VIOLATION (mode=frontier): Challenge.lean has ZERO `[OPEN-FRONTIER WALL]` "
+            "target classifications! Add explicit `-- [OPEN-FRONTIER WALL] target_*: <open conjecture & "
+            "literature boundary>` annotations (see prompts/FRONTIER_CHALLENGE_CHARTER.md), or switch to "
+            "`campaign_mode=formalization` for pure formalization campaigns."
+        )
+        return False, msg, [msg]
+    return (
+        True,
+        f"mode=frontier PASS (frontier_walls={len(wall_tags)}, stepping_stones={len(stone_tags)})",
+        [],
+    )
 
 
 def _strip_lean_comments(code: str) -> str:
@@ -225,6 +285,7 @@ def run_preflight(
     timeout: float = 180.0,
     skip_lean: bool = False,
     runner: Optional[Callable[..., subprocess.CompletedProcess]] = None,
+    campaign_mode: str = "auto",
 ) -> Dict[str, Any]:
     """Executes all pre-Cycle-1 challenge & test-lemma preflight checks."""
     checks: List[Dict[str, Any]] = []
@@ -284,6 +345,22 @@ def run_preflight(
         }
 
     challenge_file = bundle_dir / "Challenge.lean"
+    effective_mode = resolve_campaign_mode(
+        work_dir=work_dir,
+        challenge_file=challenge_file,
+        task_json=task_json,
+        explicit_mode=campaign_mode,
+    )
+    fc_ok, fc_detail, fc_errors = check_frontier_charter(challenge_file, effective_mode)
+    checks.append(
+        {
+            "name": "frontier_charter",
+            "ok": fc_ok,
+            "detail": fc_detail,
+        }
+    )
+    errors.extend(fc_errors)
+
     if not skip_lean:
         ch_ok, ch_out = compile_lean_file(
             challenge_file,
@@ -337,6 +414,7 @@ def run_preflight(
         "ok": len(errors) == 0,
         "bundle_dir": str(bundle_dir),
         "is_custom_bundle": is_custom,
+        "campaign_mode": effective_mode,
         "checks": checks,
         "errors": errors,
     }
@@ -361,6 +439,12 @@ def main(argv: Optional[List[str]] = None) -> int:
         help="Path to conjectures-tasks cache directory.",
     )
     parser.add_argument("--timeout", type=float, default=180.0, help="Lean compile timeout (seconds).")
+    parser.add_argument(
+        "--campaign-mode",
+        choices=["auto", "formalization", "frontier"],
+        default="auto",
+        help="Enforce FRONTIER_CHALLENGE_CHARTER.md when set to 'frontier' (or auto-detected from Challenge.lean).",
+    )
     parser.add_argument("--json", action="store_true", default=False, help="Emit JSON report.")
     args = parser.parse_args(argv)
 
@@ -370,6 +454,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         validator_root=args.validator_root,
         tasks_root=args.tasks_root,
         timeout=args.timeout,
+        campaign_mode=args.campaign_mode,
     )
 
     if args.json:

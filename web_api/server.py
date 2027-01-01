@@ -136,6 +136,7 @@ class StartRequest(BaseModel):
 class PreflightRequest(BaseModel):
     skip_lean: bool = False
     timeout: float = 180.0
+    campaign_mode: str = Field(default="auto", pattern="^(auto|formalization|frontier)$")
 
 
 class TreeshakeRequest(BaseModel):
@@ -356,6 +357,172 @@ def create_app(
         return HTMLResponse(content=index_path.read_text(encoding="utf-8"))
 
     # -----------------------------------------------------------------------
+    # Public API & Architecture Documentation Endpoint (Human + AI Discoverable)
+    # -----------------------------------------------------------------------
+
+    @application.get("/api/docs")
+    @application.get("/api/documentation")
+    async def api_documentation(request: Request) -> Dict[str, Any]:
+        """Self-describing JSON documentation of the Proof-Harness API and 3-Layer Audit Architecture."""
+        base = os.environ.get("PROOF_HARNESS_PUBLIC_URL", "").strip() or str(request.base_url).rstrip("/")
+        return {
+            "service": "Proof-Harness Autonomous Lean 4 Proving API",
+            "version": "2.0.0",
+            "base_url": base,
+            "interactive_docs": {
+                "swagger_ui": f"{base}/docs",
+                "redoc": f"{base}/redoc",
+                "openapi_schema": f"{base}/openapi.json",
+                "a2a_agent_card": f"{base}/.well-known/agent.json",
+                "a2a_rpc": f"{base}/a2a",
+            },
+            "authentication": {
+                "modes": [
+                    "Google Identity Services OAuth (POST /api/auth/google -> HttpOnly session cookie)",
+                    "Local dev bypass (DISABLE_AUTH=1)",
+                ],
+                "byok_tiers": ["low", "medium", "high"],
+                "public_endpoints": [
+                    "GET /api/docs",
+                    "GET /api/documentation",
+                    "GET /api/health",
+                    "GET /api/auth/config",
+                    "GET /.well-known/agent.json",
+                    "GET /docs",
+                    "GET /redoc",
+                    "GET /openapi.json",
+                ],
+            },
+            "architecture": {
+                "summary": (
+                    "Proof-Harness wraps a 100% Lean 4-dedicated autonomous proving core with a "
+                    "Three-Layer Verification, Synthesis & Forensic Audit Engine so long-horizon "
+                    "campaigns catch syntax errors, local tactic stalls, and silent mathematical dead seams."
+                ),
+                "layers": [
+                    {
+                        "layer": 1,
+                        "name": "Turn Validation (Mechanical Compiler Gate)",
+                        "cadence": "Every turn inside each proving cycle",
+                        "role": (
+                            "Deterministic Lean 4 + Mathlib compilation (`lake env lean`) and 5-gate policy "
+                            "audit (`0 sorry`, `0 admit`, standard axioms `[propext, Classical.choice, Quot.sound]` "
+                            "only, Target Lock rejecting weakened `target_*` stubs)."
+                        ),
+                        "catches": ["syntax/type errors", "unsound axioms", "sorry leaks", "reward-hacked target stubs"],
+                    },
+                    {
+                        "layer": 2,
+                        "name": "Inter-Cycle Strategic Synthesis (Tactical Next-Step Coach)",
+                        "cadence": "After every proving cycle",
+                        "role": (
+                            "Synthesizes compiler diagnostics, newly banked declarations, and stall-triggered "
+                            "diversity briefs into concrete next-cycle subgoals and tactic skeletons, enforced by "
+                            "the DEAD_SEAM Shortcut & Downstream-Seam Protection Gate."
+                        ),
+                        "catches": ["local tactic stalls", "redundant re-proving", "uncallable shortcut detours"],
+                    },
+                    {
+                        "layer": 3,
+                        "name": "End-of-Tranche Deep Forensic Audit (Strategic Referee)",
+                        "cadence": "End of every multi-cycle tranche",
+                        "role": (
+                            "Audits full untruncated Lean signatures across the entire tranche, updates "
+                            "`STEERING_GUIDANCE.md`, prunes dead/vacuous declarations, recalibrates milestones, "
+                            "and enforces the DEAD_SEAM Asymptotic-Scale & Downstream-Caller Audit."
+                        ),
+                        "catches": [
+                            "wrapper churn without shrinking open hypotheses",
+                            "degenerate/empty core definitions",
+                            "vacuous False -> Q lemmas",
+                            "DEAD_SEAM scale or caller-signature mismatches",
+                        ],
+                    },
+                ],
+                "dead_seam_gate": {
+                    "rule": "A 0-sorry theorem is NOT progress if its downstream consumer can never call it.",
+                    "checks": [
+                        "Asymptotic / Numeric Scale Satisfiability across all concrete parameters",
+                        "Downstream Consumer Compatibility against the next section or target caller",
+                    ],
+                },
+                "frontier_charter": {
+                    "source": "prompts/FRONTIER_CHALLENGE_CHARTER.md",
+                    "enforced_by": [
+                        "scripts/preflight_challenge.py (Pre-Cycle-1 Preflight Gate)",
+                        "core_engine/campaign_runner.py (End-of-Tranche Deep Audit)",
+                    ],
+                    "campaign_modes": {
+                        "formalization": "Default — formalizes known theorems/papers cleanly without requiring an open conjecture.",
+                        "frontier": (
+                            "Hard-enforced — preflight FAILS unless Challenge.lean explicitly declares at least one "
+                            "`[OPEN-FRONTIER WALL]` target (citing the literature boundary) alongside optional "
+                            "`[STEPPING-STONE]` scaffolding targets."
+                        ),
+                    },
+                    "optional_pre_cycle_stages": {
+                        "stage_0": (
+                            "POST /api/campaigns/{campaign_id}/stage0 (Optional) — Problem-Validity & 3-Zone "
+                            "Climbability Rubric check (Zone 1 Too Easy vs Zone 2 Frontier Sweet Spot vs Zone 3 "
+                            "Classical Brick Wall + counterexample reminder). Skip freely for straightforward formalizations."
+                        ),
+                        "stage_0_5": (
+                            "POST /api/campaigns/{campaign_id}/preflight (Optional/Configurable) — Pre-Cycle-1 "
+                            "Challenge.lean + TestLemmas.lean Lean 4 compile & hard-enforced frontier_charter gate "
+                            "(supports campaign_mode: auto|formalization|frontier)."
+                        ),
+                    },
+                },
+            },
+            "endpoints": {
+                "auth_and_keys": [
+                    "GET /api/auth/config",
+                    "POST /api/auth/google",
+                    "GET /api/auth/me",
+                    "POST /api/auth/logout",
+                    "GET /api/keys",
+                    "PUT /api/keys",
+                ],
+                "campaigns": [
+                    "GET /api/campaigns",
+                    "GET /api/campaigns/{campaign_id}",
+                    "POST /api/campaigns",
+                    "POST /api/campaigns/from-example",
+                    "POST /api/campaigns/{campaign_id}/stage0",
+                    "POST /api/campaigns/{campaign_id}/preflight",
+                    "POST /api/campaigns/{campaign_id}/start",
+                    "POST /api/campaigns/{campaign_id}/stop",
+                    "POST /api/campaigns/{campaign_id}/treeshake",
+                ],
+                "steering_and_checkpoints": [
+                    "GET /api/campaigns/{campaign_id}/steering",
+                    "PUT /api/campaigns/{campaign_id}/steering",
+                    "GET /api/campaigns/{campaign_id}/steering/history",
+                    "POST /api/campaigns/{campaign_id}/steering/rollback",
+                    "POST /api/campaigns/{campaign_id}/steering/directive",
+                    "POST /api/campaigns/{campaign_id}/checkpoint",
+                    "POST /api/campaigns/{campaign_id}/approve-steering",
+                ],
+                "library_palomar_and_streaming": [
+                    "GET /api/campaigns/{campaign_id}/library/search",
+                    "GET /api/palomar/search",
+                    "POST /api/campaigns/{campaign_id}/palomar/package",
+                    "GET /api/campaigns/{campaign_id}/palomar/download",
+                    "POST /api/campaigns/{campaign_id}/palomar/publish",
+                    "GET /api/campaigns/{campaign_id}/logs",
+                    "GET /api/campaigns/{campaign_id}/stream",
+                ],
+                "discovery_and_a2a": [
+                    "GET /api/health",
+                    "GET /api/docs",
+                    "GET /api/documentation",
+                    "GET /.well-known/agent.json",
+                    "POST /a2a",
+                ],
+            },
+        }
+
+    # -----------------------------------------------------------------------
     # Authentication Endpoints
     # -----------------------------------------------------------------------
 
@@ -550,6 +717,45 @@ def create_app(
         except FileNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    @application.post("/api/campaigns/{campaign_id}/stage0")
+    async def api_stage0_campaign(
+        campaign_id: str,
+        req: Optional[PreflightRequest] = None,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        """Optional Stage-0 Problem-Validity & 3-Zone Climbability Audit (non-blocking for formalizations)."""
+        mgr = get_user_manager(user)
+        body = req or PreflightRequest(skip_lean=True)
+        try:
+            pf = await asyncio.to_thread(
+                mgr.run_preflight,
+                campaign_id,
+                skip_lean=True,
+                timeout=body.timeout,
+                campaign_mode=body.campaign_mode,
+            )
+            charter_path = Path(__file__).resolve().parent.parent / "prompts" / "FRONTIER_CHALLENGE_CHARTER.md"
+            return {
+                "stage": "0",
+                "optional": True,
+                "campaign_id": campaign_id,
+                "campaign_mode": pf.get("campaign_mode", "formalization"),
+                "ok": pf.get("ok", False),
+                "checks": pf.get("checks", []),
+                "errors": pf.get("errors", []),
+                "rubric": {
+                    "zone_1": "Too Easy / Scaffolding Only (< 10 cycles on standard tier; valid for formalization mode or [STEPPING-STONE]).",
+                    "zone_2": "Frontier Sweet Spot (world-first Lean 4 wall with concrete analytic/algebraic proof mechanism; climbable to 100%).",
+                    "zone_3": "80-Year Classical Brick Wall (enter only with explicit Lateral-Invariant Harvest charter).",
+                    "counterexample_gate": "Stress-test every proposed frontier inequality on extremal/boundary cases before Cycle 1.",
+                },
+                "charter_available": charter_path.is_file(),
+            }
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
     @application.post("/api/campaigns/{campaign_id}/preflight")
     async def api_preflight_campaign(
         campaign_id: str,
@@ -564,6 +770,7 @@ def create_app(
                 campaign_id,
                 skip_lean=body.skip_lean,
                 timeout=body.timeout,
+                campaign_mode=body.campaign_mode,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
