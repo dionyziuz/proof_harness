@@ -129,6 +129,12 @@ class FromExampleRequest(BaseModel):
     supervisor: Optional[SupervisorPayload] = None
 
 
+class AttachWorkspaceRequest(BaseModel):
+    work_dir: str = Field(..., min_length=1)
+    campaign_id: Optional[str] = None
+    name: Optional[str] = None
+
+
 class StartRequest(BaseModel):
     dry_run: bool = False
 
@@ -488,6 +494,8 @@ def create_app(
                     "GET /api/campaigns/{campaign_id}",
                     "POST /api/campaigns",
                     "POST /api/campaigns/from-example",
+                    "POST /api/campaigns/attach",
+                    "DELETE /api/campaigns/{campaign_id}/detach",
                     "POST /api/campaigns/{campaign_id}/stage0",
                     "POST /api/campaigns/{campaign_id}/preflight",
                     "POST /api/campaigns/{campaign_id}/start",
@@ -712,6 +720,50 @@ def create_app(
             )
             sync_campaign_record(user, camp)
             return camp
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.post("/api/campaigns/attach", status_code=201)
+    async def api_attach_workspace(
+        req: AttachWorkspaceRequest,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        """Registers an existing local campaign directory without copying or moving files."""
+        if not (user.is_admin or not auth.auth_required):
+            raise HTTPException(
+                status_code=403,
+                detail="Attaching local filesystem workspaces requires admin privileges or local dev mode.",
+            )
+        mgr = get_user_manager(user)
+        try:
+            camp = mgr.attach_workspace(
+                req.work_dir,
+                campaign_id=req.campaign_id,
+                name=req.name,
+            )
+            sync_campaign_record(user, camp)
+            return camp
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @application.delete("/api/campaigns/{campaign_id}/detach")
+    async def api_detach_workspace(
+        campaign_id: str,
+        user: AuthenticatedUser = Depends(require_user),
+    ) -> Dict[str, Any]:
+        """Unregisters an externally attached workspace without deleting any workspace files."""
+        if not (user.is_admin or not auth.auth_required):
+            raise HTTPException(
+                status_code=403,
+                detail="Detaching local filesystem workspaces requires admin privileges or local dev mode.",
+            )
+        mgr = get_user_manager(user)
+        try:
+            return mgr.detach_workspace(campaign_id)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except FileNotFoundError as exc:
@@ -1157,6 +1209,7 @@ def create_app(
                     "awaiting_human_approval": camp.get("awaiting_human_approval", False),
                     "proposed_steering": camp.get("proposed_steering", ""),
                     "metrics": camp["metrics"],
+                    "milestones": camp.get("milestones"),
                     "new_lines": new_lines,
                     "synthesis": logs_data.get("synthesis", ""),
                 }

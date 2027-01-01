@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Unified 6-Tier Proving Launcher for proof_harness
+# Unified 6-Tier Proving Launcher for proof_harness (powered by core_engine/campaign_runner.py)
 # Usage:
-#   ./scripts/launch_tier.sh <low|standard|medium|high|claude_medium|claude_high> <tmux_session> <work_dir> <task_json> [cycles] [rss_gb]
+#   ./scripts/launch_tier.sh [--dry-run] <low|standard|medium|high|claude_medium|claude_high> <tmux_session> <work_dir> <task_json> [cycles] [rss_gb] [--dry-run]
 #
 # Tiers:
 #   low           : RTX 5090 Qwen 4 35B-A3B turns (0 cloud tokens) + Muse Ember 1.1 skeleton/escalation + Neon Medium synthesis + Neon High audit
@@ -13,7 +13,18 @@
 
 set -euo pipefail
 
-TIER="${1:?Usage: $0 <low|standard|medium|high|claude_medium|claude_high> <tmux_session> <work_dir> <task_json> [cycles] [rss_gb]}"
+DRY_RUN=0
+POSITIONAL=()
+for arg in "$@"; do
+  if [[ "$arg" == "--dry-run" ]]; then
+    DRY_RUN=1
+  else
+    POSITIONAL+=("$arg")
+  fi
+done
+set -- "${POSITIONAL[@]}"
+
+TIER="${1:?Usage: $0 [--dry-run] <low|standard|medium|high|claude_medium|claude_high> <tmux_session> <work_dir> <task_json> [cycles] [rss_gb]}"
 TMUX_SESSION="${2:?Missing tmux_session}"
 WORK_DIR="${3:?Missing work_dir}"
 TASK_JSON="${4:?Missing task_json}"
@@ -25,7 +36,8 @@ fi
 CYCLES="${5:-$DEFAULT_CYCLES}"
 RSS_GB="${6:-16.0}"
 
-HARNESS_ROOT="/home/sysadmin/Documents/github/proof_harness"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HARNESS_ROOT="${PROOF_HARNESS_ROOT:-$(cd "$SCRIPT_DIR/.." && pwd)}"
 
 case "$TIER" in
   low)
@@ -115,7 +127,21 @@ else
   SYNTH_MODEL="${SYNTH_PRIMARY_MODEL:-gemini-4-neon-high}"
   AUDIT_MODEL="${TRANCHE_AUDIT_MODEL:-gemini-4-neon-xhigh}"
 fi
-CMD="cd $HARNESS_ROOT && ${EMBER_KEY_LOAD}SYNTH_PRIMARY_MODEL=$SYNTH_MODEL TRANCHE_AUDIT_MODEL=$AUDIT_MODEL PROVER_MAX_RSS_GB=$RSS_GB ENABLE_CARBON_TRANCHE_AUDIT=1 ENABLE_DIVERSITY_BRANCHING=$DIVERSITY_FLAG ENABLE_AUTO_TREESHAKE=$TREESHAKE_FLAG .venv/bin/python3 data/personal/numbertheory/run_autonomous_loop.py --work-dir $WORK_DIR --task-file $TASK_JSON ${PROVER_ARGS[*]} ${EMBER_KEY_ARGS} --cycles $CYCLES --repair-attempts 4 --allow-overtime; exec bash"
+
+PROVER_SCRIPT_ARG=""
+DEFAULT_PROVER_SCRIPT="${PROOF_HARNESS_PROVER_SCRIPT:-$HARNESS_ROOT/data/personal/numbertheory/run_conjectures_prover.py}"
+if [[ -f "$DEFAULT_PROVER_SCRIPT" ]]; then
+  PROVER_SCRIPT_ARG="--prover-script $DEFAULT_PROVER_SCRIPT"
+fi
+
+CMD="cd $HARNESS_ROOT && ${EMBER_KEY_LOAD}SYNTH_PRIMARY_MODEL=$SYNTH_MODEL TRANCHE_AUDIT_MODEL=$AUDIT_MODEL PROVER_MAX_RSS_GB=$RSS_GB ENABLE_CARBON_TRANCHE_AUDIT=1 ENABLE_DIVERSITY_BRANCHING=$DIVERSITY_FLAG ENABLE_AUTO_TREESHAKE=$TREESHAKE_FLAG .venv/bin/python3 -m core_engine.campaign_runner --work-dir $WORK_DIR --task-file $TASK_JSON ${PROVER_SCRIPT_ARG} ${PROVER_ARGS[*]} ${EMBER_KEY_ARGS} --cycles $CYCLES --repair-attempts 4 --allow-overtime; exec bash"
+
+if [[ "$DRY_RUN" == "1" ]]; then
+  echo "[DRY-RUN] tier=$TIER tmux=$TMUX_SESSION work_dir=$WORK_DIR task_json=$TASK_JSON cycles=$CYCLES rss=${RSS_GB}GB"
+  echo "[DRY-RUN] synth_model=$SYNTH_MODEL audit_model=$AUDIT_MODEL"
+  echo "[DRY-RUN] cmd=$CMD"
+  exit 0
+fi
 
 if tmux has-session -t "$TMUX_SESSION" 2>/dev/null; then
   echo "ERROR: tmux session '$TMUX_SESSION' already exists. Kill it or send-keys manually." >&2

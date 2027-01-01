@@ -48,9 +48,26 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+from core_engine.library_aggregator import (
+    aggregate_library,
+    compute_milestone_progress,
+    prewarm_preloaded_olean,
+    resolve_library_file,
+    resolve_task_file,
+)
+from core_engine.steering_auditor import (
+    DEFAULT_BASE_URL as DEFAULT_AUDITOR_BASE_URL,
+    detect_latest_cycle,
+    resolve_provider_family,
+    run_steering_audit,
+)
 from core_engine.tree_shaker import (
     DEFAULT_RECENT_CYCLES,
     TreeShakeResult,
+    is_auto_treeshake_enabled,
+    load_treeshake_state,
+    maybe_auto_treeshake,
+    should_trigger_treeshake,
     strip_lean_comments_and_strings,
     tree_shake_library,
 )
@@ -179,7 +196,7 @@ class SupervisorPolicy:
     pause_after_cycle: bool = False
 
     def __post_init__(self) -> None:
-        if self.tier not in ("low", "medium", "high"):
+        if self.tier not in ("low", "standard", "medium", "high", "claude_medium", "claude_high"):
             self.tier = "medium"
         self.cycles = max(1, int(self.cycles))
         self.iterations_per_cycle = max(1, int(self.iterations_per_cycle))
@@ -417,6 +434,281 @@ def parse_library_metrics(work_dir: Path) -> Dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------------------
+# Pure-Provider Synthesis Ladder, WIRING Mode & Smart Resume Helpers
+# ---------------------------------------------------------------------------
+
+
+def build_synthesis_ladder(
+    primary_model: str,
+    *,
+    fast_final_sync: bool = False,
+    include_carbon: bool = False,
+    xhigh_timeout: int = 1200,
+    carbon_timeout: int = 900,
+    high_timeout: int = 600,
+    medium_timeout: int = 180,
+) -> List[Tuple[str, int]]:
+    """Constructs a strictly pure-provider synthesis fallback ladder.
+
+    Provider Isolation Guarantee:
+    - `claude-*` stays strictly on Claude models (NEVER falls back to any `gemini-*` model).
+    - `gemini-*` stays strictly on Gemini models (NEVER falls back to any `claude-*` model).
+    - `muse-*`, `qwen-*`, and custom/BYOK models stay strictly on their own model/provider.
+    """
+    primary = (primary_model or "gemini-4-neon-high").strip()
+    primary_lower = primary.lower()
+    family = resolve_provider_family(primary_lower)
+    ladder: List[Tuple[str, int]] = []
+
+    if family == "claude":
+        if fast_final_sync:
+            ladder.extend(
+                [
+                    ("claude-sonnet-5-5-high", medium_timeout),
+                    ("claude-sonnet-5-5-medium", 180),
+                ]
+            )
+        else:
+            ladder.append((primary, high_timeout))
+            if primary_lower != "claude-sonnet-5-5-high":
+                ladder.append(("claude-sonnet-5-5-high", medium_timeout))
+            if primary_lower != "claude-sonnet-5-5-medium":
+                ladder.append(("claude-sonnet-5-5-medium", 180))
+        return ladder
+
+    if family == "gemini":
+        if fast_final_sync:
+            ladder.extend(
+                [
+                    ("gemini-4-neon-medium", medium_timeout),
+                    ("gemini-4-neon-low", 120),
+                    ("gemini-4-hydrogen-high", 300),
+                ]
+            )
+            return ladder
+        if primary_lower == "gemini-4-neon-xhigh":
+            ladder.append(("gemini-4-neon-xhigh", xhigh_timeout))
+        if include_carbon:
+            ladder.append(("gemini-4-carbon-high", carbon_timeout))
+        if primary_lower != "gemini-4-neon-medium":
+            ladder.append(("gemini-4-neon-high", high_timeout))
+        ladder.extend(
+            [
+                ("gemini-4-neon-medium", medium_timeout),
+                ("gemini-4-neon-low", 120),
+                ("gemini-4-hydrogen-high", 300),
+            ]
+        )
+        # Deduplicate while preserving order
+        seen: set[str] = set()
+        deduped: List[Tuple[str, int]] = []
+        for m, t in ladder:
+            if m not in seen:
+                seen.add(m)
+                deduped.append((m, t))
+        return deduped
+
+    # Pure-provider isolation for muse-*, qwen-*, and custom/BYOK OpenAI-compatible models
+    return [(primary, medium_timeout if fast_final_sync else high_timeout)]
+
+
+def detect_cycle_mode(
+    work_dir: Path,
+    cycle: int = 0,
+    *,
+    task_file: Optional[Path] = None,
+) -> Tuple[str, str]:
+    """Detects whether the upcoming cycle should run in `wiring` or `standard` (PROVING) mode.
+
+    Priority order:
+    1. `TACTICAL_STEERING.md` explicit `CYCLE_MODE: WIRING|STANDARD|PROVING`
+    2. `STEERING_GUIDANCE.md` explicit `CYCLE_MODE: WIRING|STANDARD|PROVING`
+    3. New-project guardrail for implicit triggers (`1 <= cycle <= 5` -> `standard`)
+    4. Active Section 4 of `task_file` explicit `CYCLE_MODE: WIRING|STANDARD|PROVING`
+    5. Latest end-of-tranche audit log (`Closing Wiring` verdict within the last 10 cycles)
+    """
+    work_dir = Path(work_dir)
+    mode_re = re.compile(r"\bCYCLE_MODE\s*:\s*(WIRING|STANDARD|PROVING)\b", re.IGNORECASE)
+
+    def _norm(val: str) -> str:
+        return "wiring" if val.lower() == "wiring" else "standard"
+
+    tactical_p = work_dir / "TACTICAL_STEERING.md"
+    if tactical_p.is_file():
+        m = mode_re.search(tactical_p.read_text(encoding="utf-8", errors="replace"))
+        if m:
+            return _norm(m.group(1)), "TACTICAL_STEERING.md"
+
+    steering_p = work_dir / "STEERING_GUIDANCE.md"
+    if steering_p.is_file():
+        m = mode_re.search(steering_p.read_text(encoding="utf-8", errors="replace"))
+        if m:
+            return _norm(m.group(1)), "STEERING_GUIDANCE.md"
+
+    if 1 <= cycle <= 5:
+        return "standard", "new-project default (cycles 1..5 PROVING)"
+
+    resolved_tf = resolve_task_file(work_dir, task_file)
+    if resolved_tf is not None and resolved_tf.is_file():
+        try:
+            prompt_txt = json.loads(resolved_tf.read_text(encoding="utf-8")).get("prompt", "")
+            m_s4 = re.search(r"\n4\.\s+MATHEMATICAL ARSENAL\b", prompt_txt)
+            s4_txt = prompt_txt[m_s4.start() :] if m_s4 else prompt_txt
+            m = mode_re.search(s4_txt)
+            if m:
+                return _norm(m.group(1)), "Section 4 synthesis"
+        except Exception:
+            pass
+
+    logs_dir = work_dir / "archive" / "logs"
+    if logs_dir.is_dir():
+        audits = sorted(logs_dir.glob("cycle_*_carbon_deep_steering_audit.log"))
+        if audits:
+            latest_a = audits[-1]
+            m_c = re.match(r"cycle_(\d+)_", latest_a.name)
+            audit_cycle = int(m_c.group(1)) if m_c else 0
+            if audit_cycle > 0 and (cycle <= 0 or (cycle - audit_cycle) <= 10):
+                a_txt = latest_a.read_text(encoding="utf-8", errors="replace")
+                m_rep = re.search(
+                    r"##\s*AUDIT REPORT(.*?)(?:<STEERING_GUIDANCE_UPDATE>|<NO_STEERING_UPDATE_NEEDED|\Z)",
+                    a_txt,
+                    re.DOTALL,
+                )
+                rep_txt = m_rep.group(1)[:1200] if m_rep else a_txt[-2000:]
+                if re.search(r"Executive\s+Verdict[^\n]*Closing\s+Wiring", rep_txt, re.IGNORECASE):
+                    return "wiring", f"Tranche audit (Cycle {audit_cycle}: Closing Wiring)"
+
+    return "standard", "default"
+
+
+def resolve_cycle_budget(
+    cycle_mode: str,
+    max_iterations: int = 6,
+    repair_attempts: int = 4,
+) -> Tuple[int, int]:
+    """Computes effective `(iterations, repair_attempts)` budget (elevated for WIRING mode)."""
+    if (cycle_mode or "").strip().lower() == "wiring":
+        return max(int(max_iterations), 10), max(int(repair_attempts), 6)
+    return int(max_iterations), int(repair_attempts)
+
+
+def cycle_state_file(work_dir: Path, cycle: int) -> Path:
+    return Path(work_dir) / "archive" / "logs" / f"cycle_{cycle}.state.json"
+
+
+def write_cycle_state(work_dir: Path, cycle: int, phase: str, **extra: Any) -> Path:
+    """Atomically persists per-cycle execution phase for Smart Resume crash/interrupt recovery."""
+    logs_dir = Path(work_dir) / "archive" / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    sf = cycle_state_file(work_dir, cycle)
+    payload: Dict[str, Any] = {
+        "cycle": cycle,
+        "phase": phase,
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    payload.update(extra)
+    tmp_file = sf.with_suffix(sf.suffix + ".tmp")
+    with open(tmp_file, "w", encoding="utf-8") as f:
+        json.dump(payload, f, indent=2)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp_file, sf)
+    return sf
+
+
+def infer_legacy_cycle_phase(
+    work_dir: Path,
+    cycle: int,
+    task_slug: str,
+    task_file: Optional[Path] = None,
+) -> str:
+    """Infers Smart Resume phase for cycles started before `cycle_<k>.state.json` existed."""
+    logs_dir = Path(work_dir) / "archive" / "logs"
+    cycle_log = logs_dir / f"cycle_{cycle}_{task_slug}_session.log"
+    if not cycle_log.is_file():
+        return "not_started"
+
+    brief_log = logs_dir / f"cycle_{cycle}_neon_strategic_brief.log"
+    legacy_brief_log = logs_dir / f"cycle_{cycle}_carbon_high_strategic_brief.log"
+    next_cycle_log = logs_dir / f"cycle_{cycle + 1}_{task_slug}_session.log"
+    if brief_log.is_file() or legacy_brief_log.is_file() or next_cycle_log.is_file():
+        return "done"
+
+    loop_log = logs_dir / "autonomous_loop_execution.log"
+    task_name = task_file.name if task_file is not None else "task.json"
+    if loop_log.is_file():
+        text = loop_log.read_text(encoding="utf-8", errors="ignore")
+        if re.search(rf"HYBRID PROVING LOOP: CYCLE {cycle + 1}/", text):
+            return "done"
+        if re.search(rf"Completed cycles \d+ to {cycle}\b", text):
+            return "done"
+
+        banner_matches = list(re.finditer(rf"HYBRID PROVING LOOP: CYCLE {cycle}/", text))
+        if banner_matches:
+            slice_text = text[banner_matches[-1].start() :]
+            if (
+                f"Updated {task_name} with Neon strategic brief." in slice_text
+                or f"Updated {task_name} with Carbon strategic brief." in slice_text
+                or f"Updated {task_name} with strategic brief." in slice_text
+                or "Strategic synthesis returned empty response; retaining current prompt." in slice_text
+                or f"SUCCESS! Proof 100% verified by Lean 4 kernel in Cycle {cycle}!" in slice_text
+            ):
+                return "done"
+            if "Aggregator completed successfully." in slice_text:
+                return "synthesis"
+            if f"Cycle {cycle}: Prover process finished" in slice_text:
+                return "aggregation"
+
+    return "prover"
+
+
+def get_cycle_resume_state(
+    work_dir: Path,
+    cycle: int,
+    task_slug: str,
+    task_file: Optional[Path] = None,
+) -> Dict[str, Any]:
+    sf = cycle_state_file(work_dir, cycle)
+    if sf.is_file():
+        try:
+            data = json.loads(sf.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and data.get("phase"):
+                return data
+        except Exception:
+            pass
+    return {"cycle": cycle, "phase": infer_legacy_cycle_phase(work_dir, cycle, task_slug, task_file=task_file)}
+
+
+def find_resume_cycle(
+    work_dir: Path,
+    task_slug: str,
+    task_file: Optional[Path] = None,
+) -> Tuple[int, Dict[str, Any]]:
+    """Finds the first incomplete/interrupted or unstarted cycle for Smart Resume."""
+    cycle = 1
+    while True:
+        state = get_cycle_resume_state(work_dir, cycle, task_slug, task_file=task_file)
+        if state.get("phase") != "done":
+            return cycle, state
+        cycle += 1
+
+
+def clear_cycle_artifacts(work_dir: Path, cycle: int, task_slug: str) -> None:
+    """Removes per-cycle logs, state, and checkpoints when `--restart-cycle` is used."""
+    logs_dir = Path(work_dir) / "archive" / "logs"
+    targets = [
+        cycle_state_file(work_dir, cycle),
+        logs_dir / f"cycle_{cycle}_{task_slug}_session.log",
+        logs_dir / f"cycle_{cycle}_{task_slug}_session.ckpt.json",
+        logs_dir / f"cycle_{cycle}_neon_strategic_brief.log",
+        logs_dir / f"cycle_{cycle}_carbon_high_strategic_brief.log",
+    ]
+    for path in targets:
+        if path.is_file():
+            path.unlink()
+
+
 def _is_pid_alive(pid: Optional[int]) -> bool:
     if not pid or pid <= 0:
         return False
@@ -471,6 +763,7 @@ class CampaignManager:
         campaigns_root: Optional[Path] = None,
         examples_root: Optional[Path] = None,
         validator_root: Optional[Path] = None,
+        attached_workspaces: Optional[Dict[str, Path]] = None,
     ) -> None:
         self.campaigns_root = Path(campaigns_root or DEFAULT_CAMPAIGNS_ROOT).resolve()
         self.examples_root = Path(examples_root or DEFAULT_EXAMPLES_ROOT).resolve()
@@ -479,10 +772,123 @@ class CampaignManager:
         self._lock = threading.RLock()
         self._procs: Dict[str, subprocess.Popen] = {}
         self._log_handles: Dict[str, Any] = {}
+        if attached_workspaces:
+            for cid, wdir in attached_workspaces.items():
+                try:
+                    self.attach_workspace(wdir, campaign_id=cid)
+                except Exception:
+                    pass
+
+    def _attached_registry_path(self) -> Path:
+        return self.campaigns_root / ".attached_workspaces.json"
+
+    def _load_attached_registry(self) -> Dict[str, Dict[str, Any]]:
+        rp = self._attached_registry_path()
+        if not rp.is_file():
+            return {}
+        try:
+            raw = json.loads(rp.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                return {
+                    str(k): v
+                    for k, v in raw.items()
+                    if isinstance(v, dict) and isinstance(v.get("work_dir"), str)
+                }
+        except Exception:
+            pass
+        return {}
+
+    def _save_attached_registry(self, reg: Dict[str, Dict[str, Any]]) -> None:
+        rp = self._attached_registry_path()
+        rp.parent.mkdir(parents=True, exist_ok=True)
+        tmp = rp.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(reg, indent=2) + "\n", encoding="utf-8")
+        os.replace(tmp, rp)
+
+    def list_attached_workspaces(self) -> Dict[str, Dict[str, Any]]:
+        """Returns the map of externally attached workspaces registered with this manager."""
+        with self._lock:
+            return self._load_attached_registry()
+
+    def attach_workspace(
+        self,
+        work_dir: Path | str,
+        *,
+        campaign_id: Optional[str] = None,
+        name: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Registers an existing local campaign directory by path without copying or moving files."""
+        resolved = Path(work_dir).expanduser().resolve()
+        if not resolved.is_dir():
+            raise FileNotFoundError(f"Workspace directory not found: {resolved}")
+
+        cid = _sanitize_campaign_id(campaign_id or resolved.name)
+        with self._lock:
+            reg = self._load_attached_registry()
+            existing_managed = self.campaigns_root / cid
+            if existing_managed.is_dir() and existing_managed.resolve() != resolved:
+                raise ValueError(
+                    f"Campaign ID '{cid}' already exists as a managed campaign; pass a distinct campaign_id."
+                )
+            existing_entry = reg.get(cid)
+            if existing_entry is not None and Path(existing_entry["work_dir"]).resolve() != resolved:
+                raise ValueError(
+                    f"Campaign ID '{cid}' is already attached to '{existing_entry['work_dir']}'."
+                )
+            reg[cid] = {
+                "work_dir": str(resolved),
+                "name": (name or "").strip() or resolved.name,
+                "attached_at": _utc_now(),
+            }
+            self._save_attached_registry(reg)
+        return self.get_campaign(cid)
+
+    def detach_workspace(self, campaign_id: str) -> Dict[str, Any]:
+        """Unregisters an externally attached workspace without modifying or deleting any files."""
+        cid = _validate_existing_id(campaign_id)
+        with self._lock:
+            reg = self._load_attached_registry()
+            removed = reg.pop(cid, None)
+            if removed is None:
+                raise FileNotFoundError(f"Attached workspace not found: {cid}")
+            self._save_attached_registry(reg)
+        return {"detached": True, "campaign_id": cid, "work_dir": removed.get("work_dir")}
+
+    def _is_attached(self, campaign_id: str) -> bool:
+        return campaign_id in self._load_attached_registry()
 
     def _campaign_dir(self, campaign_id: str) -> Path:
         cid = _validate_existing_id(campaign_id)
+        reg = self._load_attached_registry()
+        if cid in reg:
+            return Path(reg[cid]["work_dir"]).resolve()
         return self.campaigns_root / cid
+
+    def _load_or_infer_config(self, work_dir: Path, campaign_id: str) -> CampaignConfig:
+        """Loads `campaign.json`/`.yaml` if present, or infers a non-destructive config for legacy workspaces."""
+        cfg_path = self._config_path(work_dir)
+        if cfg_path.is_file():
+            return CampaignConfig.load(cfg_path)
+
+        reg_entry = self._load_attached_registry().get(campaign_id) or {}
+        inferred_name = str(reg_entry.get("name") or work_dir.name)
+        inferred_desc = ""
+        task_file = resolve_task_file(work_dir)
+        if task_file is not None and task_file.is_file():
+            try:
+                tdata = json.loads(task_file.read_text(encoding="utf-8"))
+                inferred_name = str(tdata.get("task_id") or inferred_name)
+                inferred_desc = str(tdata.get("description") or "")[:300]
+            except Exception:
+                pass
+        enable_audit = (work_dir / "ENABLE_CARBON_TRANCHE_AUDIT").is_file()
+        return CampaignConfig(
+            campaign_id=campaign_id,
+            name=inferred_name,
+            description=inferred_desc,
+            supervisor=SupervisorPolicy(enable_tranche_audit=enable_audit),
+            validator_root=str(self.validator_root),
+        )
 
     def _config_path(self, work_dir: Path) -> Path:
         for name in ("campaign.json", "campaign.yaml", "campaign.yml"):
@@ -671,17 +1077,12 @@ class CampaignManager:
         )
 
     def get_campaign(self, campaign_id: str) -> Dict[str, Any]:
-        """Returns full metadata, config, and live metrics for a single campaign."""
+        """Returns full metadata, config, live metrics, and milestone progress for a single campaign."""
         work_dir = self._campaign_dir(campaign_id)
         if not work_dir.is_dir():
             raise FileNotFoundError(f"Campaign not found: {campaign_id}")
 
-        cfg_path = self._config_path(work_dir)
-        cfg = (
-            CampaignConfig.load(cfg_path)
-            if cfg_path.is_file()
-            else CampaignConfig(campaign_id=campaign_id, name=campaign_id)
-        )
+        cfg = self._load_or_infer_config(work_dir, campaign_id)
         state = self._load_state(work_dir)
         running, pid = self._is_running(campaign_id, state)
         if not running and state.get("status") == "running":
@@ -689,18 +1090,43 @@ class CampaignManager:
             state["pid"] = None
             self._save_state(work_dir, state)
 
+        # For attached/legacy workspaces without campaign_state.json, infer latest cycle from logs
+        inferred_cycle = int(state.get("cycle", 0))
+        inferred_phase = str(state.get("phase", "ready"))
+        if inferred_cycle == 0 and not self._state_path(work_dir).is_file():
+            logs_dir = work_dir / "archive" / "logs"
+            latest_c = detect_latest_cycle(logs_dir)
+            if latest_c > 0:
+                inferred_cycle = latest_c
+                cstate = cycle_state_file(work_dir, latest_c)
+                if cstate.is_file():
+                    try:
+                        inferred_phase = str(
+                            json.loads(cstate.read_text(encoding="utf-8")).get("phase") or inferred_phase
+                        )
+                    except Exception:
+                        pass
+
         metrics = parse_library_metrics(work_dir)
+        milestones = compute_milestone_progress(work_dir, problem_label=cfg.name)
+        task_file = resolve_task_file(work_dir)
+        cycle_mode, cycle_mode_source = detect_cycle_mode(work_dir, cycle=inferred_cycle, task_file=task_file)
+
         return {
             "campaign_id": campaign_id,
             "name": cfg.name,
             "description": cfg.description,
             "work_dir": str(work_dir),
+            "attached": self._is_attached(campaign_id),
+            "task_file": str(task_file) if task_file is not None else None,
             "running": running,
             "pid": pid,
             "status": "running" if running else state.get("status", "idle"),
-            "cycle": int(state.get("cycle", 0)),
+            "cycle": inferred_cycle,
             "max_cycles": int(state.get("max_cycles", cfg.supervisor.cycles)),
-            "phase": state.get("phase", "ready"),
+            "phase": inferred_phase,
+            "cycle_mode": cycle_mode,
+            "cycle_mode_source": cycle_mode_source,
             "started_at": state.get("started_at"),
             "updated_at": state.get("updated_at"),
             "last_preflight": state.get("last_preflight"),
@@ -710,24 +1136,38 @@ class CampaignManager:
             "proposed_steering": str(state.get("proposed_steering") or ""),
             "resume_from_cycle": int(state.get("resume_from_cycle", 1)),
             "metrics": metrics,
+            "milestones": milestones,
             "config": cfg.to_dict(),
             "has_test_lemmas": (work_dir / "TestLemmas.lean").is_file(),
         }
 
     def list_campaigns(self) -> List[Dict[str, Any]]:
-        """Lists all campaigns under `campaigns_root`."""
+        """Lists all managed campaigns under `campaigns_root` plus all attached external workspaces."""
         items: List[Dict[str, Any]] = []
-        if not self.campaigns_root.is_dir():
-            return items
-        for entry in sorted(self.campaigns_root.iterdir()):
-            if not entry.is_dir():
+        seen_ids: set[str] = set()
+        if self.campaigns_root.is_dir():
+            for entry in sorted(self.campaigns_root.iterdir()):
+                if not entry.is_dir():
+                    continue
+                if not _SAFE_ID_RE.match(entry.name):
+                    continue
+                if not (entry / "campaign.json").is_file() and not (entry / "Challenge.lean").is_file():
+                    continue
+                try:
+                    items.append(self.get_campaign(entry.name))
+                    seen_ids.add(entry.name)
+                except Exception:
+                    continue
+
+        for cid, meta in sorted(self._load_attached_registry().items()):
+            if cid in seen_ids:
                 continue
-            if not _SAFE_ID_RE.match(entry.name):
-                continue
-            if not (entry / "campaign.json").is_file() and not (entry / "Challenge.lean").is_file():
+            wdir = Path(meta.get("work_dir", ""))
+            if not wdir.is_dir():
                 continue
             try:
-                items.append(self.get_campaign(entry.name))
+                items.append(self.get_campaign(cid))
+                seen_ids.add(cid)
             except Exception:
                 continue
         return items
@@ -748,7 +1188,7 @@ class CampaignManager:
         if not work_dir.is_dir():
             raise FileNotFoundError(f"Campaign not found: {campaign_id}")
 
-        cfg = CampaignConfig.load(self._config_path(work_dir))
+        cfg = self._load_or_infer_config(work_dir, campaign_id)
         state = self._load_state(work_dir)
         running, pid = self._is_running(campaign_id, state)
         if running:
@@ -842,6 +1282,10 @@ class CampaignManager:
             ]
             if is_dry_or_mock:
                 cmd.append("--dry-run")
+            elif not self._config_path(work_dir).is_file():
+                tf = resolve_task_file(work_dir)
+                if tf is not None:
+                    cmd.extend(["--task-file", str(tf)])
 
         # Reset resume_from_cycle to 1 if starting a fresh/completed/idle campaign
         if state.get("status") not in ("paused",):
@@ -951,7 +1395,7 @@ class CampaignManager:
         if not work_dir.is_dir():
             raise FileNotFoundError(f"Campaign not found: {campaign_id}")
 
-        cfg = CampaignConfig.load(self._config_path(work_dir))
+        cfg = self._load_or_infer_config(work_dir, campaign_id)
         # Ensure task_bundle is synced before preflight
         ch_file = work_dir / "Challenge.lean"
         if ch_file.is_file() and not (work_dir / "task_bundle" / "manifest.json").is_file():
@@ -997,7 +1441,7 @@ class CampaignManager:
         if not work_dir.is_dir():
             raise FileNotFoundError(f"Campaign not found: {campaign_id}")
 
-        cfg = CampaignConfig.load(self._config_path(work_dir))
+        cfg = self._load_or_infer_config(work_dir, campaign_id)
         state = self._load_state(work_dir)
         val_root = cfg.resolved_validator_root()
         if not val_root.is_dir() and self.validator_root.is_dir():
@@ -1217,7 +1661,7 @@ class CampaignManager:
         resumed = False
         start_result: Optional[Dict[str, Any]] = None
         if resume:
-            cfg = CampaignConfig.load(self._config_path(work_dir))
+            cfg = self._load_or_infer_config(work_dir, campaign_id)
             resume_cycle = int(state.get("resume_from_cycle", 1))
             if resume_cycle <= cfg.supervisor.cycles:
                 start_result = self.start_campaign(
@@ -1520,7 +1964,17 @@ def run_campaign_loop(work_dir: Path, dry_run: bool = False) -> int:
             if alt.is_file():
                 cfg_path = alt
                 break
-    cfg = CampaignConfig.load(cfg_path)
+    if cfg_path.is_file():
+        cfg = CampaignConfig.load(cfg_path)
+    else:
+        cfg = CampaignConfig(
+            campaign_id=_sanitize_campaign_id(work_dir.name),
+            name=work_dir.name,
+            supervisor=SupervisorPolicy(
+                enable_tranche_audit=(work_dir / "ENABLE_CARBON_TRANCHE_AUDIT").is_file()
+                or os.environ.get("ENABLE_CARBON_TRANCHE_AUDIT", "0").strip() == "1"
+            ),
+        )
     _apply_env_endpoint_overrides(cfg)
 
     if dry_run or cfg.backend_mode == "mock":
@@ -1569,9 +2023,14 @@ def run_campaign_loop(work_dir: Path, dry_run: bool = False) -> int:
     for c in range(start_cycle, cfg.supervisor.cycles + 1):
         _write_state("running", c, "proving", awaiting_human_approval=False)
         before_metrics = parse_library_metrics(work_dir)
+        cycle_mode, mode_source = detect_cycle_mode(work_dir, cycle=c)
+        eff_iters, eff_repairs = resolve_cycle_budget(
+            cycle_mode, cfg.supervisor.iterations_per_cycle, cfg.supervisor.repair_attempts
+        )
         _log(
             f"[Cycle {c}/{cfg.supervisor.cycles}] Starting proving cycle "
-            f"(tier={cfg.supervisor.tier}, prover={cfg.prover.model}, "
+            f"(tier={cfg.supervisor.tier}, mode={cycle_mode.upper()} via {mode_source}, "
+            f"budget={eff_iters}T/{eff_repairs}R, prover={cfg.prover.model}, "
             f"decls={before_metrics['verified_decls']}, closed={before_metrics['closed_targets']}/{before_metrics['total_targets']})"
         )
 
@@ -1659,8 +2118,6 @@ def run_campaign_loop(work_dir: Path, dry_run: bool = False) -> int:
         # 5. Auto tree-shaking check
         if cfg.supervisor.enable_auto_treeshake:
             try:
-                from core_engine.tree_shaker import maybe_auto_treeshake
-
                 ts_res = maybe_auto_treeshake(
                     work_dir=work_dir,
                     cycle=c,
@@ -1696,54 +2153,1255 @@ def run_campaign_loop(work_dir: Path, dry_run: bool = False) -> int:
             _log(f"[Checkpoint] Paused after Cycle {c} — awaiting human-expert approval.")
             return 0
 
-    # 6. End-of-tranche Deep Audit
-    if cfg.supervisor.enable_tranche_audit:
+    # 6. End-of-tranche Deep Audit via unified `core_engine.steering_auditor`
+    audit_requested = (
+        cfg.supervisor.enable_tranche_audit
+        or (work_dir / "ENABLE_CARBON_TRANCHE_AUDIT").is_file()
+        or os.environ.get("ENABLE_CARBON_TRANCHE_AUDIT", "0").strip() == "1"
+    )
+    skip_auto_audit = os.environ.get("SKIP_AUTO_TRANCHE_AUDIT", "0").strip().lower() in ("1", "true", "yes")
+    if audit_requested and not skip_auto_audit:
         _write_state("running", cfg.supervisor.cycles, "tranche_audit")
-        charter_path = Path(__file__).resolve().parent.parent / "prompts" / "FRONTIER_CHALLENGE_CHARTER.md"
-        charter_txt = (
-            "\n\n" + charter_path.read_text(encoding="utf-8", errors="replace").strip()
-            if charter_path.is_file()
-            else ""
-        )
-        audit_text = _call_chat_completion(
-            cfg.auditor,
-            (
-                "You are the End-of-Tranche Deep Auditor. Review the campaign synthesis, check for wrapper churn, "
-                "vacuous hypotheses, and degenerate definitions, and recommend strategic pivots. "
-                "MANDATORY SHORTCUT & DOWNSTREAM-CONSUMER SEAM GATE (DEAD_SEAM & ANTI-HOLLOW-WRAPPER AUDIT): A theorem compiling with "
-                "0 sorry is NOT progress if its downstream consumer can never call it. Explicitly cross-check "
-                "(a) concrete asymptotic/numeric scales across all hypotheses, (b) exact downstream caller "
-                "signature compatibility on the real target object (no shifted/idealized hypotheses that force "
-                "zero/vacuous support), and (c) ZERO hidden internal analytic/correlation hypotheses left open "
-                "on any theorem named `*_uncond` or `*_closed`. Flag any incompatible shortcut as `DEAD_SEAM "
-                "(PERMANENTLY BANNED FOR DOWNSTREAM CALLERS)` and any open-hypothesis wrapper as `HOLLOW_WRAPPER "
-                "(KEEP STAGE OPEN)`, recalibrate over-credited milestones honestly, and pivot to the true "
-                "downstream-compatible mathematical engine."
-                + charter_txt
-            ),
-            synth_path.read_text(encoding="utf-8", errors="replace") if synth_path.is_file() else "",
-        )
-        if audit_text:
-            with open(synth_path, "a", encoding="utf-8") as f:
-                f.write(f"\n\n## End-of-Tranche Deep Audit ({cfg.auditor.model})\n{audit_text}\n")
-        _log(f"[Tranche Audit] Completed ({cfg.auditor.model}).")
+        audit_model = os.environ.get("TRANCHE_AUDIT_MODEL", "").strip() or cfg.auditor.model
+        try:
+            meta = run_steering_audit(
+                work_dir=work_dir,
+                cycle=cfg.supervisor.cycles,
+                lookback_cycles=max(5, cfg.supervisor.cycles),
+                model=audit_model,
+                base_url=cfg.auditor.base_url,
+                api_key=cfg.auditor.resolve_api_key(),
+                timeout_s=int(cfg.auditor.timeout_seconds),
+                validator_root=cfg.resolved_validator_root(),
+            )
+            _log(
+                f"[Tranche Audit] Completed via steering_auditor "
+                f"(model={meta.get('model')}, applied_steering={meta.get('applied_steering_update')})."
+            )
+        except Exception as exc:
+            _log(f"[Tranche Audit] steering_auditor fallback ({exc}); recording synthesis summary.")
+            charter_path = PROJECT_ROOT / "prompts" / "FRONTIER_CHALLENGE_CHARTER.md"
+            charter_txt = (
+                "\n\n" + charter_path.read_text(encoding="utf-8", errors="replace").strip()
+                if charter_path.is_file()
+                else ""
+            )
+            audit_text = _call_chat_completion(
+                cfg.auditor,
+                (
+                    "You are the End-of-Tranche Deep Auditor. Review the campaign synthesis, check for wrapper churn, "
+                    "vacuous hypotheses, and degenerate definitions, and recommend strategic pivots. "
+                    "MANDATORY SHORTCUT & DOWNSTREAM-CONSUMER SEAM GATE (DEAD_SEAM & ANTI-HOLLOW-WRAPPER AUDIT): A theorem compiling with "
+                    "0 sorry is NOT progress if its downstream consumer can never call it."
+                    + charter_txt
+                ),
+                synth_path.read_text(encoding="utf-8", errors="replace") if synth_path.is_file() else "",
+            )
+            if audit_text:
+                with open(synth_path, "a", encoding="utf-8") as f:
+                    f.write(f"\n\n## End-of-Tranche Deep Audit ({audit_model})\n{audit_text}\n")
 
     _write_state("completed", cfg.supervisor.cycles, "done")
     _log(f"Campaign '{cfg.campaign_id}' tranche completed.")
     return 0
 
 
-def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Proof-Harness Configurable Public Campaign Runner.")
+# ---------------------------------------------------------------------------
+# Unified Task-File Autonomous Proving Loop (Full Battle-Tested Engine)
+# ---------------------------------------------------------------------------
+
+_TRACK_CHARTERS: Dict[str, str] = {
+    "qwen": (
+        "\n\n## PARALLEL TRACK CHARTER (`track_qwen` — COMPUTATIONAL WITNESS & CONCRETE CASES)\n"
+        "- You are running in parallel with sibling track `track_muse`.\n"
+        "- Own fast Python/`gcc -O3` computational search, witness/counterexample discovery, "
+        "`decide`/`norm_num` finite checks, and concrete arithmetic helper lemmas.\n"
+        "- Avoid duplicating abstract Mathlib structural plumbing unless closing `theorem target` directly.\n"
+    ),
+    "muse": (
+        "\n\n## PARALLEL TRACK CHARTER (`track_muse` — STRUCTURAL LEAN 4 & TARGET ASSEMBLY)\n"
+        "- You are running in parallel with sibling track `track_qwen`.\n"
+        "- Own formal Mathlib structural bridges, algebraic/typeclass invariants, reduction lemmas, "
+        "and `theorem target` assembly.\n"
+        "- Avoid spending turns on brute-force numerical/C searches that `track_qwen` is running in parallel.\n"
+    ),
+}
+
+
+def query_synthesis_ladder(
+    system_prompt: str,
+    user_prompt: str,
+    *,
+    primary_model: Optional[str] = None,
+    base_url: Optional[str] = None,
+    api_key: Optional[str] = None,
+    fast_final_sync: bool = False,
+    log_fn: Optional[Callable[[str], None]] = None,
+) -> str:
+    """Invokes strategic synthesis via SSE streaming using strictly pure-provider fallback ladders."""
+    _log = log_fn or (lambda m: print(m, flush=True))
+    xhigh_t = int(os.getenv("SYNTH_XHIGH_TIMEOUT", os.getenv("NEON_XHIGH_TIMEOUT", "1200")))
+    carbon_t = int(os.getenv("SYNTH_CARBON_TIMEOUT", os.getenv("CARBON_HIGH_TIMEOUT", "900")))
+    high_t = int(os.getenv("SYNTH_HIGH_TIMEOUT", "600"))
+    med_t = int(os.getenv("SYNTH_MEDIUM_TIMEOUT", "180"))
+    include_carbon = os.getenv("SYNTH_INCLUDE_CARBON", "0").strip().lower() in ("1", "true", "yes")
+
+    chosen_primary = (
+        (primary_model or "").strip()
+        or os.getenv("SYNTH_PRIMARY_MODEL", "").strip()
+        or os.getenv("PROOF_HARNESS_SYNTHESIZER_MODEL", "").strip()
+        or "gemini-4-neon-high"
+    )
+    ladder = build_synthesis_ladder(
+        chosen_primary,
+        fast_final_sync=fast_final_sync,
+        include_carbon=include_carbon,
+        xhigh_timeout=xhigh_t,
+        carbon_timeout=carbon_t,
+        high_timeout=high_t,
+        medium_timeout=med_t,
+    )
+
+    raw_url = (
+        (base_url or "").strip()
+        or os.getenv("PROOF_HARNESS_SYNTHESIZER_BASE_URL", "").strip()
+        or os.getenv("AGY_WRAPPER_URL", "").strip()
+        or "http://127.0.0.1:8091/v1/chat/completions"
+    ).rstrip("/")
+    url = raw_url if raw_url.endswith("/chat/completions") else f"{raw_url}/chat/completions"
+    is_local_wrapper = "127.0.0.1:8091" in url or "localhost:8091" in url
+    eff_key = (
+        (api_key or "").strip()
+        or os.getenv("SYNTHESIZER_API_KEY", "").strip()
+        or ("agy-local-key" if is_local_wrapper else os.getenv("OPENAI_API_KEY", "").strip())
+    )
+
+    best_partial_model = ""
+    best_partial_content = ""
+    best_partial_reasoning = ""
+
+    for model_name, timeout_s in ladder:
+        has_handoff = bool(best_partial_content or best_partial_reasoning)
+        if has_handoff and model_name in ("gemini-4-carbon-high", "gemini-4-neon-high"):
+            continue
+        handoff_note = f" [salvage-finalizing {best_partial_model} partial stream]" if has_handoff else ""
+        _log(f"Querying {model_name} for strategic synthesis via SSE (timeout {timeout_s}s){handoff_note}...")
+
+        effective_user_prompt = user_prompt
+        if has_handoff:
+            parts = []
+            if best_partial_reasoning:
+                parts.append(
+                    f"=== PARTIAL DEEP-REASONING TRACE FROM {best_partial_model} (TRUNCATED AT TIMEOUT) ===\n"
+                    f"{best_partial_reasoning[-8000:]}"
+                )
+            if best_partial_content:
+                parts.append(
+                    f"=== PARTIAL STRATEGIC BRIEF DRAFT FROM {best_partial_model} (INCOMPLETE — FINALIZE) ===\n"
+                    f"{best_partial_content[-10000:]}"
+                )
+            effective_user_prompt = (
+                user_prompt
+                + "\n\n"
+                + "\n\n".join(parts)
+                + "\n\nINSTRUCTION: Synthesize, verify, and COMPLETE the above unfinished high-effort draft "
+                "into a single cohesive, complete strategic brief."
+            )
+
+        req_body: Dict[str, Any] = {
+            "model": model_name,
+            "stream": True,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": effective_user_prompt},
+            ],
+            "max_tokens": 8192,
+        }
+        headers = {"Content-Type": "application/json"}
+        if eff_key:
+            headers["Authorization"] = f"Bearer {eff_key}"
+        if is_local_wrapper:
+            req_body["disable_ladder"] = True
+            headers["X-Agy-No-Ladder"] = "true"
+
+        req = urllib.request.Request(
+            url,
+            headers=headers,
+            data=json.dumps(req_body).encode("utf-8"),
+        )
+        chunks: List[str] = []
+        reasoning_chunks: List[str] = []
+        try:
+            t0 = time.time()
+            deadline = t0 + timeout_s
+            with urllib.request.urlopen(req, timeout=min(45, timeout_s)) as resp:
+                while True:
+                    if time.time() > deadline:
+                        raise TimeoutError(f"SSE wall-clock timeout ({timeout_s}s)")
+                    raw_line = resp.readline()
+                    if not raw_line:
+                        break
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line or line.startswith(":"):
+                        continue
+                    if line.startswith("data:"):
+                        payload = line[5:].strip()
+                        if payload == "[DONE]":
+                            break
+                        try:
+                            obj = json.loads(payload)
+                            delta = obj.get("choices", [{}])[0].get("delta", {})
+                            piece = delta.get("content")
+                            if piece:
+                                chunks.append(piece)
+                            r_piece = delta.get("reasoning_content") or delta.get("reasoning")
+                            if r_piece:
+                                reasoning_chunks.append(r_piece)
+                        except json.JSONDecodeError:
+                            continue
+            elapsed = time.time() - t0
+            content = "".join(chunks).strip()
+            if content:
+                _log(f"{model_name} strategic brief generated successfully in {elapsed:.1f}s ({len(content)} chars).")
+                return content
+            _log(f"{model_name} returned empty content. Backing off to next same-provider model in ladder...")
+        except Exception as e:
+            partial_c = "".join(chunks).strip()
+            partial_r = "".join(reasoning_chunks).strip()
+            if len(partial_c) + len(partial_r) >= 200 and (
+                len(partial_c) + len(partial_r) > len(best_partial_content) + len(best_partial_reasoning)
+            ):
+                best_partial_model = model_name
+                best_partial_content = partial_c
+                best_partial_reasoning = partial_r
+                _log(
+                    f"{model_name} timed out/interrupted ({e}) after streaming "
+                    f"{len(partial_c)} content + {len(partial_r)} reasoning chars; handing off partial draft."
+                )
+            else:
+                _log(f"{model_name} invocation failed/timed out ({e}). Backing off to next model in ladder...")
+    if best_partial_content:
+        _log(
+            f"All fallback tiers failed; returning partial {best_partial_model} brief ({len(best_partial_content)} chars)."
+        )
+        return best_partial_content
+    _log("All models in strategic synthesis ladder failed; retaining current prompt.")
+    return ""
+
+
+def _tree_rss_kb(root_pid: int) -> int:
+    """Computes total resident memory (KiB) for `root_pid` and its child processes via `/proc`."""
+    total = 0
+    try:
+        pids = {root_pid}
+        for entry in os.listdir("/proc"):
+            if not entry.isdigit():
+                continue
+            try:
+                with open(f"/proc/{entry}/status", "r", encoding="utf-8", errors="ignore") as sf:
+                    ppid = None
+                    rss = 0
+                    for ln in sf:
+                        if ln.startswith("PPid:"):
+                            ppid = int(ln.split()[1])
+                        elif ln.startswith("VmRSS:"):
+                            rss = int(ln.split()[1])
+                    pid_i = int(entry)
+                    if pid_i == root_pid or ppid in pids:
+                        pids.add(pid_i)
+                        total += rss
+            except OSError:
+                continue
+    except Exception:
+        pass
+    return total
+
+
+def _extract_last_validity(cycle_log: Path) -> str:
+    if not cycle_log.is_file():
+        return ""
+    try:
+        tail = cycle_log.read_text(encoding="utf-8", errors="replace")[-8192:]
+        matches = re.findall(r"Validity\s+\[[^\]]*\]\s+([0-9.]+).*?Completeness=([0-9.]+)", tail)
+        if matches:
+            val, comp = matches[-1]
+            return f"Validity {val} / Completeness {comp}"
+    except Exception:
+        pass
+    return ""
+
+
+def _resolve_prover_script(work_dir: Path, explicit: Optional[Path] = None) -> Optional[Path]:
+    """Resolves the prover runner script cleanly without hardcoding any private paths."""
+    if explicit is not None:
+        p = Path(explicit).expanduser().resolve()
+        if p.is_file():
+            return p
+    env_p = os.environ.get("PROOF_HARNESS_PROVER_SCRIPT", "").strip()
+    if env_p:
+        p = Path(env_p).expanduser().resolve()
+        if p.is_file():
+            return p
+    for cand in (
+        work_dir / "run_conjectures_prover.py",
+        work_dir.parent / "run_conjectures_prover.py",
+        PROJECT_ROOT / "scripts" / "run_lean_prover.py",
+    ):
+        if cand.is_file():
+            return cand.resolve()
+    return None
+
+
+def _build_concise_synthesis_prompt(
+    *,
+    problem_label: str,
+    task_id: str,
+    cycle: int,
+    validation_summary: str,
+    recent_log_diagnostics: str,
+    main_code: str,
+    lib_names: List[str],
+    library_name: str,
+) -> str:
+    diag_snippet = recent_log_diagnostics[-1500:] if len(recent_log_diagnostics) > 1500 else recent_log_diagnostics
+    code_lines = main_code.splitlines()
+    target_idx = -1
+    for idx, line in enumerate(code_lines):
+        if "theorem target" in line or "non_fermat" in line:
+            target_idx = max(0, idx - 15)
+            break
+    if target_idx != -1:
+        candidate_snippet = "\n".join(code_lines[target_idx : target_idx + 65])
+    else:
+        candidate_snippet = "\n".join(code_lines[-60:]) if len(code_lines) > 60 else main_code
+    available_tail = lib_names[-40:] if len(lib_names) > 40 else lib_names
+
+    return f"""PROBLEM: {problem_label} ({task_id})
+CYCLE {cycle} OUTCOME & VALIDATION:
+Validation Summary: {validation_summary}
+
+LATEST COMPILER FAILURE SNIPPET:
+```text
+{diag_snippet}
+```
+
+RELEVANT CANDIDATE CODE:
+```lean
+{candidate_snippet}
+```
+
+PRELOADED VERIFIED DECLARATIONS IN {library_name} ({len(lib_names)} total, IN SCOPE ABOVE Main.lean):
+{available_tail}
+
+OBJECTIVE FOR SECTION 4 REWRITE (DECISIVE SINGLE-CYCLE ROUTER — DO NOT OVERTHINK):
+- Commit quickly to ONE concrete next-cycle frontier subgoal (at most 2–4 targeted lemma signatures with 1–3 line tactic/math hints).
+- Maintain a `0 sorry` top-down conditional bridge (`lemma c{cycle + 1}_target_of_open_gap`) exploiting mathematical slack where possible.
+- If the active door hit a classical barrier, mark it `BLOCKED (CLASSICAL BARRIER)`, emit `CLASSICAL_BARRIER_ALERT: <concise reason>`, and pivot.
+- Whenever all bricks for the next master bridge are ALREADY verified in `{library_name}`, emit `CYCLE_MODE: WIRING` near the top of Section 4; otherwise emit `CYCLE_MODE: STANDARD` (or omit it).
+- Keep Section 4 compact (4,000–8,000 chars max).
+1. Start literally with:
+   '4. MATHEMATICAL ARSENAL & FRONTIER PLAN (PRELOADED LIBRARY IN SCOPE):'
+   Remind the prover NOT to re-declare existing library helpers in `Main.lean`.
+2. Enforce the Vacuous-Hypothesis & Downstream-Consumer Seam (`DEAD_SEAM`) Gate before prescribing any lemma signature.
+3. Diagnose the single sharpest mathematical or Lean 4 compiler bottleneck from Cycle {cycle} and specify 2–4 next-cycle lemma signatures.
+4. Output ONLY the replacement text for Section 4 (starting literally with '4. MATHEMATICAL ARSENAL').
+"""
+
+
+def _build_full_synthesis_prompt(
+    *,
+    problem_label: str,
+    task_id: str,
+    cycle: int,
+    validation_summary: str,
+    recent_log_diagnostics: str,
+    main_code: str,
+    lib_names: List[str],
+    library_name: str,
+    base_instructions: str,
+    prev_section_4_compact: str,
+) -> str:
+    return f"""PROBLEM: {problem_label} ({task_id})
+CYCLE {cycle} OUTCOME & VALIDATION:
+Validation Summary: {validation_summary}
+
+RECENT PROVER SESSION LOG & COMPILER DIAGNOSTICS (last 4,000 chars):
+```text
+{recent_log_diagnostics}
+```
+
+CURRENT CANDIDATE Main.lean:
+```lean
+{main_code[:4000]}
+```
+
+CURRENT VERIFIED DECLARATIONS IN {library_name} ({len(lib_names)} total, PRELOADED IN SCOPE ABOVE Main.lean):
+{lib_names[:60]}
+
+BASE TASK SPECIFICATION & LEAN 4 CONSTRAINTS:
+{base_instructions}
+
+PREVIOUS CYCLE STRATEGY SUMMARY (compacted):
+{prev_section_4_compact}
+
+INSTRUCTIONS FOR SECTION 4 REWRITE:
+1. Start literally with:
+   '4. MATHEMATICAL ARSENAL & FRONTIER PLAN (PRELOADED LIBRARY IN SCOPE):'
+2. Note whether `{library_name}` is preloaded in scope above `Main.lean`, so the prover must NOT re-declare existing library helpers in `Main.lean`.
+3. Enforce the Vacuous-Hypothesis, Classical-Barrier, and `DEAD_SEAM` Gates, update `BLOCKED / EXHAUSTED DIRECTIONS`, and provide concrete Lean 4 witness/tactic skeletons.
+4. Output ONLY the replacement text for Section 4 (starting literally with '4. MATHEMATICAL ARSENAL').
+"""
+
+
+def run_task_file_loop(
+    *,
+    work_dir: Path,
+    task_file: Optional[Path] = None,
+    cycles: int = 10,
+    max_cycle: Optional[int] = None,
+    iterations_per_cycle: int = 6,
+    repair_attempts: int = 4,
+    allow_overtime: bool = False,
+    prompt_mode: str = "concise",
+    prover_env_file: Optional[str] = None,
+    prover_base_url: Optional[str] = None,
+    prover_api_key: Optional[str] = None,
+    prover_model: Optional[str] = None,
+    prover_script: Optional[Path] = None,
+    escalation_model: Optional[str] = None,
+    escalation_base_url: Optional[str] = None,
+    escalation_api_key: Optional[str] = None,
+    skeleton_model: Optional[str] = None,
+    skeleton_base_url: Optional[str] = None,
+    skeleton_api_key: Optional[str] = None,
+    track: str = "",
+    restart_cycle: Optional[int] = None,
+    validator_root: Optional[Path] = None,
+) -> int:
+    """Unified battle-tested autonomous proving loop for task-file / frontier campaigns.
+
+    Preserves 100% parity with legacy research loops:
+    - Parallel track isolation (`--track`)
+    - `TestLemmas.lean` pre-flight compilation gate
+    - Smart Resume (`cycle_<k>.state.json` + `.ckpt.json`)
+    - `WIRING` mode auto-detection & elevated turn/repair budget
+    - UMA RSS safety watchdog (`PROVER_MAX_RSS_GB`)
+    - Incremental `.olean` library certification (`core_engine.library_aggregator`)
+    - Fail-safe periodic auto tree-shaking (`core_engine.tree_shaker`)
+    - Stall detector & diversity branching (`core_engine.diversity_brancher`)
+    - Pure-provider strategic synthesis ladder (`query_synthesis_ladder`)
+    - End-of-tranche deep audit (`core_engine.steering_auditor`)
+    """
+    base_dir = Path(work_dir).resolve()
+    track_name = (track or "").strip()
+    if track_name:
+        effective_work_dir = base_dir / "tracks" / f"track_{track_name}"
+        effective_work_dir.mkdir(parents=True, exist_ok=True)
+        for seed_name in ("CARBON_SYSTEM_PROMPT.md", "STEERING_GUIDANCE.md", "milestones.json"):
+            src_f = base_dir / seed_name
+            dst_f = effective_work_dir / seed_name
+            if not dst_f.is_file():
+                if src_f.is_file():
+                    shutil.copy2(src_f, dst_f)
+                elif seed_name == "STEERING_GUIDANCE.md" and track_name.lower() in _TRACK_CHARTERS:
+                    dst_f.write_text("", encoding="utf-8")
+                if seed_name == "STEERING_GUIDANCE.md" and track_name.lower() in _TRACK_CHARTERS and dst_f.is_file():
+                    existing_sg = dst_f.read_text(encoding="utf-8")
+                    if "PARALLEL TRACK CHARTER" not in existing_sg:
+                        dst_f.write_text(existing_sg.rstrip() + _TRACK_CHARTERS[track_name.lower()], encoding="utf-8")
+        if not list(effective_work_dir.glob("task_*.json")):
+            for src_t in sorted(base_dir.glob("task_*.json")):
+                shutil.copy2(src_t, effective_work_dir / src_t.name)
+    else:
+        effective_work_dir = base_dir
+        effective_work_dir.mkdir(parents=True, exist_ok=True)
+
+    logs_dir = effective_work_dir / "archive" / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+    loop_log = logs_dir / "autonomous_loop_execution.log"
+    main_lean = effective_work_dir / "Main.lean"
+    state_path = effective_work_dir / "campaign_state.json"
+    vroot = Path(validator_root or DEFAULT_VALIDATOR_ROOT)
+
+    resolved_task = resolve_task_file(effective_work_dir, task_file)
+    if resolved_task is None and track_name:
+        resolved_task = resolve_task_file(base_dir, None)
+    if resolved_task is None:
+        resolved_task = effective_work_dir / "task.json"
+    library_file = resolve_library_file(effective_work_dir)
+    resolved_prover_script = _resolve_prover_script(effective_work_dir, explicit=prover_script)
+
+    problem_label = effective_work_dir.name
+    task_id = ""
+    if resolved_task.is_file():
+        try:
+            tdata = json.loads(resolved_task.read_text(encoding="utf-8"))
+            task_id = str(tdata.get("subnet66_task_id") or tdata.get("task_id") or "").strip()
+            problem_label = str(tdata.get("task_id") or problem_label)
+        except Exception:
+            pass
+    task_slug = task_id or problem_label
+
+    def _log(msg: str) -> None:
+        now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+        prefix = f"[Track {track_name}] " if track_name else ""
+        line = f"[{now_str}] {prefix}{msg}"
+        print(line, flush=True)
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        with open(loop_log, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+    def _sync_preload_env() -> None:
+        if library_file.is_file():
+            os.environ["CONJECTURES_PRELOAD_LIB"] = str(library_file)
+            os.environ["ERDOS985_PRELOAD_LIB"] = str(library_file)
+        else:
+            os.environ.pop("CONJECTURES_PRELOAD_LIB", None)
+            os.environ.pop("ERDOS985_PRELOAD_LIB", None)
+
+    def _sync_campaign_state(status: str, cyc: int, phase: str, max_c: int) -> None:
+        cur = _read_state_json(state_path)
+        cur.update(
+            {
+                "status": status,
+                "cycle": cyc,
+                "max_cycles": max_c,
+                "phase": phase,
+                "pid": os.getpid() if status == "running" else None,
+                "updated_at": _utc_now(),
+            }
+        )
+        try:
+            state_path.write_text(json.dumps(cur, indent=2) + "\n", encoding="utf-8")
+        except Exception:
+            pass
+
+    def _send_tg(html_text: str, scope: str = "per_cycle") -> None:
+        cfg_candidates = [effective_work_dir / "telegram_config.json", base_dir.parent / "telegram_config.json"]
+        if resolved_prover_script is not None:
+            cfg_candidates.append(resolved_prover_script.parent / "telegram_config.json")
+        defaults = {
+            "enabled": True,
+            "per_turn": False,
+            "per_cycle": False,
+            "per_synthesis": False,
+            "paused": False,
+            "target_met": True,
+            "published": True,
+            "parked_at_wall": True,
+        }
+        enabled_for_scope = defaults.get(scope, True)
+        for cp in cfg_candidates:
+            if cp.is_file():
+                try:
+                    cfg_t = json.loads(cp.read_text(encoding="utf-8"))
+                    if isinstance(cfg_t, dict):
+                        if not cfg_t.get("enabled", True):
+                            return
+                        enabled_for_scope = bool(cfg_t.get(scope, defaults.get(scope, True)))
+                        break
+                except Exception:
+                    pass
+        if not enabled_for_scope:
+            return
+        try:
+            from core_engine.telegram import load_telegram_credentials, send_telegram_message
+
+            token, chat_id = load_telegram_credentials()
+            if track_name:
+                html_text = f"<b>[Track {track_name}]</b> {html_text}"
+            send_telegram_message(token, chat_id, html_text)
+        except Exception:
+            pass
+
+    def _run_kernel_validation() -> Tuple[bool, str]:
+        if not main_lean.is_file():
+            return False, "Main.lean not found"
+        code = main_lean.read_text(encoding="utf-8", errors="replace")
+        # Prefer the prover script's validator if available (preserves custom_bundle & Subnet 66 policy checks)
+        if resolved_prover_script is not None and resolved_prover_script.name == "run_conjectures_prover.py":
+            try:
+                pdir = str(resolved_prover_script.parent)
+                if pdir not in sys.path:
+                    sys.path.insert(0, pdir)
+                from run_conjectures_prover import find_task_bundle_dir, verify_subnet66_candidate
+
+                local_bundle = effective_work_dir / "task_bundle"
+                bundle_dir = (
+                    local_bundle
+                    if (local_bundle / "manifest.json").is_file()
+                    else (find_task_bundle_dir(task_id) if task_id else None)
+                )
+                if bundle_dir is not None:
+                    res = verify_subnet66_candidate(code, task_bundle_dir=bundle_dir, timeout=300.0)
+                    summary = (
+                        f"Passed={res.passed} | Status={res.status} | "
+                        f"Theorems={res.theorems_found} | Issues={res.issues_summary}"
+                    )
+                    return res.passed, summary
+            except Exception as exc:
+                _log(f"Validator helper fallback ({exc}); using core_engine.lean_prover.verify_lean4_kernel.")
+        try:
+            from core_engine.lean_prover import verify_lean4_kernel
+
+            vres = verify_lean4_kernel(code, timeout=300.0)
+            summary = (
+                f"Passed={vres.passed} | Status={vres.status} | "
+                f"Theorems={vres.theorems_found} | Issues={vres.issues_summary}"
+            )
+            return vres.passed, summary
+        except Exception as exc:
+            return False, f"Validation error: {exc}"
+
+    def _run_aggregation() -> bool:
+        _log("Running core_engine.library_aggregator to consolidate and kernel-certify library...")
+        try:
+            res = aggregate_library(
+                work_dir=effective_work_dir,
+                task_file=resolved_task if resolved_task.is_file() else None,
+                library_file=library_file,
+                validator_root=vroot,
+            )
+            _sync_preload_env()
+            if res.get("kernel_ok"):
+                _log("Aggregator completed successfully.")
+                return True
+            _log("Aggregator finished without clean kernel verification.")
+            return False
+        except Exception as exc:
+            _log(f"Aggregator warning: {exc}")
+            return False
+
+    def _maybe_treeshake(cyc: int) -> bool:
+        if not is_auto_treeshake_enabled() or not library_file.is_file():
+            return False
+        try:
+            lib_lines = len(library_file.read_text(encoding="utf-8", errors="replace").splitlines())
+            tstate = load_treeshake_state(effective_work_dir)
+            triggered, why = should_trigger_treeshake(lib_lines, cyc, tstate)
+            if not triggered:
+                return False
+            _log(f"🌳 Auto Tree-Shake triggered at Cycle {cyc} ({why})...")
+            ts_res = maybe_auto_treeshake(
+                effective_work_dir,
+                cycle=cyc,
+                library_path=library_file,
+                validator_root=vroot,
+            )
+            if ts_res is not None and ts_res.replaced:
+                _sync_preload_env()
+                _log(
+                    f"🌳 Auto Tree-Shake COMPLETE: {ts_res.original_lines} -> {ts_res.new_lines} lines "
+                    f"(-{ts_res.pruned_lines} lines, {ts_res.pruned_decls}/{ts_res.original_decls} decls parked)."
+                )
+                return True
+            if ts_res is not None:
+                _log(f"🌳 Auto Tree-Shake skipped/reverted (original untouched): {ts_res.reason}")
+        except Exception as exc:
+            _log(f"Warning: Auto Tree-Shake error (original library untouched): {exc}")
+        return False
+
+    def _is_audit_queued() -> bool:
+        if (effective_work_dir / "ENABLE_CARBON_TRANCHE_AUDIT").is_file():
+            return True
+        if os.environ.get("ENABLE_CARBON_TRANCHE_AUDIT", "0").strip() == "1":
+            return True
+        ac_file = base_dir.parent.parent / "supervisor" / "auto_continue.json"
+        if ac_file.is_file():
+            try:
+                ac = json.loads(ac_file.read_text(encoding="utf-8"))
+                mode = str((ac.get(effective_work_dir.name) or {}).get("mode", "off")).lower()
+                if mode in {"carbon", "carbon+neon", "carbon+muse"}:
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def _synthesize_and_update(
+        cyc: int,
+        validation_summary: str,
+        cycle_log: Optional[Path],
+        fast_final_sync: bool = False,
+    ) -> None:
+        if not resolved_task.is_file():
+            return
+        _log(f"Launching pure-provider strategic synthesis after Cycle {cyc} (mode: {prompt_mode})...")
+        main_code = main_lean.read_text(encoding="utf-8", errors="replace") if main_lean.is_file() else "No Main.lean"
+        recent_diag = "No session log available."
+        if cycle_log and cycle_log.is_file():
+            try:
+                recent_diag = cycle_log.read_text(encoding="utf-8", errors="replace")[-4000:]
+            except Exception:
+                pass
+        lib_code = library_file.read_text(encoding="utf-8", errors="replace") if library_file.is_file() else ""
+        lib_names = [
+            ln.split()[1]
+            for ln in lib_code.splitlines()
+            if ln.startswith(("theorem ", "lemma ", "def ")) and len(ln.split()) >= 2
+        ]
+        task_json = json.loads(resolved_task.read_text(encoding="utf-8"))
+        current_prompt = task_json.get("prompt", "")
+        m_s4 = re.search(r"\n4\.\s+MATHEMATICAL ARSENAL\b", current_prompt)
+        if m_s4:
+            base_instructions = current_prompt[: m_s4.start()].strip()
+            prev_s4 = current_prompt[m_s4.start() :].strip()
+            prev_s4_compact = prev_s4[-3000:] if len(prev_s4) > 3000 else prev_s4
+        else:
+            base_instructions = current_prompt.strip()
+            prev_s4_compact = "None."
+
+        dead_seam_rule = (
+            "\n\nUNIVERSAL MATHEMATICAL STRATEGY:\n"
+            "- Enforce Top-Down Conditional Bridges, Slack Weakening, Analytical Toy-Setting Gate, "
+            "Classical-Barrier Circuit Breaker, and the `DEAD_SEAM` / `HOLLOW_WRAPPER` Gate: never build on "
+            "a shortcut bridge whose hypotheses are unsatisfiable or uncallable by its downstream consumer.\n"
+        )
+        system_prompt = (
+            f"You are an elite mathematical logician and Lean 4 formalization strategist working on "
+            f"{problem_label} ({task_id}). Analyze compiler diagnostics, unsolved goals, and candidate code "
+            "to produce a sharpened Section 4 (starting literally with '4. MATHEMATICAL ARSENAL'). "
+            f"CRITICAL: `{library_file.name}` IS PRELOADED in scope directly above `Main.lean`."
+            + dead_seam_rule
+        )
+        for sys_cand in (effective_work_dir / "CARBON_SYSTEM_PROMPT.md", base_dir / "CARBON_SYSTEM_PROMPT.md"):
+            if sys_cand.is_file():
+                try:
+                    custom_sys = sys_cand.read_text(encoding="utf-8").strip()
+                    if custom_sys:
+                        if "UNIVERSAL MATHEMATICAL STRATEGY" not in custom_sys:
+                            custom_sys += dead_seam_rule
+                        system_prompt = custom_sys
+                        break
+                except Exception:
+                    pass
+
+        if prompt_mode == "concise":
+            user_prompt = _build_concise_synthesis_prompt(
+                problem_label=problem_label,
+                task_id=task_id,
+                cycle=cyc,
+                validation_summary=validation_summary,
+                recent_log_diagnostics=recent_diag,
+                main_code=main_code,
+                lib_names=lib_names,
+                library_name=library_file.name,
+            )
+        else:
+            user_prompt = _build_full_synthesis_prompt(
+                problem_label=problem_label,
+                task_id=task_id,
+                cycle=cyc,
+                validation_summary=validation_summary,
+                recent_log_diagnostics=recent_diag,
+                main_code=main_code,
+                lib_names=lib_names,
+                library_name=library_file.name,
+                base_instructions=base_instructions,
+                prev_section_4_compact=prev_s4_compact,
+            )
+
+        # Inject STEERING_GUIDANCE.md, TACTICAL_STEERING.md, VERIFIED_WITNESS.json, milestones, guards
+        steering_file = effective_work_dir / "STEERING_GUIDANCE.md"
+        if steering_file.is_file():
+            st_raw = steering_file.read_text(encoding="utf-8", errors="replace").strip()
+            active_st = "\n".join(ln for ln in st_raw.splitlines() if not ln.strip().startswith("#")).strip()
+            if active_st:
+                user_prompt += (
+                    "\n\n=======================================================\n"
+                    "🚨 HIGH-PRIORITY HUMAN OPERATOR STEERING GUIDANCE (LIVE INJECTED):\n"
+                    f"{active_st}\n"
+                    "=======================================================\n"
+                )
+        tactical_file = effective_work_dir / "TACTICAL_STEERING.md"
+        if tactical_file.is_file():
+            tac_txt = tactical_file.read_text(encoding="utf-8", errors="replace").strip()[:4000]
+            if tac_txt:
+                user_prompt += (
+                    "\n\n=======================================================\n"
+                    "🎯 MID-TRANCHE TACTICAL STEERING:\n"
+                    f"{tac_txt}\n"
+                    "=======================================================\n"
+                )
+        witness_file = effective_work_dir / "VERIFIED_WITNESS.json"
+        if witness_file.is_file():
+            wit_txt = witness_file.read_text(encoding="utf-8", errors="replace").strip()[:5000]
+            if wit_txt:
+                user_prompt += (
+                    "\n\n=======================================================\n"
+                    f"🏆 PURE CERTIFICATE VERIFIER MODE (VERIFIED_WITNESS.json):\n{wit_txt}\n"
+                    "=======================================================\n"
+                )
+
+        # Open milestones hint + Anti-Hollow-Milestone rule
+        ms_prog = compute_milestone_progress(effective_work_dir, library_file=library_file, problem_label=problem_label)
+        if ms_prog.get("has_milestones"):
+            open_ms_lines: List[str] = []
+            for item in ms_prog.get("items", []):
+                if not item.get("completed"):
+                    open_ms_lines.append(f"- [{item.get('weight', 0)}%] {item.get('name', '?')}")
+            if open_ms_lines:
+                user_prompt += (
+                    "\n\n=== OPEN MILESTONES (milestones.json — ANTI-HOLLOW-MILESTONE RULE) ===\n"
+                    "NEVER prescribe a `*_uncond` / milestone-closing name for a wrapper with open internal hypotheses "
+                    "or uncallable shifted/idealized assumptions:\n"
+                    + "\n".join(open_ms_lines)
+                    + "\n"
+                )
+
+        # Harness guard enrichments
+        try:
+            from core_engine.lean_harness_guards import (
+                classify_lean_failure_triage,
+                format_compact_library_toc,
+                format_computational_witness_briefing,
+                format_obstructions_briefing,
+                retrieve_cached_arxiv_briefing,
+            )
+
+            triage_txt = classify_lean_failure_triage(recent_diag, validation_summary, lib_names)
+            if triage_txt:
+                user_prompt += f"\n\n{triage_txt}\n"
+            obs_txt = format_obstructions_briefing(effective_work_dir)
+            if obs_txt:
+                user_prompt += obs_txt
+            comp_txt = format_computational_witness_briefing(effective_work_dir)
+            if comp_txt:
+                user_prompt += comp_txt
+            toc_txt = format_compact_library_toc(library_file, max_recent=15)
+            if toc_txt:
+                user_prompt += toc_txt
+            arxiv_txt = retrieve_cached_arxiv_briefing(effective_work_dir, base_instructions)
+            if arxiv_txt:
+                user_prompt += arxiv_txt
+        except Exception as exc:
+            _log(f"Warning: Harness guard enrichment skipped: {exc}")
+
+        try:
+            from core_engine.reference_lib import format_reference_libs_briefing
+
+            ref_brief = format_reference_libs_briefing(work_dir=effective_work_dir)
+            if ref_brief:
+                user_prompt += ref_brief
+        except Exception:
+            pass
+
+        synth_resp = query_synthesis_ladder(
+            system_prompt,
+            user_prompt,
+            fast_final_sync=fast_final_sync,
+            log_fn=_log,
+        )
+        if not synth_resp:
+            _log("Strategic synthesis returned empty response; retaining current prompt.")
+            return
+
+        brief_log = logs_dir / f"cycle_{cyc}_neon_strategic_brief.log"
+        brief_log.write_text(synth_resp, encoding="utf-8")
+        _log(f"Saved full strategic brief to: {brief_log.name} ({len(synth_resp)} chars)")
+
+        m_barrier = re.search(r"CLASSICAL_BARRIER_ALERT\s*:\s*([^\n]+)", synth_resp)
+        if m_barrier:
+            _log(f"⚠️ CLASSICAL BARRIER ALERT (Cycle {cyc}): {m_barrier.group(1).strip()[:240]}")
+
+        s4_start = synth_resp.find("4. MATHEMATICAL ARSENAL")
+        new_s4 = synth_resp[s4_start:].strip() if s4_start != -1 else synth_resp.strip()
+        m_cur = re.search(r"\n4\.\s+MATHEMATICAL ARSENAL\b", current_prompt)
+        updated_prompt = (
+            current_prompt[: m_cur.start()].rstrip() + "\n\n" + new_s4
+            if m_cur
+            else current_prompt + "\n\n" + new_s4
+        )
+        task_json["prompt"] = updated_prompt
+        tmp_task = resolved_task.with_suffix(resolved_task.suffix + f".{os.getpid()}.tmp")
+        tmp_task.write_text(json.dumps(task_json, indent=2), encoding="utf-8")
+        os.replace(tmp_task, resolved_task)
+        _log(f"Updated {resolved_task.name} with strategic brief.")
+
+    _sync_preload_env()
+    if restart_cycle is not None:
+        clear_cycle_artifacts(effective_work_dir, restart_cycle, task_slug)
+
+    start_cycle, resume_state = find_resume_cycle(effective_work_dir, task_slug, task_file=resolved_task)
+    end_cycle = max_cycle if max_cycle is not None else (start_cycle + cycles - 1)
+    resume_desc = (
+        f"resuming Cycle {start_cycle} at phase={resume_state.get('phase')}"
+        if resume_state.get("phase") not in ("not_started", "done")
+        else "earlier completed cycles preserved"
+    )
+    _log(
+        f"Starting Unified Autonomous Proving Batch ({problem_label} | {task_slug}): "
+        f"Cycles {start_cycle} to {end_cycle} ({resume_desc}). WorkDir={effective_work_dir} | "
+        f"Mode: {prompt_mode} | Prover: {prover_model or 'env-default'} @ {prover_base_url or 'env-default'}"
+    )
+
+    # Pre-flight TestLemmas.lean check
+    test_lemmas_path = effective_work_dir / "TestLemmas.lean"
+    if test_lemmas_path.is_file():
+        _log(f"[TestLemmas Pre-Flight] Verifying {test_lemmas_path.name} before launching cycles...")
+        from scripts.preflight_challenge import run_preflight
+
+        pf = run_preflight(work_dir=effective_work_dir, task_json=resolved_task if resolved_task.is_file() else None, validator_root=vroot)
+        if not pf.get("ok"):
+            _log(f"[TestLemmas Pre-Flight] FAIL: {pf.get('errors')}")
+            _sync_campaign_state("failed", start_cycle, "preflight_failed", end_cycle)
+            return 2
+        _log("[TestLemmas Pre-Flight] PASS.")
+
+    for cycle in range(start_cycle, end_cycle + 1):
+        c_resume = resume_state if cycle == start_cycle else {"cycle": cycle, "phase": "not_started"}
+        resume_phase = str(c_resume.get("phase", "not_started"))
+        action_tag = f" [RESUME:{resume_phase}]" if resume_phase not in ("not_started", "done") else ""
+        _log("====================================================================")
+        _log(f"=== {problem_label} HYBRID PROVING LOOP: CYCLE {cycle}/{end_cycle}{action_tag} ===")
+        _log("====================================================================")
+        _sync_campaign_state("running", cycle, resume_phase if resume_phase != "not_started" else "proving", end_cycle)
+
+        pause_file = effective_work_dir / "PAUSE_AUTONOMOUS_LOOP"
+        if pause_file.is_file():
+            _log(f"Pause file detected. Halting loop before Cycle {cycle}.")
+            _sync_campaign_state("paused", cycle, "paused", end_cycle)
+            _send_tg(f"⏸️ <b>{problem_label} Prover Paused</b> before Cycle {cycle}.", scope="paused")
+            return 0
+
+        cycle_log = logs_dir / f"cycle_{cycle}_{task_slug}_session.log"
+        ckpt_file = cycle_log.with_suffix(".ckpt.json")
+        passed = bool(c_resume.get("passed", False))
+        val_summary = str(c_resume.get("val_summary", ""))
+        elapsed = float(c_resume.get("elapsed", 0.0))
+
+        # 1. Prover Phase
+        if resume_phase in ("not_started", "prover"):
+            write_cycle_state(effective_work_dir, cycle, "prover")
+            cycle_mode, mode_source = detect_cycle_mode(effective_work_dir, cycle=cycle, task_file=resolved_task)
+            eff_iters, eff_repairs = resolve_cycle_budget(cycle_mode, iterations_per_cycle, repair_attempts)
+            if resolved_prover_script is None:
+                _log("ERROR: No prover runner script found; pass --prover-script or set PROOF_HARNESS_PROVER_SCRIPT.")
+                _sync_campaign_state("failed", cycle, "prover_missing", end_cycle)
+                return 2
+
+            cmd = [
+                sys.executable,
+                str(resolved_prover_script),
+                "--task-file",
+                str(resolved_task),
+                "--output-lean",
+                str(main_lean),
+                "--mode",
+                cycle_mode,
+                "--max-iterations",
+                str(eff_iters),
+                "--repair-attempts",
+                str(eff_repairs),
+                "--literature",
+                "--timeout",
+                "3600.0",
+                "--log-file",
+                str(cycle_log),
+            ]
+            if not allow_overtime:
+                cmd.append("--no-overtime")
+            if prover_env_file:
+                cmd.extend(["--env-file", prover_env_file])
+            if prover_base_url:
+                cmd.extend(["--base-url", prover_base_url])
+            if prover_api_key:
+                cmd.extend(["--api-key", prover_api_key])
+            if prover_model:
+                cmd.extend(["--model", prover_model])
+            if escalation_model:
+                cmd.extend(["--escalation-model", escalation_model])
+                cmd.extend(["--escalation-base-url", escalation_base_url or "http://127.0.0.1:8091/v1"])
+                if escalation_api_key:
+                    cmd.extend(["--escalation-api-key", escalation_api_key])
+            if skeleton_model:
+                cmd.extend(["--skeleton-model", skeleton_model])
+                cmd.extend(["--skeleton-base-url", skeleton_base_url or "http://127.0.0.1:8091/v1"])
+                if skeleton_api_key:
+                    cmd.extend(["--skeleton-api-key", skeleton_api_key])
+
+            mode_tag = f" [MODE={cycle_mode.upper()} via {mode_source}]" if cycle_mode == "wiring" else ""
+            if resume_phase == "prover" and ckpt_file.is_file():
+                _log(f"Cycle {cycle}: Smart Resume from intra-cycle checkpoint {ckpt_file.name}...")
+            _log(
+                f"Cycle {cycle}: Launching prover{mode_tag} "
+                f"({prover_model or 'env-default'} @ {prover_base_url or 'env-default'}, "
+                f"{eff_iters} turns, {eff_repairs} repairs)..."
+            )
+
+            start_t = time.time()
+            child_env = os.environ.copy()
+            child_env.setdefault("OPENBLAS_NUM_THREADS", "4")
+            child_env.setdefault("OMP_NUM_THREADS", "4")
+            child_env.setdefault("MKL_NUM_THREADS", "4")
+            child_env.setdefault("PROVER_REPL_MAX_VA_GB", "16.0")
+            try:
+                max_rss_kb = int(float(child_env.get("PROVER_MAX_RSS_GB", "12.0")) * 1024 * 1024)
+            except ValueError:
+                max_rss_kb = 12 * 1024 * 1024
+
+            proc_p = subprocess.Popen(
+                cmd,
+                cwd=str(resolved_prover_script.parent),
+                env=child_env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            rss_killed = False
+            while proc_p.poll() is None:
+                if max_rss_kb > 0:
+                    rss_now = _tree_rss_kb(proc_p.pid)
+                    if rss_now > max_rss_kb:
+                        rss_killed = True
+                        _log(
+                            f"Cycle {cycle}: UMA SAFETY GUARD — Prover RSS reached "
+                            f"{rss_now / (1024 * 1024):.2f} GiB (> {max_rss_kb / (1024 * 1024):.1f} GiB cap). "
+                            f"Killing process group {proc_p.pid} immediately!"
+                        )
+                        try:
+                            os.killpg(proc_p.pid, signal.SIGKILL)
+                        except OSError:
+                            proc_p.kill()
+                        break
+                time.sleep(2.0)
+            try:
+                proc_p.wait(timeout=10)
+            except Exception:
+                pass
+            elapsed = time.time() - start_t
+            _log(
+                f"Cycle {cycle}: Prover process finished in {elapsed:.1f}s with exit code "
+                f"{proc_p.returncode}{' (RSS_GUARD_KILLED)' if rss_killed else ''}."
+            )
+
+            passed, val_summary = _run_kernel_validation()
+            _log(f"Cycle {cycle} Validation Result: {val_summary}")
+            write_cycle_state(
+                effective_work_dir,
+                cycle,
+                "aggregation",
+                passed=passed,
+                val_summary=val_summary,
+                elapsed=round(elapsed, 2),
+            )
+        elif resume_phase == "aggregation":
+            _log(f"Cycle {cycle}: Smart Resume at kernel validation & aggregation (skipping finished prover)...")
+            if not val_summary:
+                passed, val_summary = _run_kernel_validation()
+                _log(f"Cycle {cycle} Validation Result: {val_summary}")
+        elif resume_phase == "synthesis":
+            _log(f"Cycle {cycle}: Smart Resume at strategic synthesis (skipping finished prover & aggregation)...")
+            if not val_summary:
+                passed, val_summary = _run_kernel_validation()
+
+        if passed:
+            _log(f"🎉 SUCCESS! Proof 100% verified by Lean 4 kernel in Cycle {cycle}!")
+            if resume_phase != "synthesis":
+                _run_aggregation()
+            write_cycle_state(
+                effective_work_dir, cycle, "done", passed=True, val_summary=val_summary, elapsed=round(elapsed, 2)
+            )
+            _sync_campaign_state("completed", cycle, "done", end_cycle)
+            ms_now = compute_milestone_progress(effective_work_dir, library_file=library_file, problem_label=problem_label)
+            _send_tg(
+                f"🏆 <b>{problem_label} 100% PROVED IN CYCLE {cycle}!</b>\n"
+                f"• <b>Library:</b> {ms_now['verified_decls']} verified declarations\n"
+                f"• <b>Runtime:</b> {elapsed:.1f}s",
+                scope="target_met",
+            )
+            return 0
+
+        # 2. Aggregation & Auto Tree-Shake Phase
+        if resume_phase != "synthesis":
+            prev_ms = compute_milestone_progress(effective_work_dir, library_file=library_file, problem_label=problem_label)
+            _sync_campaign_state("running", cycle, "aggregation", end_cycle)
+            agg_ok = _run_aggregation()
+            after_ms = compute_milestone_progress(effective_work_dir, library_file=library_file, problem_label=problem_label)
+            delta_decls = after_ms["verified_decls"] - prev_ms["verified_decls"]
+            if agg_ok and _maybe_treeshake(cycle):
+                after_ms = compute_milestone_progress(effective_work_dir, library_file=library_file, problem_label=problem_label)
+            write_cycle_state(
+                effective_work_dir, cycle, "synthesis", passed=False, val_summary=val_summary, elapsed=round(elapsed, 2)
+            )
+            # Stall monitoring & diversity branching
+            try:
+                from core_engine.lean_harness_guards import record_cycle_and_check_stall
+
+                stall_info = record_cycle_and_check_stall(
+                    effective_work_dir,
+                    cycle=cycle,
+                    total_decls=after_ms["verified_decls"],
+                    delta_decls=delta_decls,
+                    validation_summary=val_summary,
+                )
+                if stall_info.get("is_advisory_stall"):
+                    val_summary = f"{val_summary}\n{stall_info.get('advisory_message', '')}"
+                consec_zero = int(stall_info.get("consecutive_zero_decls", 0) or 0)
+                if consec_zero >= 3:
+                    from core_engine.diversity_brancher import run_stall_diversity_branching
+
+                    prob_prompt_txt = ""
+                    if resolved_task.is_file():
+                        prob_prompt_txt = json.loads(resolved_task.read_text(encoding="utf-8")).get("prompt", "")[:2500]
+                    recent_lib_names: List[str] = []
+                    if library_file.is_file():
+                        recent_lib_names = re.findall(
+                            r"^\s*(?:lemma|theorem|def)\s+([A-Za-z0-9_']+)",
+                            library_file.read_text(encoding="utf-8", errors="ignore"),
+                            flags=re.MULTILINE,
+                        )[-15:]
+                    div_res = run_stall_diversity_branching(
+                        consecutive_zero_decls=consec_zero,
+                        problem_summary=prob_prompt_txt or problem_label,
+                        validation_summary=val_summary,
+                        recent_lemmas=recent_lib_names,
+                    )
+                    if div_res.triggered and div_res.brief_injection:
+                        (logs_dir / f"cycle_{cycle}_diversity_branch.md").write_text(
+                            div_res.brief_injection, encoding="utf-8"
+                        )
+                        val_summary = f"{val_summary}\n{div_res.brief_injection}"
+            except Exception as exc:
+                _log(f"Warning: stall monitor / diversity branching skipped: {exc}")
+
+        # 3. Strategic Synthesis Phase
+        _sync_campaign_state("running", cycle, "synthesis", end_cycle)
+        fast_sync = (cycle >= end_cycle) and _is_audit_queued()
+        _synthesize_and_update(cycle, val_summary, cycle_log, fast_final_sync=fast_sync)
+        write_cycle_state(
+            effective_work_dir, cycle, "done", passed=False, val_summary=val_summary, elapsed=round(elapsed, 2)
+        )
+
+        if pause_file.is_file():
+            _log(f"Pause file detected after synthesis. Halting before Cycle {cycle + 1}.")
+            _sync_campaign_state("paused", cycle, "paused", end_cycle)
+            return 0
+
+    _log(f"Completed cycles {start_cycle} to {end_cycle}. Final aggregation...")
+    _run_aggregation()
+
+    # 4. End-of-Tranche Deep Steering Audit via `core_engine.steering_auditor`
+    skip_auto_audit = os.getenv("SKIP_AUTO_TRANCHE_AUDIT", "0").strip().lower() in ("1", "true", "yes")
+    if _is_audit_queued() and not skip_auto_audit:
+        lookback = max(5, end_cycle - start_cycle + 1)
+        audit_model = os.getenv("TRANCHE_AUDIT_MODEL", "gemini-4-neon-xhigh").strip()
+        audit_timeout = int(os.getenv("TRANCHE_AUDIT_TIMEOUT", "1200"))
+        _sync_campaign_state("running", end_cycle, "tranche_audit", end_cycle)
+        _log(
+            f"End-of-tranche Deep Steering Audit active — running core_engine.steering_auditor "
+            f"(Cycle {end_cycle}, lookback={lookback}, model={audit_model})..."
+        )
+        try:
+            meta = run_steering_audit(
+                work_dir=effective_work_dir,
+                cycle=end_cycle,
+                lookback_cycles=lookback,
+                model=audit_model,
+                timeout_s=audit_timeout,
+                validator_root=vroot,
+            )
+            _log(
+                f"End-of-tranche steering audit finished "
+                f"(model={meta.get('model')}, applied_steering={meta.get('applied_steering_update')})."
+            )
+        except Exception as exc:
+            _log(f"WARNING: End-of-tranche steering audit failed: {exc}")
+
+    _sync_campaign_state("completed", end_cycle, "done", end_cycle)
+    _log("Batch concluded without complete closure of the target conjecture.")
+    return 0
+
+
+def build_cli_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Proof-Harness Unified Autonomous Campaign Runner.")
     parser.add_argument("--work-dir", type=Path, required=True, help="Campaign working directory.")
+    parser.add_argument("--task-file", type=Path, default=None, help="Optional legacy/frontier task JSON path.")
     parser.add_argument(
         "--dry-run",
         action="store_true",
         default=False,
         help="Run deterministic mock mode without calling external LLM APIs.",
     )
+    parser.add_argument("--cycles", type=int, default=None, help="Number of cycles to run in this batch.")
+    parser.add_argument("--max-cycle", type=int, default=None, help="Stop after reaching this cycle number.")
+    parser.add_argument("--iterations-per-cycle", type=int, default=6, help="Prover iterations per cycle (default: 6).")
+    parser.add_argument("--repair-attempts", type=int, default=4, help="Prover repair attempts per cycle (default: 4).")
+    parser.add_argument("--allow-overtime", action="store_true", default=False, help="Allow +4 overtime turns.")
+    parser.add_argument(
+        "--prompt-mode",
+        choices=["concise", "full"],
+        default="concise",
+        help="Strategic synthesis prompt mode ('concise' or 'full').",
+    )
+    parser.add_argument("--prover-env-file", type=str, default=None, help="Optional .env override for prover subprocess.")
+    parser.add_argument("--prover-base-url", type=str, default=None, help="Override prover base URL.")
+    parser.add_argument("--prover-api-key", type=str, default=None, help="Override prover API key.")
+    parser.add_argument("--prover-model", type=str, default=None, help="Override prover model.")
+    parser.add_argument("--prover-script", type=Path, default=None, help="Optional prover runner script path.")
+    parser.add_argument("--escalation-model", type=str, default=None, help="Optional escalation model for final repair.")
+    parser.add_argument("--escalation-base-url", type=str, default=None, help="Base URL for --escalation-model.")
+    parser.add_argument("--escalation-api-key", type=str, default=None, help="API key for --escalation-model.")
+    parser.add_argument("--skeleton-model", type=str, default=None, help="Optional Turn-1 skeleton model.")
+    parser.add_argument("--skeleton-base-url", type=str, default=None, help="Base URL for --skeleton-model.")
+    parser.add_argument("--skeleton-api-key", type=str, default=None, help="API key for --skeleton-model.")
+    parser.add_argument("--track", type=str, default="", help="Optional isolated track name under tracks/track_<name>.")
+    parser.add_argument(
+        "--restart-cycle",
+        type=int,
+        default=None,
+        help="Discard incomplete/prior artifacts for this cycle number and restart cleanly.",
+    )
+    parser.add_argument("--validator-root", type=Path, default=None, help="Optional Lean 4 validator root.")
+    return parser
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = build_cli_parser()
     args = parser.parse_args(argv)
-    return run_campaign_loop(args.work_dir, dry_run=args.dry_run)
+
+    if args.dry_run:
+        return run_campaign_loop(args.work_dir, dry_run=True)
+
+    use_task_loop = (
+        args.task_file is not None
+        or args.prover_script is not None
+        or args.prover_model is not None
+        or args.prover_env_file is not None
+        or bool(args.track)
+        or args.restart_cycle is not None
+        or (
+            not (args.work_dir / "campaign.json").is_file()
+            and not (args.work_dir / "campaign.yaml").is_file()
+            and not (args.work_dir / "campaign.yml").is_file()
+            and resolve_task_file(args.work_dir) is not None
+        )
+    )
+    if use_task_loop:
+        return run_task_file_loop(
+            work_dir=args.work_dir,
+            task_file=args.task_file,
+            cycles=args.cycles if args.cycles is not None else 10,
+            max_cycle=args.max_cycle,
+            iterations_per_cycle=args.iterations_per_cycle,
+            repair_attempts=args.repair_attempts,
+            allow_overtime=args.allow_overtime,
+            prompt_mode=args.prompt_mode,
+            prover_env_file=args.prover_env_file,
+            prover_base_url=args.prover_base_url,
+            prover_api_key=args.prover_api_key,
+            prover_model=args.prover_model,
+            prover_script=args.prover_script,
+            escalation_model=args.escalation_model,
+            escalation_base_url=args.escalation_base_url,
+            escalation_api_key=args.escalation_api_key,
+            skeleton_model=args.skeleton_model,
+            skeleton_base_url=args.skeleton_base_url,
+            skeleton_api_key=args.skeleton_api_key,
+            track=args.track,
+            restart_cycle=args.restart_cycle,
+            validator_root=args.validator_root,
+        )
+    return run_campaign_loop(args.work_dir, dry_run=False)
 
 
 if __name__ == "__main__":
